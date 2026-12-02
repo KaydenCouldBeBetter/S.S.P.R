@@ -2,10 +2,13 @@
 
 ## Start of a session
 
-1. Read `../Docs/AGENTS.md`, then `../Docs/status/db-lab-2-status.md` (the source of truth).
-2. For design questions: `../Docs/design-docs/05-database-design-v1.md`, `04b-sprint-0-plan.md`
+1. Read `docs/project/AGENTS.md`, then `docs/project/status/db-lab-2-status.md` (the source of truth).
+2. For design questions, in `docs/project/design-docs/`: `05-database-design-v1.md`, `04b-sprint-0-plan.md`
    and `02-requirements-spec-v1.md`.
 3. If documents disagree, trust the status log and tell Kayden about the conflict.
+4. `docs/project/` is the working copy. The `../Docs` folder is the original Dec 2 bundle; don't update both.
+   `AGENTS.md` predates the repo: where it differs from these rules (the missing spike kit, agents not
+   running commands on this machine, the `DELETE` wording), these rules apply.
 
 ## How to work
 

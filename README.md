@@ -36,3 +36,4 @@ python3 scripts/make_env.py        # random local passwords into .env (gitignore
 | `app/` | Django project (Sprint 2); `requirements.txt` is pinned |
 | `scripts/` | Setup helpers and the environment spike |
 | `docs/` | Cover page, ADR, spike report, user guides |
+| `docs/project/` | Requirements, design, status log and course documents |

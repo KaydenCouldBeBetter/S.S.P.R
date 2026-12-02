@@ -6,3 +6,6 @@ __pycache__/
 *.log
 .idea/
 .claude/settings.local.json
+
+# Local copy of project and course documents; not pushed
+docs/project/
