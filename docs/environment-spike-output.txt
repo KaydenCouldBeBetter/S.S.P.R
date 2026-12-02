@@ -1,0 +1,124 @@
+# captured 2026-12-02T18:09:19-05:00
+## check_container.sh 40
+PASS B sqlcmd with ODBC Driver 18 connects; session is encrypted
+  cycle 1 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 2 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 3 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 4 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 5 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 6 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 7 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 8 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 9 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 10 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 11 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 12 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 13 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 14 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 15 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 16 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 17 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 18 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 19 ok (stop 1s, exit 0, shutdown_logged 1)
+  cycle 20 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 21 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 22 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 23 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 24 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 25 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 26 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 27 ok (stop 2s, exit 0, shutdown_logged 1)
+  cycle 28 ok (stop 3s, exit 0, shutdown_logged 1)
+  cycle 29 ok (stop 4s, exit 0, shutdown_logged 1)
+  cycle 30 ok (stop 4s, exit 0, shutdown_logged 1)
+  cycle 31 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 32 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 33 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 34 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 35 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 36 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 37 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 38 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 39 ok (stop 0s, exit 0, shutdown_logged 1)
+  cycle 40 ok (stop 0s, exit 0, shutdown_logged 1)
+cycles=40 failed=0 crash_signatures=0 slowest_stop=4s force_killed=0 unclean_stops=0 marker_rows=1
+PASS A1 container restarts every time and keeps its data
+PASS A2 every stop exited 0 and logged a normal shutdown
+## run_spike.sh
+
+=== driver: pyodbc ===
+Configuration option 'contained database authentication' changed from 1 to 1. Run the RECONFIGURE statement to install.
+Changed database context to 'db_spike'.
+seeded 3 synthetic accounts
+PASS J migrate put Django, allauth and axes tables in web; dbo has none
+PASS K web.StaffUser.id is int and clinical foreign key to it exists
+PASS D FOR SYSTEM_TIME ALL returns all 3 versions
+  UPDATE refused: 37359 Updates are not allowed for the append only Ledger table 'audit.SpikeAudit'.
+PASS E1 UPDATE on the ledger table fails even as dbo
+  DELETE refused: 37359 Updates are not allowed for the append only Ledger table 'audit.SpikeAudit'.
+PASS E2 DELETE on the ledger table fails even as dbo
+ItemId      Dose       
+----------- -----------
+          1      30.000
+PASS F1 EXECUTE-only user reads through the procedure and the audit row is written
+PASS F2 direct SELECT is refused (229)
+PASS F3 a role without the grant cannot execute (229)
+PASS G actor check rejects: wrong role for connection
+PASS G actor check rejects: disabled user
+PASS G actor check rejects: unknown user
+PASS H1 all 3 denials left audit rows
+PASS H2 the procedure refuses to run inside a caller transaction
+PASS I1 runtime user cannot DELETE from a temporal table
+PASS I2 web_app cannot read clinical tables
+PASS I3 web_app cannot DELETE accounts
+PASS C/L alias default signs in as contained user web_app
+PASS C/L alias deploy signs in as contained user deploy
+PASS C/L alias rt_nurse signs in as contained user rt_nurse
+PASS C/L alias rt_frontdesk signs in as contained user rt_frontdesk
+PASS L/M connection object comes from pyodbc
+PASS L web_app reads accounts through the ORM
+PASS L rt_nurse runs the procedure with a parameter
+PASS L rt_nurse direct SELECT refused
+PASS L rt_nurse cannot read accounts
+PASS L rt_frontdesk cannot execute the nurse procedure
+PASS L web_app cannot read clinical tables
+PASS H/L denial raised through Django still leaves its audit row
+RESULT pyodbc: all checks passed
+=== driver: mssql_python ===
+Configuration option 'contained database authentication' changed from 1 to 1. Run the RECONFIGURE statement to install.
+Changed database context to 'db_spike'.
+seeded 3 synthetic accounts
+PASS J migrate put Django, allauth and axes tables in web; dbo has none
+PASS K web.StaffUser.id is int and clinical foreign key to it exists
+PASS D FOR SYSTEM_TIME ALL returns all 3 versions
+  UPDATE refused: 37359 Updates are not allowed for the append only Ledger table 'audit.SpikeAudit'.
+PASS E1 UPDATE on the ledger table fails even as dbo
+  DELETE refused: 37359 Updates are not allowed for the append only Ledger table 'audit.SpikeAudit'.
+PASS E2 DELETE on the ledger table fails even as dbo
+ItemId      Dose       
+----------- -----------
+          1      30.000
+PASS F1 EXECUTE-only user reads through the procedure and the audit row is written
+PASS F2 direct SELECT is refused (229)
+PASS F3 a role without the grant cannot execute (229)
+PASS G actor check rejects: wrong role for connection
+PASS G actor check rejects: disabled user
+PASS G actor check rejects: unknown user
+PASS H1 all 3 denials left audit rows
+PASS H2 the procedure refuses to run inside a caller transaction
+PASS I1 runtime user cannot DELETE from a temporal table
+PASS I2 web_app cannot read clinical tables
+PASS I3 web_app cannot DELETE accounts
+PASS C/L alias default signs in as contained user web_app
+PASS C/L alias deploy signs in as contained user deploy
+PASS C/L alias rt_nurse signs in as contained user rt_nurse
+PASS C/L alias rt_frontdesk signs in as contained user rt_frontdesk
+PASS L/M connection object comes from mssql_python.connection
+PASS L web_app reads accounts through the ORM
+PASS L rt_nurse runs the procedure with a parameter
+PASS L rt_nurse direct SELECT refused
+PASS L rt_nurse cannot read accounts
+PASS L rt_frontdesk cannot execute the nurse procedure
+PASS L web_app cannot read clinical tables
+PASS H/L denial raised through Django still leaves its audit row
+PASS M the same checks pass with mssql-python

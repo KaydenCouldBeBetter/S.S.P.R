@@ -1,0 +1,23 @@
+# Local SQL Server 2025 for development. Synthetic data only.
+# Starting this accepts the SQL Server license terms (ACCEPT_EULA), Developer edition.
+name: db-lab-2
+services:
+  sql:
+    # Pinned on purpose: "latest" moves, and recent builds have an intermittent startup crash
+    # (microsoft/mssql-docker #974, fix announced for CU12).
+    image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-22.04
+    container_name: db-lab-2-sql
+    # Run sqlservr directly so SIGTERM reaches it and stop is clean (#975).
+    entrypoint: ["/opt/mssql/bin/sqlservr"]
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?run scripts/make_env.py first}
+      MSSQL_MEMORY_LIMIT_MB: "3072"
+    ports:
+      - "127.0.0.1:1433:1433"   # loopback only; not reachable from the network
+    volumes:
+      - mssqldata:/var/opt/mssql
+    restart: on-failure
+    stop_grace_period: 60s
+volumes:
+  mssqldata:
