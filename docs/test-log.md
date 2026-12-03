@@ -1,0 +1,73 @@
+# Test log
+
+Draft: requirements approval is pending. All data is synthetic.
+
+## Sprint 1 (database), Wed Dec 2, 2026
+
+Local only: SQL Server 2025 CU11 container under rootless Podman on Fedora 44, ODBC Driver 18,
+Python 3.13, Django 6.1.4.
+
+### Exit test
+
+`./scripts/verify_empty_server.sh`: two rounds, each on a brand-new server with no data volume. Each round
+built `db_lab2`, ran the same build again, then built and tested `db_lab2_test`. **Passed**; both rounds
+reported 328 passed, 0 failed. The run takes under two minutes (US-29 and NFR-17 allow 30 minutes).
+
+### Suites (328 checks, 0 failed)
+
+| Suite | Checks | What it shows | Requirement | HIPAA |
+|---|---|---|---|---|
+| `tests/t10_permissions.sql` | 59 | Grants equal the access matrix with nothing extra; 360 role and procedure cells checked by execution; no direct table access | NFR-05, NFR-11 | 164.308(a)(4), 164.312(a)(1), 164.502(b) |
+| `tests/t20_integrity.sql` | 33 | Table shapes; constraints reject bad data; entries in error; audit rows can't be updated or deleted, even by `dbo` | NFR-06, NFR-10 | 164.312(b), 164.312(c) |
+| `tests/t21_api_security.sql` | 16 | Wrong role, disabled, unknown and missing user denied and logged; caller transactions refused; internal objects out of reach; web sign-in logging limited | US-02, NFR-06 | 164.308(a)(3)(ii)(C), 164.312(b) |
+| `tests/t30_history.sql` | 4 | Every medication version, with its user and reason; row version changes | US-18, NFR-10 | 164.312(c) |
+| `tests/t40_seed.sql` | 8 | 1,000 patients, 5,000 encounters, fictional contact ranges, data for reports | NFR-16 | |
+| `app/tests/check_signin.py` | 13 | Authenticator enrollment and two-step sign-in without an email column; sign-up closed; `web_app` can't delete accounts | US-06 (groundwork), NFR-02 | 164.312(d) |
+| `app/tests/check_api.py` | 182 | All 36 `api` and 9 `rpt` procedures through real role sign-ins: results, refusals, stale saves, take-over, entries in error, break-glass, reports, audit rows | US-07 to US-11, US-14 to US-20, US-22 to US-26 | 164.312(a)(2)(ii), 164.312(b), 164.312(c), 164.502(b) |
+| `app/tests/check_performance.py` | 13 | Timings below | US-07, US-16, NFR-16, NFR-18 | |
+
+### Timings
+
+About 1,000 patients and 5,000 encounters, measured at the database call on this machine. Limits: screens
+2,000 ms, reports 5,000 ms.
+
+| Call | Calls | Median | Slowest |
+|---|---|---|---|
+| Search by partial last name and birth date | 30 | 4 ms | 8 ms |
+| Search by two letters | 5 | 5 ms | 6 ms |
+| Patient summary | 40 | 4 ms | 51 ms |
+| Rooming view | 40 | 3 ms | 6 ms |
+| RPT-1 follow-up due | 3 | 17 ms | 19 ms |
+| RPT-2 blood pressure above goal | 3 | 34 ms | 34 ms |
+| RPT-3 billing, three months | 3 | 83 ms | 86 ms |
+| RPT-4 missing codes, two years | 3 | 21 ms | 22 ms |
+| RPT-5 visit volume, 25 months | 3 | 122 ms | 123 ms |
+| RPT-6 access by patient | 3 | 6 ms | 6 ms |
+| RPT-7 access by user | 3 | 13 ms | 14 ms |
+| RPT-8 security events | 3 | 10 ms | 10 ms |
+| RPT-9 export of the longest chart | 3 | 6 ms | 8 ms |
+
+### Found and fixed during the sprint
+
+| Finding | Fix |
+|---|---|
+| Audit rows for new medications, allergies, problems, vitals, insurance and list reviews didn't record the new entry's ID. All tests passed at the time; found on rereading | Row written after the insert, same transaction; test added |
+| With implicit transactions on, a caller's rollback could have erased audit rows | Every procedure turns the setting off; tested through a real sign-in |
+| The permission test stayed impersonated after a successful call, giving false failures | Calls run inside a procedure; the test stops if it doesn't return to its own user |
+| A report test registered a look-alike patient on re-runs and was correctly blocked | The test gives an override reason |
+| `HAS_PERMS_BY_NAME` reports `INSERT` on temporal history tables without any grant | Confirmed not real access: inserts fail with 13559, or 229 with versioning off. The test tries the insert instead |
+
+### Not tested
+
+Azure SQL Database and App Service; the MacBook container; many users at the same moment (stale saves were
+tested one after another); cancelling a read partway; ledger digest verification; backup and restore; any web
+page; lockout and idle timeout (Sprint 2). Authenticator secrets aren't encrypted until the Sprint 2 adapter.
+Diagnosis code wording hasn't been checked against the CDC list.
+
+## Acceptance by hand
+
+No story is recorded as done yet: each still needs a working page and a hand check.
+
+| Date | Story | Check | Result | By |
+|---|---|---|---|---|
+| | | | | |
