@@ -23,16 +23,16 @@ class StaffMfaMiddleware(MiddlewareMixin):
             return None
 
         totp_id = enrolled_totp_id(request.user)
-        if totp_id is not None and request.session.get(SESSION_TOTP_ID) == totp_id:
+        verified_id = request.session.get(SESSION_TOTP_ID)
+        if verified_id == totp_id and verified_id is not None:
             return None
+        if verified_id is not None or totp_id is not None:
+            # A different session changed enrollment. Start a fresh sign-in.
+            logout(request)
+            return redirect("account_login")
         if totp_id is None and view_name in ENROLLMENT_VIEWS:
             return None
-        if totp_id is None and request.session.get(SESSION_TOTP_ID) is None:
-            return redirect("mfa_activate_totp")
-
-        # An authenticator was added or replaced in a different session.
-        logout(request)
-        return redirect("account_login")
+        return redirect("mfa_activate_totp")
 
     def process_response(self, request, response):
         if request.user.is_authenticated:
