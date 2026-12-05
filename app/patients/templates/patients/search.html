@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Patient search</title>
+</head>
+<body>
+    <main>
+        <h1>Patient search</h1>
+        <p>Enter at least two characters of the last name, a date of birth, or a phone number.</p>
+        <form method="post" action="{% url 'patients:search' %}" autocomplete="off">
+            {% csrf_token %}
+            {{ form.as_div }}
+            <button type="submit">Search</button>
+        </form>
+        {% if error %}
+            <p role="alert">{{ error }}</p>
+        {% endif %}
+        {% if results is not None %}
+            <h2>Search results</h2>
+            {% if results %}
+                {% if results|length == 50 %}
+                    <p>Showing up to 50 matches. Add another search field to narrow the results.</p>
+                {% endif %}
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Date of birth</th>
+                            <th scope="col">Phone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for patient in results %}
+                            <tr>
+                                <td>{{ patient.FirstName }} {% if patient.MiddleName %}{{ patient.MiddleName }} {% endif %}{{ patient.LastName }}</td>
+                                <td>{{ patient.DateOfBirth|date:"Y-m-d" }}</td>
+                                <td>{{ patient.Phone }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p>No patients match your search.</p>
+            {% endif %}
+        {% endif %}
+    </main>
+</body>
+</html>
