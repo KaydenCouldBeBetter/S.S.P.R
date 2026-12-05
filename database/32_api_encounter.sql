@@ -253,10 +253,6 @@ BEGIN
         SELECT @Status = Status FROM clinical.Encounter WITH (UPDLOCK, HOLDLOCK) WHERE EncounterId = @EncounterId;
         IF @Status IN ('Signed', 'Cancelled')
             THROW 50005, 'Vitals cannot be added or changed on a signed or cancelled encounter.', 1;
-        IF @VitalsId IS NOT NULL AND NOT EXISTS (
-            SELECT 1 FROM clinical.Vitals WHERE VitalsId = @VitalsId AND EncounterId = @EncounterId AND Status = 'Active')
-            THROW 50003, 'Vitals entry not found.', 1;
-
         IF @VitalsId IS NULL
         BEGIN
             INSERT clinical.Vitals (EncounterId, SystolicMmHg, DiastolicMmHg, PulseBpm, TempF, WeightLb, HeightIn, SpO2Pct,
@@ -271,7 +267,9 @@ BEGIN
             SET SystolicMmHg = @SystolicMmHg, DiastolicMmHg = @DiastolicMmHg, PulseBpm = @PulseBpm, TempF = @TempF,
                 WeightLb = @WeightLb, HeightIn = @HeightIn, SpO2Pct = @SpO2Pct,
                 ModifiedByStaffUserId = @ActingUserId, ChangeReason = @ChangeReason
-            WHERE VitalsId = @VitalsId;
+            WHERE VitalsId = @VitalsId AND EncounterId = @EncounterId AND Status = 'Active';
+            IF @@ROWCOUNT = 0
+                THROW 50003, 'Vitals entry not found.', 1;
             SET @SavedVitalsId = @VitalsId;
         END;
         -- Written after the change so a new entry's ID is recorded; both commit together or not at all.

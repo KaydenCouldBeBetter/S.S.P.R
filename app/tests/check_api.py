@@ -23,7 +23,7 @@ if os.environ.get("DB_NAME") != "db_lab2_test":
 
 django.setup()
 
-from django.db import DatabaseError, connections  # noqa: E402
+from django.db import DatabaseError, connections, transaction  # noqa: E402
 
 from accounts.models import StaffUser  # noqa: E402
 
@@ -142,6 +142,24 @@ phone = "000" + "".join(random.choices(string.digits, k=7))
 new_patient = dict(FirstName="Testa", LastName=last, DateOfBirth=born, SexAtBirth="F",
                    AddressLine1="3 Example Road", City="Testville", StateCode="NY", PostalCode="00000", Phone=phone)
 
+mark = audit_mark()
+with transaction.atomic(using="deploy"):
+    lock_result = query(
+        "DECLARE @result int; EXEC @result = sys.sp_getapplock "
+        "@Resource = N'PatientRegister', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0; "
+        "SELECT @result AS LockResult"
+    )[0]["LockResult"]
+    report(lock_result >= 0, "a separate connection holds the registration lock")
+    with connections[desk[0]].cursor() as cursor:
+        cursor.execute("SET LOCK_TIMEOUT 0")
+        try:
+            fails("registration stops when the application lock is unavailable", 50005, desk,
+                  "usp_Patient_Register", **new_patient)
+        finally:
+            cursor.execute("SET LOCK_TIMEOUT -1")
+report(not query("SELECT PatientId FROM clinical.Patient WHERE LastName = %s", [last])
+       and not audit_since(mark), "a failed lock attempt creates neither a patient nor an audit row")
+
 _, patient = succeeds("Front Desk registers a patient", desk, "usp_Patient_Register",
                       ("NewPatientId", "int"), **new_patient)
 similar = dict(new_patient, LastName=last + "x", Phone="000" + "".join(random.choices(string.digits, k=7)))
@@ -219,6 +237,10 @@ succeeds("a correction with a reason is saved", nurse, "usp_Vitals_Save", Encoun
 _, wrong = succeeds("a second set is recorded", ma, "usp_Vitals_Save", ("SavedVitalsId", "int"),
                     EncounterId=encounter, SystolicMmHg=182, DiastolicMmHg=110)
 succeeds("it is marked entered in error", ma, "usp_Vitals_MarkError", VitalsId=wrong, Reason="Wrong patient")
+mark = audit_mark()
+fails("a correction cannot overwrite an entry marked in error", 50003, nurse, "usp_Vitals_Save",
+      EncounterId=encounter, VitalsId=wrong, PulseBpm=75, ChangeReason="Pulse retaken")
+report(not audit_since(mark), "the rejected correction creates no success audit")
 sets, _ = succeeds("a Provider lists vitals", doctor, "usp_Vitals_List", PatientId=patient)
 report({r["VitalsId"]: r["Status"] for r in sets[0]} == {vitals: "Active", wrong: "EnteredInError"},
        "the entry in error is still listed, with its status")

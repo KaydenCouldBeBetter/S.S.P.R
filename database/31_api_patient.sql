@@ -143,11 +143,14 @@ BEGIN
     SET @LastName = LTRIM(RTRIM(@LastName));
     SET @OverrideReason = NULLIF(LTRIM(RTRIM(@OverrideReason)), N'');
 
-    DECLARE @Matches int, @Detail nvarchar(400);
+    DECLARE @Matches int, @Detail nvarchar(400), @LockResult int;
 
     BEGIN TRANSACTION;
         -- One registration at a time, so two desks can't both miss each other's new patient.
-        EXEC sys.sp_getapplock @Resource = N'PatientRegister', @LockMode = 'Exclusive', @LockOwner = 'Transaction';
+        EXEC @LockResult = sys.sp_getapplock
+            @Resource = N'PatientRegister', @LockMode = 'Exclusive', @LockOwner = 'Transaction';
+        IF @LockResult < 0
+            THROW 50005, 'Registration is temporarily unavailable. Try again.', 1;
 
         SELECT TOP (20) PatientId, FirstName, MiddleName, LastName, DateOfBirth, Phone
         INTO #matches
