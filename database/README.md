@@ -1,14 +1,155 @@
 # Database scripts
 
-Written in Sprint 1. Run order (from the Sprint 0 plan):
+**Status:** draft. Requirements approval is pending, so anything here may change. Synthetic data only.
 
-1. As server admin: `00_server_local.sql` (local only), `01_database.sql`, `02_schemas.sql`, `03_principals.sql`
-2. As `deploy`: `python manage.py migrate` (Django tables land in `web`)
-3. As `deploy`: `10`–`13` tables, `20` views, `30`–`40` procedures, `50` grants, `60` reference seed
-4. `scripts/gen_synthetic.py`, then `61_seed_synthetic.sql`
-5. `tests/t10`–`t30`; any failure stops the setup
+## Build
 
-Rules from the spike:
+```bash
+./scripts/setup_local.sh                        # build or update db_lab2
+./scripts/setup_local.sh db_lab2_test           # build or update the test database, then run tests
+./scripts/setup_local.sh db_lab2_test --reset   # drop db_lab2_test first
+```
+
+Tests write permanent audit rows, so they run only in `db_lab2_test`. Every script is safe to run again,
+but `IF OBJECT_ID` guards don't change an existing table: after editing a table, rebuild the database.
+
+## Run order
+
+| Step | Runs as | What | Azure |
+|---|---|---|---|
+| `00_server_local.sql`, `01_database.sql` | server admin | Allow contained users; create the database | Skipped: the database is created with the Azure CLI |
+| `02_schemas.sql`, `03_principals.sql` | server admin | Schemas, seven roles, contained users | Same |
+| `manage.py migrate`, `manage.py seed_staff` | `deploy` | Django tables in `web`; synthetic staff | Same |
+| `10`–`13` | `deploy` | Reference, clinical, audit and settings tables | Same |
+| `20_views.sql` | `deploy` | Internal views | Same |
+| `30`–`33` | `deploy` | Security, patient, encounter and clinical procedures (36 in `api`) | Same |
+| `40_rpt_reports.sql` | `deploy` | RPT-1 to RPT-9 (`rpt`) | Same |
+| `50_grants.sql` | `deploy` | The access matrix: `EXECUTE` grants per role | Same |
+| `60_seed_reference.sql` | `deploy` | Diagnosis codes, payers, practice settings | Same |
+| `61_seed_synthetic.sql` | `deploy` | 1,000 invented patients, 5,000 encounters; generated | Optional |
+| `tests/t10`–`t40` | server admin | Permissions, integrity, security pattern, history, seed | Local only |
+| `app/tests/check_*.py` | real runtime users | Sign-in, every `api` procedure, timings | Local only |
+
+The exit test is `./scripts/verify_empty_server.sh`; results are in `docs/test-log.md`.
+
+## Notes to explain
+
+### `00`–`03`: server, database, schemas, users
+Creates a partially contained database, eight schemas owned by `dbo`, one database role per clinical role,
+and contained users whose passwords come from `.env`.
+**Why:** contained users work the same locally and on Azure. Common ownership lets procedures read tables
+that callers can't (ownership chaining).
+**Enke might ask:** "Why does `deploy` have a default schema of `web`?" So Django's tables land in `web`. The
+admin login maps to `dbo`, whose default schema can't be changed.
+
+### `app/accounts`: the staff account model
+Django's user model with the email column removed, a role, and disable fields.
+**Why:** no story needs email. Removing it needs a small custom manager, because Django's stock manager
+always passes one.
+**Enke might ask:** "How is a password stored?" As a salted PBKDF2 hash made by Django; never as plaintext.
+
+### `10`–`11`: reference and clinical tables
+Thirteen clinical tables. Eleven tables across the database are temporal, so the engine keeps every past
+version. Wrong entries are marked, not deleted. Constraints reject impossible data even if the app misses it.
+**Why temporal over triggers:** no trigger code to write and keep in step with each new column.
+**Why `RowVer`:** if two people edit one record, the second save is refused instead of silently winning.
+**Enke might ask:** "Temporal tables record when. How do you know who?" Each versioned row carries
+`ModifiedByStaffUserId` and `ChangeReason`, so every past version keeps its own.
+
+### `12`: audit tables
+Two append-only ledger tables. `UPDATE` and `DELETE` fail even for `dbo`.
+**Why no foreign keys:** writing an audit row must never depend on another table's state.
+**Enke might ask:** "Could a DBA erase a log entry?" Not with `UPDATE` or `DELETE`. Dropping or tampering at a
+lower level is what ledger verification and a separate server audit are for.
+
+### `20`: internal views
+One definition each of "active medication", "valid vitals" and so on.
+**Why:** a procedure can't forget to exclude entries in error.
+**Enke might ask:** "Can a user query these views?" No. Nobody is granted anything on them.
+
+### `30`: the shared security pattern and break-glass
+Every procedure first checks the caller, then writes its audit row and reads or changes data in one
+transaction. Refusals are logged outside that transaction. Reads are held in temp tables and sent only after
+`COMMIT`.
+**Why:** a caller can't erase a log entry by rolling back, using `INSERT ... EXEC`, switching on implicit
+transactions, or cancelling a read halfway. Search results and new entries are logged just after the step that
+produces the count or ID, still inside the same transaction.
+**Enke might ask:** "Your app passes the user's ID. What stops it lying?" The ID's role must match the database
+user making the call (`IS_ROLEMEMBER`), so a Front Desk connection can't act as a nurse. A compromised app
+that holds every connection password could still impersonate a user within a role.
+
+### `31`–`33`: patient, encounter and clinical procedures
+**Why procedures:** runtime users can't touch tables, and the app can't forget to log. Lists and history are
+read through the same rules as everything else.
+**Stale saves:** an update passes the `RowVer` it read; if the row changed, error 50004.
+**Entries in error:** marked with a reason, shown under "Corrections", left out of current views.
+**Enke might ask:** "Two people edit one medication. What happens?" The first save wins; the second is refused
+and must reload, so nothing is overwritten unseen.
+
+### `40`: reports
+Same caller check and audit pattern as `api`. A run is logged with its non-identifying filters; viewing or
+exporting one patient's record (RPT-6, RPT-9) also names the patient. List reports (RPT-1 to RPT-4) don't log
+each patient shown, so RPT-6 won't mention them.
+
+| Report | Rule chosen here |
+|---|---|
+| RPT-2 | "Above goal" means systolic or diastolic strictly greater than the goal |
+| RPT-3 | Insurance is the plan in effect on the visit date |
+| RPT-5 | A visit is "new" when the patient has no earlier one |
+| RPT-7 | After hours means outside office hours, or a weekend |
+| RPT-8 | Includes access denials; the System Admin sees no patient identifiers |
+| RPT-9 | Includes entries in error with their status; no insurance |
+
+### `50`: grants
+One block per role. A role can do exactly what is listed and nothing else.
+**Enke might ask:** "How would you prove the System Admin can't read charts?" The role has no `EXECUTE` grant on
+any `api` procedure and no table permission.
+
+### `app/tests/check_api.py`
+Signs in as each real runtime user, calls all 45 procedures, and checks results, refusals and audit rows.
+It fails if a new procedure isn't exercised.
+**Enke might ask:** "How do you know every access is logged?" Every successful call in this test must leave an
+audit row.
+
+### Rules the procedures enforce beyond the design (changeable)
+
+| Rule | Procedure |
+|---|---|
+| A search needs two letters of the last name, a birth date or a phone number; at most 50 results | `usp_Patient_Search`, `_Lookup` |
+| "Similar" patient: same birth date and similar last name (`SOUNDEX` or first three letters), or same phone | `usp_Patient_Register` |
+| Front Desk's contact update can also correct names | `usp_Patient_UpdateContact` |
+| One open encounter per patient per practice day | `usp_Encounter_CheckIn` |
+| Only a provider sets "in progress"; nurses and MAs can mark roomed or cancel | `usp_Encounter_SetStatus` |
+| No new or corrected vitals after signing; marking an error is still allowed | `usp_Vitals_Save`, `_MarkError` |
+| Signing needs note text and the version that was read | `usp_Encounter_Sign` |
+| The break-glass chart has no insurance; its reason stays in the break-glass table | `usp_BreakGlass_*` |
+| The duplicate-override reason goes into audit `Detail`, as the design says | `usp_Patient_Register` |
+
+### `tests/t10`: the permission matrix
+Holds its own copy of the access matrix, compares it with every permission in the database, then calls all 45
+procedures as each of the seven role users and `web_app`.
+**Why two methods:** the catalog comparison finds extra grants; calling finds a grant that disagrees with a
+procedure's own role list.
+**Enke might ask:** "How do you know Front Desk can't see clinical data?" Every clinical procedure raises
+permission error 229 for `rt_frontdesk`, and it has no table access.
+
+### `60`–`61` and `scripts/gen_synthetic.py`: seed data
+Reference lists, then invented patients and visits from a fixed seed, so every build has the same data.
+Phones use 555-0100 to 555-0199 and postal codes are unassigned.
+**Limits:** rows are loaded directly, so they have no audit entries, and history timestamps are the load time.
+**Enke might ask:** "Is any of this real?" No. It's generated, and the contact details can't reach anyone.
+
+### `scripts/verify_empty_server.sh`
+Runs the build twice on a temporary server that starts with nothing.
+**Why:** a build that works only on a machine already set up doesn't prove US-29.
+**Enke might ask:** "Can you rebuild this for another practice?" Yes: one script, under a minute here.
+
+### `scripts/setup_local.sh`
+Rebuilds in the required order and, on the test database, runs the tests and stops on any `FAIL`.
+**Why:** one command proves the database can be rebuilt (US-29).
+**Enke might ask:** "What stops `--reset` from wiping real work?" The script accepts it only for `db_lab2_test`.
+
+## Rules from the spike
 
 - Wait with `wait_for_sql` (`scripts/lib.sh`): `master` accepts sign-ins before other databases are open.
 - `api` procedures raise if `@@TRANCOUNT > 0`, so a denial audit row can't be rolled back by a caller.

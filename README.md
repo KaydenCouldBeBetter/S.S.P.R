@@ -21,6 +21,9 @@ Then:
 ```bash
 python3.13 -m venv .venv && .venv/bin/pip install -r app/requirements.txt
 python3 scripts/make_env.py        # random local passwords into .env (gitignored)
+./scripts/setup_local.sh           # build db_lab2: schema, roles, procedures, synthetic data
+./scripts/setup_local.sh db_lab2_test --reset   # disposable test database; runs all tests
+./scripts/verify_empty_server.sh   # the same on a temporary, empty server, twice
 ./scripts/start_sql.sh             # SQL Server 2025 on 127.0.0.1:1433
 ./scripts/spike/run_spike.sh       # environment checks C to M
 ./scripts/spike/check_container.sh # checks A and B (restart cycles; pass a count, default 20)

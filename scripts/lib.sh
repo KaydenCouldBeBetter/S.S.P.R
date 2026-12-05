@@ -9,7 +9,7 @@ SQLCMD=/opt/mssql-tools18/bin/sqlcmd
 # -N encrypts; -C trusts the container's self-signed certificate (local only).
 sql() {
   local user="$1" var="$2"; shift 2
-  SQLCMDPASSWORD="${!var}" "$SQLCMD" -S 127.0.0.1,1433 -U "$user" -N -C -b -I "$@"
+  SQLCMDPASSWORD="${!var}" "$SQLCMD" -S "${DB_HOST:-127.0.0.1},${DB_PORT:-1433}" -U "$user" -N -C -b -I "$@"
 }
 
 # Ready means every database can be opened, not just that master accepts a sign-in.

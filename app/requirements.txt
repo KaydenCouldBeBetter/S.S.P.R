@@ -8,6 +8,7 @@ cryptography==50.0.2
 Django==6.1.4
 django-allauth==65.23.0
 django-axes==9.1.0
+Faker==40.69.0
 fido2==2.2.1
 idna==3.20
 msal==1.39.0
