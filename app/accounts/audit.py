@@ -1,15 +1,38 @@
 """Record authentication events through the web user's limited audit procedure."""
 from ipaddress import ip_address
+from logging import getLogger
 from unicodedata import normalize
 
 from allauth.mfa import signals as mfa_signals
-from allauth.mfa.models import Authenticator
 from axes.signals import user_locked_out
 from django.contrib.auth.signals import user_login_failed
+from django.db import Error as DjangoDatabaseError
 from django.db import connections
 from django.dispatch import receiver
+from django.http import HttpResponse
+from django.utils.deprecation import MiddlewareMixin
 
 SESSION_TOTP_ID = "staff_verified_totp_id"
+logger = getLogger(__name__)
+
+
+class AuthAuditUnavailable(Exception):
+    """The required audit write failed."""
+
+
+def _unavailable_response():
+    return HttpResponse("Authentication is temporarily unavailable.", status=503)
+
+
+class AuthAuditMiddleware(MiddlewareMixin):
+    def process_exception(self, request, exception):
+        if isinstance(exception, AuthAuditUnavailable):
+            return _unavailable_response()
+
+    def process_response(self, request, response):
+        if getattr(request, "auth_audit_unavailable", False) and response.status_code != 429:
+            return _unavailable_response()
+        return response
 
 
 def client_ip(request):
@@ -34,27 +57,36 @@ def record_security_event(request, event, outcome, *, user=None, username=None):
         )
 
 
+def require_security_event(request, event, outcome, *, user=None, username=None):
+    try:
+        record_security_event(request, event, outcome, user=user, username=username)
+    except DjangoDatabaseError:
+        logger.error("Authentication audit write failed for %s", event)
+        raise AuthAuditUnavailable from None
+
+
+def _record_axes_event(request, event, outcome, username):
+    try:
+        require_security_event(request, event, outcome, username=username)
+    except AuthAuditUnavailable:
+        # A signal error would stop dispatch before Axes can count or report the failure.
+        request.auth_audit_unavailable = True
+
+
 @receiver(user_login_failed)
 def record_password_failure(sender, request, credentials, **kwargs):
     if request is not None:
-        record_security_event(
+        _record_axes_event(
             request, "SignInFailed", "Failure", username=attempted_username(request, credentials)
         )
 
 
 @receiver(user_locked_out)
 def record_lockout(sender, request, username, **kwargs):
-    record_security_event(request, "Lockout", "Denied", username=username)
+    _record_axes_event(request, "Lockout", "Denied", username)
 
 
 @receiver(mfa_signals.authentication_failed)
 def record_mfa_failure(sender, request, user, reauthentication=False, **kwargs):
     if not reauthentication:
-        record_security_event(request, "SignInFailed", "Failure", user=user)
-
-
-@receiver(mfa_signals.authenticator_added)
-def record_enrollment(sender, request, user, authenticator, **kwargs):
-    if authenticator.type == Authenticator.Type.TOTP:
-        record_security_event(request, "MfaEnrolled", "Success", user=user)
-        request.session[SESSION_TOTP_ID] = authenticator.pk
+        require_security_event(request, "SignInFailed", "Failure", user=user)

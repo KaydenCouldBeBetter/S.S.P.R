@@ -5,7 +5,7 @@ from allauth.mfa.adapter import DefaultMFAAdapter
 from allauth.mfa.models import Authenticator
 from django.shortcuts import redirect
 
-from .audit import SESSION_TOTP_ID, record_security_event
+from .audit import SESSION_TOTP_ID, record_security_event, require_security_event
 from .encryption import decrypt_mfa_secret, encrypt_mfa_secret
 
 
@@ -22,7 +22,7 @@ class AccountAdapter(DefaultAccountAdapter):
 
     def login(self, request, user):
         if not user.is_active:
-            record_security_event(request, "SignInFailed", "Denied", user=user)
+            require_security_event(request, "SignInFailed", "Denied", user=user)
             raise ImmediateHttpResponse(self.respond_user_inactive(request, user))
 
         totp_id = enrolled_totp_id(user)
@@ -34,7 +34,7 @@ class AccountAdapter(DefaultAccountAdapter):
                 # Enrollment may have completed in a separate browser during sign-in.
                 raise ImmediateHttpResponse(redirect("account_login"))
 
-        record_security_event(request, "SignIn", "Success", user=user)
+        require_security_event(request, "SignIn", "Success", user=user)
         super().login(request, user)
         request.session[SESSION_TOTP_ID] = totp_id
 
