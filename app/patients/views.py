@@ -7,6 +7,7 @@ Enke might ask when results can display. The procedure commits the search audit 
 from django.contrib.auth.views import redirect_to_login
 from django.shortcuts import render
 from django.urls import reverse
+from django.views.debug import SafeExceptionReporterFilter
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
@@ -16,11 +17,20 @@ from . import service
 from .forms import PatientSearchForm
 
 
+class PatientSearchExceptionFilter(SafeExceptionReporterFilter):
+    def get_traceback_frame_variables(self, request, tb_frame):
+        if self.is_active(request):
+            # Patient rows can also appear in template and framework stack frames.
+            return [(name, self.cleansed_substitute) for name in tb_frame.f_locals]
+        return super().get_traceback_frame_variables(request, tb_frame)
+
+
 @never_cache
 @sensitive_post_parameters()
 @require_http_methods(["GET", "HEAD", "POST"])
 @csrf_protect
 def patient_search(request):
+    request.exception_reporter_filter = PatientSearchExceptionFilter()
     if not request.user.is_authenticated:
         return redirect_to_login(reverse("patients:search"), reverse("account_login"))
 

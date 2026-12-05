@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 from django.contrib.auth.models import AnonymousUser
 from django.test import Client, SimpleTestCase
 from django.urls import reverse
+from django.views.debug import ExceptionReporter
 
 from accounts.models import Role, StaffUser
 
@@ -17,6 +18,26 @@ class PatientSearchTests(SimpleTestCase):
         self.actor = StaffUser(id=7, username="synthetic_staff", role_code=Role.FRONT_DESK)
         self.get_user = self.enterContext(patch("django.contrib.auth.get_user", return_value=self.actor))
         self.search = self.enterContext(patch.object(service, "search_patients", return_value=[]))
+
+    def test_staff_home_redirects_to_search_without_forwarding_query(self):
+        response = self.client.get("/", {"phone": "2025550101"})
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+
+    def test_exception_report_redacts_search_fields_and_render_locals(self):
+        self.search.return_value = [{"FirstName": "SyntheticRow"}]
+
+        def capture_report(request, template_name, context, **kwargs):
+            try:
+                raise RuntimeError("Synthetic renderer failure")
+            except RuntimeError as error:
+                self.report = ExceptionReporter(request, type(error), error, error.__traceback__).get_traceback_text()
+            raise RuntimeError("Synthetic renderer failure")
+
+        client = Client(raise_request_exception=False)
+        with patch("patients.views.render", side_effect=capture_report):
+            self.assertEqual(client.post(self.url, {"last_name_prefix": "HiddenCriterion"}).status_code, 500)
+        self.assertNotIn("SyntheticRow", self.report)
+        self.assertNotIn("HiddenCriterion", self.report)
 
     def test_signed_out_requests_redirect_to_allauth_with_a_clean_return_path(self):
         self.get_user.return_value = AnonymousUser()
