@@ -22,7 +22,10 @@ export DB_PORT="${DB_PORT:-1433}"
 step() { printf '\n== %s\n' "$*"; }
 as_admin()  { local db="$1" file="$2"; sql sa MSSQL_SA_PASSWORD -d "$db" -i "$file"; }
 as_deploy() { sql deploy DB_DEPLOY_PASSWORD -d "$DB_NAME" -i "$1"; }
-manage()    { ( cd "$ROOT/app" && PYTHONDONTWRITEBYTECODE=1 "$PY" manage.py "$@" ); }
+manage() {
+  ( cd "$ROOT/app" && DJANGO_SETTINGS_MODULE=config.settings.migration_local \
+      PYTHONDONTWRITEBYTECODE=1 "$PY" manage.py "$@" )
+}
 
 step "Server"
 if [ "$DB_PORT" = "1433" ]; then "$ROOT/scripts/start_sql.sh"; else wait_for_sql; fi
@@ -56,15 +59,21 @@ if [ "$DB_NAME" = "db_lab2_test" ]; then
   step "Tests"
   results=$(mktemp)
   trap 'rm -f "$results"' EXIT
-  PYTHONDONTWRITEBYTECODE=1 "$PY" "$ROOT/app/tests/check_signin.py" | tee "$results"
+  (
+    unset DB_DEPLOY_PASSWORD MSSQL_SA_PASSWORD
+    DJANGO_SETTINGS_MODULE=config.settings.local \
+      PYTHONDONTWRITEBYTECODE=1 "$PY" "$ROOT/app/tests/check_signin.py"
+  ) | tee "$results"
   for file in "$ROOT"/database/tests/t[0-9][0-9]_*.sql; do
     # As sa, because the permission tests impersonate other users.
     out=$(sql sa MSSQL_SA_PASSWORD -d "$DB_NAME" -i "$file") || { printf '%s\n' "$out"; exit 1; }
     printf '%s\n' "$out" >>"$results"
     printf '%s\n' "$out" | grep -E -A1 '^(PASS|FAIL|Msg)' | grep -E '^(PASS|FAIL|Msg)|^Cannot' || true
   done
-  PYTHONDONTWRITEBYTECODE=1 "$PY" "$ROOT/app/tests/check_api.py" | tee -a "$results"
-  PYTHONDONTWRITEBYTECODE=1 "$PY" "$ROOT/app/tests/check_performance.py" | tee -a "$results"
+  DJANGO_SETTINGS_MODULE=config.settings.validation_local \
+    PYTHONDONTWRITEBYTECODE=1 "$PY" "$ROOT/app/tests/check_api.py" | tee -a "$results"
+  DJANGO_SETTINGS_MODULE=config.settings.validation_local \
+    PYTHONDONTWRITEBYTECODE=1 "$PY" "$ROOT/app/tests/check_performance.py" | tee -a "$results"
   if grep -q '^FAIL' "$results"; then echo "TESTS FAILED" >&2; exit 1; fi
   echo "TESTS: $(grep -c '^PASS' "$results") passed, 0 failed"
 fi

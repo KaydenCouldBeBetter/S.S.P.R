@@ -8,6 +8,7 @@ import os
 import secrets
 import sys
 import time
+from datetime import timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -22,11 +23,16 @@ django.setup()
 
 from allauth.mfa.models import Authenticator  # noqa: E402
 from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa: E402
-from django.core.cache import cache  # noqa: E402
+from django.conf import settings  # noqa: E402
+from django.contrib.sessions.backends.db import SessionStore  # noqa: E402
+from django.contrib.sessions.models import Session  # noqa: E402
 from django.db import DatabaseError, connections  # noqa: E402
-from django.test import Client  # noqa: E402
+from django.test import Client, override_settings  # noqa: E402
 from django.test.utils import setup_test_environment  # noqa: E402
+from django.urls import reverse  # noqa: E402
+from django.utils import timezone  # noqa: E402
 
+from accounts.encryption import decrypt_mfa_secret  # noqa: E402
 from accounts.models import Role, StaffUser  # noqa: E402
 
 setup_test_environment()  # allows the test client's host name
@@ -56,13 +62,24 @@ with connections["default"].cursor() as cursor:
     cursor.execute("SELECT USER_NAME()")
     report(cursor.fetchone()[0] == "web_app", "runs as the web_app database user")
 
+report("deploy" not in connections.databases, "serving settings exclude the deployment connection")
+
 columns = [c.name for c in connections["default"].introspection.get_table_description(
     connections["default"].cursor(), "StaffUser")]
 report("email" not in columns, "StaffUser has no email column")
 
 client = Client()
 response = client.post("/accounts/login/", {"login": username, "password": password})
-report(response.status_code == 302 and signed_in(client), "password sign-in works with a username")
+report(
+    response.status_code == 302 and signed_in(client)
+    and response["Location"] == reverse("mfa_activate_totp"),
+    "username and password start enrollment",
+)
+response = client.get(reverse("account_change_password"))
+report(
+    response.status_code == 302 and response["Location"] == reverse("mfa_activate_totp"),
+    "password-only session cannot access other signed-in pages",
+)
 
 response = client.get("/accounts/2fa/totp/activate/")
 report(
@@ -75,27 +92,80 @@ response = client.get("/accounts/2fa/totp/activate/")
 secret = client.session.get("mfa.totp.secret")
 report(response.status_code == 200 and bool(secret), "authenticator setup page opens with no email")
 
+session_row = Session.objects.get(pk=client.session.session_key)
+with override_settings(SESSION_SERIALIZER="django.contrib.sessions.serializers.JSONSerializer"):
+    report(
+        bool(secret) and not SessionStore().decode(session_row.session_data),
+        "the normal JSON serializer cannot read the encrypted setup session",
+    )
 response = client.post("/accounts/2fa/totp/activate/", {"code": code_for(secret)})
+totp = Authenticator.objects.filter(user=user, type=Authenticator.Type.TOTP).first()
 report(
-    response.status_code == 302
-    and Authenticator.objects.filter(user=user, type=Authenticator.Type.TOTP).exists(),
-    "authenticator app enrolls",
+    response.status_code == 302 and totp is not None
+    and totp.data["secret"] != secret and decrypt_mfa_secret(totp.data["secret"]) == secret,
+    "confirmed enrollment stores an encrypted authenticator secret",
 )
 
 client.post("/accounts/logout/")
 report(not signed_in(client), "sign-out ends the session")
-cache.clear()  # allauth refuses to accept the same code twice; the enrollment just used this one
 
 response = client.post("/accounts/login/", {"login": username, "password": password})
 report(
     response.status_code == 302 and "2fa/authenticate" in response["Location"] and not signed_in(client),
     "password alone no longer signs in",
 )
-wrong = f"{(int(code_for(secret)) + 1) % 1_000_000:06d}"
-client.post("/accounts/2fa/authenticate/", {"code": wrong})
+client.post("/accounts/2fa/authenticate/", {"code": "invalid"})
 report(not signed_in(client), "a wrong code is refused")
 response = client.post("/accounts/2fa/authenticate/", {"code": code_for(secret)})
 report(response.status_code == 302 and signed_in(client), "the right code completes sign-in")
+
+response = client.get(reverse("mfa_index"))
+report(response.status_code == 200, "MFA verification opens protected pages")
+client.post(reverse("mfa_deactivate_totp"))
+report(
+    Authenticator.objects.filter(user=user, type=Authenticator.Type.TOTP).exists(),
+    "ordinary staff cannot remove their authenticator",
+)
+
+session_key = client.session.session_key
+report(
+    Session.objects.get(pk=session_key).expire_date
+    <= timezone.now() + timedelta(seconds=settings.SESSION_COOKIE_AGE),
+    "signed-in session has a bounded server expiry",
+)
+Session.objects.filter(pk=session_key).update(expire_date=timezone.now())
+response = client.get(reverse("mfa_index"))
+report(
+    response.status_code == 302 and reverse("account_login") in response["Location"]
+    and not signed_in(client),
+    "an expired session requires sign-in",
+)
+
+recovery = Authenticator.objects.get(user=user, type=Authenticator.Type.RECOVERY_CODES)
+recovery_code = recovery.wrap().get_unused_codes()[0]
+client.post(reverse("account_login"), {"login": username, "password": password})
+response = client.post(reverse("mfa_authenticate"), {"code": recovery_code})
+report(response.status_code == 302 and signed_in(client), "recovery code completes sign-in")
+recovery.refresh_from_db()
+report(recovery_code not in recovery.wrap().get_unused_codes(), "recovery code is consumed")
+
+with override_settings(AXES_FAILURE_LIMIT=3):
+    lockout_client = Client(REMOTE_ADDR="192.0.2.12")
+    for _ in range(3):
+        lockout_client.post(reverse("account_login"), {"login": username, "password": "invalid"})
+    response = lockout_client.post(reverse("account_login"), {"login": username, "password": password})
+    report(response.status_code == 429 and not signed_in(lockout_client), "Axes locks repeated failures")
+
+StaffUser.objects.filter(pk=user.pk).update(is_active=False)
+response = client.get(reverse("mfa_index"))
+report(response.status_code == 302 and not signed_in(client), "disabling staff revokes an open session")
+response = Client(REMOTE_ADDR="192.0.2.13").post(
+    reverse("account_login"), {"login": username, "password": password}
+)
+report(
+    response.status_code == 302 and "inactive" in response["Location"],
+    "disabled staff cannot sign in",
+)
 
 before = StaffUser.objects.count()
 Client().post("/accounts/signup/", {
@@ -116,5 +186,4 @@ try:
 except DatabaseError as error:
     report("permission was denied" in str(error), "web_app cannot delete an account")
 
-StaffUser.objects.filter(pk=user.pk).update(is_active=False)
 sys.exit(1 if failures else 0)
