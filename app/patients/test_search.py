@@ -2,8 +2,9 @@ from datetime import date
 from unittest.mock import MagicMock, Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
-from django.test import Client, SimpleTestCase
+from django.test import Client, SimpleTestCase, override_settings
 from django.urls import reverse
 from django.views.debug import ExceptionReporter
 
@@ -12,6 +13,17 @@ from accounts.models import Role, StaffUser
 from . import service
 
 
+def without_database_mfa_gate(test_case):
+    """These view tests stub authentication. Real MFA is checked against SQL Server."""
+    return override_settings(
+        MIDDLEWARE=[
+            middleware for middleware in settings.MIDDLEWARE
+            if middleware != "accounts.middleware.StaffMfaMiddleware"
+        ]
+    )(test_case)
+
+
+@without_database_mfa_gate
 class PatientSearchTests(SimpleTestCase):
     def setUp(self):
         self.url = reverse("patients:search")
@@ -166,6 +178,7 @@ class PatientSearchTests(SimpleTestCase):
         self.search.assert_not_called()
 
 
+@without_database_mfa_gate
 class PatientSearchServiceIntegrationTests(SimpleTestCase):
     def setUp(self):
         self.url = reverse("patients:search")
