@@ -1,0 +1,19 @@
+<section class="card" aria-labelledby="medications">
+    <div class="card-title">
+        <h2 id="medications">Current medications</h2>
+        {% if section == "summary" %}<a href="{% url 'patients:chart_section' handle 'medications' %}">All current medications</a>{% endif %}
+    </div>
+    <ul class="entries">
+        {% for item in medications %}
+            <li>
+                {{ item.DrugName }} {{ item.DoseAmount|floatformat:"-4" }} {{ item.DoseUnit }} {{ item.Route }}, {{ item.Frequency }}
+                {% if item.LastChangedAtUtc %} · changed {{ item.LastChangedAtUtc|date:"m/d/Y" }}{% if item.LastChangedBy %} by {{ item.LastChangedBy }}{% endif %}{% endif %}
+            </li>
+        {% empty %}
+            <li>No current medications recorded.</li>
+        {% endfor %}
+    </ul>
+    {% with review=review_stamps.Medication %}
+        {% if review %}<p class="stamp">Reviewed with patient {{ review.ReviewedAtUtc|date:"m/d/Y" }} by {{ review.ReviewedBy }}</p>{% endif %}
+    {% endwith %}
+</section>

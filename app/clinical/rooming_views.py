@@ -1,7 +1,5 @@
 """Rooming entry, single-use confirmation, and audited reading history."""
 
-from secrets import token_urlsafe
-
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
@@ -10,7 +8,6 @@ from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.crypto import constant_time_compare
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
@@ -20,12 +17,11 @@ from accounts.models import Role
 from patients.registration_confirmation import claim_confirmation, issue_confirmation
 from patients.views import PatientSearchExceptionFilter
 
-from . import vitals
+from . import patient_workspace, vitals
 from .rooming_forms import MarkErrorForm, VitalsEntryForm, reading_warnings
 
 READ_ROLES = (Role.MEDICAL_ASSISTANT, Role.NURSE, Role.PROVIDER)
 WRITE_ROLES = (Role.MEDICAL_ASSISTANT, Role.NURSE)
-_SESSION_PATIENT = "rooming_patient"
 _UNAVAILABLE = "Vitals are temporarily unavailable. Check the history before trying to save again."
 _DENIED = "You do not have access to this vitals action."
 _MISSING = "The selected patient, encounter or reading is unavailable."
@@ -62,8 +58,7 @@ def open_rooming(request):
         selected = patient_id.clean(request.POST.get("patient_id"))
     except forms.ValidationError:
         return _failure(_MISSING, 400)
-    handle = token_urlsafe(18)
-    request.session[_SESSION_PATIENT] = {"handle": handle, "patient_id": selected}
+    handle = patient_workspace.select_patient(request.session, selected)
     return redirect("patients:rooming", handle=handle)
 
 
@@ -77,10 +72,9 @@ def rooming_workspace(request, handle):
     denial = _check_role(request, WRITE_ROLES if request.method == "POST" else READ_ROLES)
     if denial is not None:
         return denial
-    selected = request.session.get(_SESSION_PATIENT)
-    if selected is None or not constant_time_compare(handle, selected["handle"]):
+    patient_id = patient_workspace.selected_patient(request.session, handle)
+    if patient_id is None:
         return _failure(_MISSING, 404)
-    patient_id = selected["patient_id"]
     try:
         return _workspace(request, handle, patient_id, action)
     except vitals.VitalsDenied:
@@ -108,7 +102,10 @@ def _workspace(request, handle, patient_id, action):
     )
     form = VitalsEntryForm(request.POST if request.method == "POST" else None)
     form.fields["encounter_id"] = visit_field
-    context = {"patient": patient, "age": age, "form": form, "can_write": can_write, "open_visits": open_visits}
+    context = {
+        "patient": patient, "age": age, "form": form, "can_write": can_write,
+        "open_visits": open_visits, "handle": handle,
+    }
     status = 200
 
     if action in ("save", "edit", "confirm"):

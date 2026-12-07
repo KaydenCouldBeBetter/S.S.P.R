@@ -153,7 +153,7 @@ def _database_failure(error):
 
 
 @sensitive_variables()
-def _call(alias, sql, params, *, expected_columns=None):
+def _read_result_sets(alias, sql, params):
     result_sets = []
     try:
         connection = connections[alias]
@@ -173,14 +173,20 @@ def _call(alias, sql, params, *, expected_columns=None):
     except Error as error:
         failure = _database_failure(error)
     else:
-        if expected_columns is None and not result_sets:
-            return
-        if len(result_sets) == 1 and result_sets[0][0] == expected_columns:
-            return result_sets[0][1]
-        failure = VitalsUnavailable(_UNAVAILABLE)
+        return result_sets
 
     # Raise outside the driver exception handler so diagnostics stay out of the chain.
     raise failure
+
+
+@sensitive_variables()
+def _call(alias, sql, params, *, expected_columns=None):
+    results = _read_result_sets(alias, sql, params)
+    if expected_columns is None and not results:
+        return
+    if len(results) == 1 and results[0][0] == expected_columns:
+        return results[0][1]
+    raise VitalsUnavailable(_UNAVAILABLE)
 
 
 @sensitive_variables()

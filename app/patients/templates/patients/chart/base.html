@@ -1,0 +1,43 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <link rel="stylesheet" href="{% static 'patients/chart.css' %}">
+    <title>{{ title }} · DB Lab 2</title>
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+        <strong>DB Lab 2</strong>
+        <nav aria-label="Main"><a href="{% url 'patients:search' %}">Patient search</a></nav>
+        <div class="staff">
+            <span>{{ request.user.username }} · {{ request.user.get_role_code_display }}</span>
+            <a href="{% url 'account_logout' %}">Sign out</a>
+        </div>
+    </header>
+    <section class="patient-banner" aria-label="Selected patient">
+        <h1>{{ patient.LastName|upper }}, {{ patient.FirstName }} {{ patient.MiddleName|default_if_none:"" }}</h1>
+        <span>DOB {{ patient.DateOfBirth|date:"m/d/Y" }} ({{ age }} y)</span>
+        <span>Sex {{ patient.SexAtBirth }}</span>
+        <span>MRN {{ patient.MRN }}</span>
+        <strong>Allergies:
+            {% for item in allergies %}{{ item.Allergen }} ({{ item.Severity|lower }}){% if not forloop.last %} · {% endif %}{% empty %}None recorded{% endfor %}
+        </strong>
+    </section>
+    <nav class="chart-tabs" aria-label="Chart sections">
+        <ul>
+            <li><a href="{% url 'patients:chart_summary' handle %}"{% if section == "summary" %} aria-current="page"{% endif %}>Summary</a></li>
+            {% for tab, label in tabs.items %}
+                {% if tab != "summary" %}
+                    <li><a href="{% url 'patients:chart_section' handle tab %}"{% if section == tab %} aria-current="page"{% endif %}>{{ label }}</a></li>
+                {% endif %}
+            {% endfor %}
+            <li><a href="{% url 'patients:rooming' handle %}">Vitals</a></li>
+        </ul>
+    </nav>
+    <main id="main" tabindex="-1">{% block chart_content %}{% endblock %}</main>
+</body>
+</html>

@@ -1,0 +1,13 @@
+<section class="card" aria-labelledby="problems">
+    <div class="card-title">
+        <h2 id="problems">Active problems</h2>
+        {% if section == "summary" %}<a href="{% url 'patients:chart_section' handle 'problems' %}">All active problems</a>{% endif %}
+    </div>
+    <ul class="entries">
+        {% for item in problems %}
+            <li>{{ item.Description }}{% if not is_ma %} ({{ item.DiagnosisCode }}){% endif %}{% if item.OnsetDate %} · since {{ item.OnsetDate|date:"m/d/Y" }}{% endif %}</li>
+        {% empty %}
+            <li>No active problems recorded.</li>
+        {% endfor %}
+    </ul>
+</section>
