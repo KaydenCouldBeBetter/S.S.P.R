@@ -248,9 +248,13 @@ locked_client.get(login)
 for attempt in range(5):
     failed = post(locked_client, login, login=new_staff.username, password=secrets.token_urlsafe(24))
 check(failed.status_code == 429, "locks the staff account after five failed attempts through Django")
-locked_list = admin_client.get(accounts_url, {"status": "locked", "q": new_staff.username})
-check(locked_list.status_code == 200 and b"Locked until" in locked_list.content,
-      "shows the targeted account in the locked-status filter")
+check(admin_client.post(accounts_url, {"q": new_staff.username}).status_code == 403,
+      "requires CSRF on staff account searches")
+locked_list = post(admin_client, accounts_url, status="locked", q=new_staff.username)
+check(locked_list.status_code == 200 and b"Locked until" in locked_list.content
+      and new_staff.username.encode() in locked_list.content and not locked_list.has_header("Location")
+      and locked_list.request["QUERY_STRING"] == "",
+      "filters locked accounts without placing the search term in a URL")
 unlock_url = reverse("staff_admin_unlock", kwargs={"staff_id": new_staff.pk})
 check(admin_client.get(unlock_url).status_code == 200
       and StaffLockoutWindow.objects.filter(username=new_staff.username).exists(),

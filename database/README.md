@@ -65,7 +65,7 @@ A staff account created with `MustChangePassword = 1` can open only the allauth
 change-password page and sign out until the temporary password is replaced. A new
 account then enrolls MFA before any clinical page. An enrolled account still passes
 MFA at sign-in before it reaches the change page. The new Django hash, the cleared
-flag and an `AccountChanged` event for `StaffUser` and the account's ID commit in one
+flag and an `AccountChanged` event with object type `StaffPassword` and the account's ID commit in one
 transaction. The session key rotates only after that commit, and other sessions for
 the account end. Every staff password change uses the same audited view. Run
 `python app/tests/first_signin_password_test.py` for the isolated SQLite checks.

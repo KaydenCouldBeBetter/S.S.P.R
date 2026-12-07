@@ -1,7 +1,8 @@
 {% extends "accounts/staff_base.html" %}
 {% block main %}
 <div class="heading"><h1>Accounts</h1><a class="button" href="{% url 'staff_admin_create' %}">Create account</a></div>
-<form class="filters" method="get" action="{% url 'staff_admin_accounts' %}">
+<form class="filters" method="post" action="{% url 'staff_admin_accounts' %}" autocomplete="off">
+    {% csrf_token %}
     <div><label for="staff-query">Name or username</label><input id="staff-query" type="text" name="q" value="{{ q }}" maxlength="150"></div>
     <div><label for="staff-role">Role</label><select id="staff-role" name="role">
         <option value="">All roles</option>

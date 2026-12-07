@@ -89,11 +89,12 @@ def _accounts():
 
 
 @_admin_view
-@require_http_methods(["GET", "HEAD"])
+@require_http_methods(["GET", "HEAD", "POST"])
 def staff_admin_accounts(request):
-    query = request.GET.get("q", "").strip()[:150]
-    role = request.GET.get("role", "")
-    status = request.GET.get("status", "")
+    filters = request.POST if request.method == "POST" else {}
+    query = filters.get("q", "").strip()[:150]
+    role = filters.get("role", "")
+    status = filters.get("status", "")
     accounts = _accounts().order_by("last_name", "first_name", "username")
     if query:
         accounts = accounts.filter(
