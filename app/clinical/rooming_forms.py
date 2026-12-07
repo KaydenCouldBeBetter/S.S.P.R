@@ -1,0 +1,102 @@
+"""Validate rooming measurements and select their warning policy."""
+
+from dataclasses import dataclass
+from decimal import Decimal
+
+from django import forms
+
+from .blood_pressure import BloodPressureFlag, high_blood_pressure_flag
+
+PREGNANT = "pregnant"
+NONPREGNANT = "nonpregnant"
+UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class ReadingWarning:
+    label: str
+    severity: str
+    requires_confirmation: bool = True
+
+
+def reading_warnings(values, *, adult):
+    """Apply one policy to the reading using staff-entered context."""
+    systolic = values["systolic_mmhg"]
+    diastolic = values["diastolic_mmhg"]
+    warnings = []
+    if values["pregnancy_context"] == PREGNANT:
+        if systolic is not None:
+            if systolic >= 160 or diastolic >= 110:
+                warnings.append(ReadingWarning("Severe-range blood pressure in pregnancy", "severe"))
+            elif systolic >= 140 or diastolic >= 90:
+                warnings.append(ReadingWarning("High blood pressure in pregnancy", "warning"))
+            elif systolic < 90:
+                warnings.append(ReadingWarning("Systolic blood pressure below the maternal warning limit", "warning"))
+        pulse = values["pulse_bpm"]
+        if pulse is not None and (pulse < 50 or pulse > 120):
+            warnings.append(ReadingWarning("Pulse outside the maternal warning limits", "warning"))
+        temperature = values["temp_f"]
+        if temperature is not None and temperature >= Decimal("100.4"):
+            warnings.append(ReadingWarning("Temperature at or above the maternal fever threshold", "warning"))
+        saturation = values["spo2_pct"]
+        if saturation is not None:
+            if not values["room_air_at_sea_level"]:
+                warnings.append(ReadingWarning("Oxygen saturation threshold not assessed", "notice", False))
+            elif saturation < 95:
+                warnings.append(ReadingWarning("Oxygen saturation below the maternal warning limit", "warning"))
+    elif systolic is not None:
+        flag = high_blood_pressure_flag(
+            systolic, diastolic, nonpregnant_adult=adult and values["pregnancy_context"] == NONPREGNANT,
+        )
+        if flag != BloodPressureFlag.NO_HIGH_FLAG:
+            severity = "notice"
+            if flag == BloodPressureFlag.SEVERE:
+                severity = "severe"
+            elif flag == BloodPressureFlag.STAGE_2:
+                severity = "warning"
+            label = "Blood pressure category not assessed" if flag == BloodPressureFlag.NOT_ASSESSED else flag.label
+            warnings.append(ReadingWarning(label, severity, flag.requires_confirmation))
+    return warnings
+
+
+class VitalsEntryForm(forms.Form):
+    systolic_mmhg = forms.IntegerField(label="Systolic BP (mmHg)", min_value=50, max_value=300, required=False)
+    diastolic_mmhg = forms.IntegerField(label="Diastolic BP (mmHg)", min_value=20, max_value=200, required=False)
+    pulse_bpm = forms.IntegerField(label="Pulse (beats/min)", min_value=20, max_value=250, required=False)
+    temp_f = forms.DecimalField(label="Temperature (°F)", min_value=90, max_value=110, decimal_places=1, required=False)
+    weight_lb = forms.DecimalField(label="Weight (lb)", min_value=1, max_value=1000, decimal_places=1, required=False)
+    height_in = forms.DecimalField(label="Height (in)", min_value=10, max_value=96, decimal_places=1, required=False)
+    spo2_pct = forms.IntegerField(label="SpO₂ (%)", min_value=50, max_value=100, required=False)
+    pregnancy_context = forms.ChoiceField(
+        label="Pregnancy context",
+        choices=(
+            ("", "Choose a context"),
+            (PREGNANT, "Currently pregnant"),
+            (NONPREGNANT, "Neither pregnant nor receiving postpartum care"),
+            (UNKNOWN, "Unknown or other (including postpartum care)"),
+        ),
+        help_text="Select the context for these measurements.",
+    )
+    room_air_at_sea_level = forms.BooleanField(label="SpO₂ was measured on room air at sea level", required=False)
+
+    measurement_names = ("systolic_mmhg", "diastolic_mmhg", "pulse_bpm", "temp_f", "weight_lb", "height_in", "spo2_pct")
+
+    def clean(self):
+        values = super().clean()
+        if self.errors:
+            return values
+        systolic = values["systolic_mmhg"]
+        diastolic = values["diastolic_mmhg"]
+        if (systolic is None) != (diastolic is None) or (systolic is not None and systolic <= diastolic):
+            raise forms.ValidationError("Enter both blood pressure values with systolic greater than diastolic.")
+        if all(values[name] is None for name in self.measurement_names):
+            raise forms.ValidationError("Enter at least one measurement.")
+        return values
+
+    def measurements(self):
+        return {name: self.cleaned_data[name] for name in self.measurement_names}
+
+
+class MarkErrorForm(forms.Form):
+    vitals_id = forms.IntegerField(min_value=1, max_value=2_147_483_647, widget=forms.HiddenInput)
+    reason = forms.CharField(max_length=200, label="Reason")

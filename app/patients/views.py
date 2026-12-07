@@ -73,6 +73,7 @@ def patient_search(request):
         request,
         "patients/search.html",
         {"form": form, "results": results, "error": error,
-         "can_open_front_desk": request.user.role_code == Role.FRONT_DESK},
+         "can_open_front_desk": request.user.role_code == Role.FRONT_DESK,
+         "can_open_rooming": request.user.role_code in (Role.MEDICAL_ASSISTANT, Role.NURSE, Role.PROVIDER)},
         status=status,
     )

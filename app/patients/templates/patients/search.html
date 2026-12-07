@@ -30,7 +30,7 @@
                             <th scope="col">Name</th>
                             <th scope="col">Date of birth</th>
                             <th scope="col">Phone</th>
-                            {% if can_open_front_desk %}<th scope="col">Action</th>{% endif %}
+                            {% if can_open_front_desk or can_open_rooming %}<th scope="col">Action</th>{% endif %}
                         </tr>
                     </thead>
                     <tbody>
@@ -41,6 +41,13 @@
                                 <td>{{ patient.Phone }}</td>
                                 {% if can_open_front_desk %}
                                     <td><a href="{% url 'patients:front_desk' patient.PatientId %}">Open check-in</a></td>
+                                {% elif can_open_rooming %}
+                                    <td>
+                                        <form method="post" action="{% url 'patients:open_rooming' %}">
+                                            {% csrf_token %}
+                                            <button name="patient_id" value="{{ patient.PatientId }}">Open vitals</button>
+                                        </form>
+                                    </td>
                                 {% endif %}
                             </tr>
                         {% endfor %}
