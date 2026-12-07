@@ -43,9 +43,13 @@ def client_ip(request):
         return None
 
 
+def normalize_attempted_username(username):
+    return normalize("NFKC", username).casefold()[:150] if username else None
+
+
 def attempted_username(request, credentials=None):
     supplied = (credentials or {}).get("username") or request.POST.get("login")
-    return normalize("NFKC", supplied).casefold()[:150] if supplied else None
+    return normalize_attempted_username(supplied)
 
 
 def record_security_event(request, event, outcome, *, user=None, username=None):

@@ -4,6 +4,7 @@ from axes.helpers import get_client_username, get_cool_off, get_failure_limit
 from axes.signals import user_locked_out
 from django.db import transaction
 
+from .audit import normalize_attempted_username
 from .models import StaffLockoutWindow
 
 
@@ -69,7 +70,7 @@ class StaffLockoutHandler(AxesDatabaseHandler):
         if not ip_address or (ip_or_username and username):
             windows = StaffLockoutWindow.objects.all()
             if username:
-                windows = windows.filter(username=username.casefold())
+                windows = windows.filter(username=normalize_attempted_username(username))
             count, _ = windows.delete()
         return count + super().reset_attempts(
             ip_address=ip_address, username=username, ip_or_username=ip_or_username

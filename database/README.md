@@ -48,10 +48,13 @@ Run `python app/tests/auth_audit_test.py` from the repository root for the isola
 Five failed password sign-ins for a staff username within a rolling 15-minute
 window lock that account for 15 minutes, regardless of the peer address.
 Requests during lockout do not extend it. The Django migration creates a
-timestamp window in the `web` schema so application workers share the count.
+window in `web.accounts_stafflockoutwindow` so application workers share the count.
 Existing Axes counters do not carry over because they lack individual failure
 times and were keyed by username and address. Axes still handles the lockout
-response and audit signals. Allauth still throttles MFA challenges separately.
+response and audit signals. Allauth still throttles MFA challenges separately
+using the default per-process cache. Reset a lockout by username with
+`manage.py axes_reset_username`. An address-only reset does not clear an
+account-wide lock. The staff-admin unlock screen and its audit remain open.
 
 **Enke might ask:** Why store individual timestamps? The most recent failure's
 timestamp alone cannot tell which earlier failures are still inside the window.

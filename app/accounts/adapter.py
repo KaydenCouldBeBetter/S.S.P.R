@@ -22,7 +22,7 @@ class AccountAdapter(DefaultAccountAdapter):
         return False
 
     def pre_authenticate(self, request, **credentials):
-        # DefaultAccountAdapter.authenticate rolls back this usage on success.
+        # allauth 65.23.0 DefaultAccountAdapter.authenticate rolls this back on success.
         # Only the password path uses this action. MFA keeps login_failed.
         self._login_failed_rl_usage = ratelimit.consume(
             request, app="allauth.account", action="password_login_failed"

@@ -210,8 +210,12 @@ class AuthAuditTests(TransactionTestCase):
     def test_axes_username_reset_removes_the_account_window(self):
         self.password_login("wrong")
         self.assertTrue(StaffLockoutWindow.objects.filter(username=self.user.username).exists())
-        AxesProxyHandler.reset_attempts(username=self.user.username)
+        AxesProxyHandler.reset_attempts(username="ＳＹＮＴＨＥＴＩＣ＿ＮＵＲＳＥ")
         self.assertFalse(StaffLockoutWindow.objects.filter(username=self.user.username).exists())
+
+    def test_staff_accounts_cannot_send_email(self):
+        with self.assertRaisesMessage(NotImplementedError, "Staff accounts have no email address."):
+            self.user.email_user("Synthetic subject", "Synthetic body")
 
 
 if __name__ == "__main__":
