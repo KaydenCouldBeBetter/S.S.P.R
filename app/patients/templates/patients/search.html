@@ -8,6 +8,7 @@
 <body>
     <main>
         <h1>Patient search</h1>
+        {% if can_open_front_desk %}<p><a href="{% url 'patients:register' %}">Register a patient</a></p>{% endif %}
         <p>Enter at least two characters of the last name, a date of birth, or a phone number.</p>
         <form method="post" action="{% url 'patients:search' %}" autocomplete="off">
             {% csrf_token %}
