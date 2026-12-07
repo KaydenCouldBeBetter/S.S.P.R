@@ -19,12 +19,14 @@ if os.environ.get("DB_NAME") != "db_lab2_test":
 django.setup()
 
 from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa: E402
+from django.conf import settings  # noqa: E402
 from django.db import connections  # noqa: E402
 from django.test import Client, RequestFactory  # noqa: E402
 from django.urls import reverse  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
 from accounts import staff_admin  # noqa: E402
+from accounts.audit import SESSION_LAST_ACTIVE  # noqa: E402
 from accounts.models import Role, StaffLockoutWindow, StaffUser  # noqa: E402
 
 
@@ -181,6 +183,23 @@ code = format_hotp_value(hotp_value(seed, int(time.time()) // 30))
 check(post(client, enrollment, code=code).status_code == 302 and client.get(search).status_code == 200,
       "allows patient search once the new staff member completes MFA enrollment")
 check(any(row[0] == "MfaEnrolled" for row in events(new_staff)), "audits the new staff member's MFA enrollment")
+
+session = client.session
+session[SESSION_LAST_ACTIVE] = time.time() - settings.STAFF_IDLE_LOCK_SECONDS - 1
+session.save()
+lock_url = reverse("session_lock")
+blocked = client.get(search)
+check(blocked.status_code == 302 and blocked.url.startswith(lock_url + "?"),
+      "an idle staff session must reauthenticate before searching")
+client.get(blocked.url)
+before = events(new_staff)
+check(client.post(lock_url, {"password": chosen_password}).status_code == 403 and events(new_staff) == before,
+      "requires CSRF before attempting session unlock")
+result = post(client, lock_url, password=chosen_password, next=search)
+check(result.status_code == 302 and result.url == search
+      and events(new_staff)[len(before):] == [("SignIn", "Success", "SessionUnlock", None, None, None)],
+      "unlocks with the changed password and logs exactly one patient-free event")
+
 
 
 def sign_in_staff(role, destination):

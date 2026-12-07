@@ -83,7 +83,10 @@ MFA_REAUTHENTICATION_REQUIRED = True
 
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_SERIALIZER = "accounts.encryption.EncryptedSessionSerializer"
-SESSION_COOKIE_AGE = int(os.environ.get("DJANGO_SESSION_IDLE_SECONDS", "900"))
+# Hard 12-hour absolute session limit; idle lock (15 min) is enforced in middleware.
+STAFF_IDLE_LOCK_SECONDS = int(os.environ.get("DJANGO_SESSION_IDLE_SECONDS", "900"))
+STAFF_SESSION_MAX_SECONDS = int(os.environ.get("DJANGO_SESSION_MAX_SECONDS", "43200"))
+SESSION_COOKIE_AGE = STAFF_SESSION_MAX_SECONDS
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 ACCOUNT_SESSION_REMEMBER = False

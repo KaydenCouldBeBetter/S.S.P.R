@@ -1,18 +1,29 @@
 """Keep account database changes and their required audit writes in the same transaction."""
+import time
+
 from allauth.account.adapter import get_adapter
 from allauth.account.internal.flows.password_change import finalize_password_change
 from allauth.account.views import PasswordChangeView
 from allauth.mfa.base.views import AuthenticateView
 from allauth.mfa.totp.views import ActivateTOTPView
+from django.conf import settings
 from django.contrib.auth import logout
+from django.core.exceptions import ValidationError
 from django.contrib.auth.hashers import check_password
 from django.db import Error, transaction
 from django.http import HttpResponseRedirect
-from django.shortcuts import redirect
-from django.views.decorators.debug import sensitive_variables
+from django.shortcuts import redirect, render
+from django.utils.decorators import method_decorator
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views import View
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
 from .adapter import enrolled_totp_id
-from .audit import AuthAuditUnavailable, SESSION_TOTP_ID, require_security_event
+from .audit import (
+    AuthAuditUnavailable, SESSION_LAST_ACTIVE, SESSION_STARTED_AT, SESSION_TOTP_ID, require_security_event,
+)
 from .forms import StaffChangePasswordForm
 from .models import StaffUser
 
@@ -26,7 +37,10 @@ class AuditedActivateTOTPView(ActivateTOTPView):
         totp_id = enrolled_totp_id(request.user)
 
         def promote_session():
+            now = time.time()
             request.session[SESSION_TOTP_ID] = totp_id
+            request.session[SESSION_STARTED_AT] = now
+            request.session[SESSION_LAST_ACTIVE] = now
 
         transaction.on_commit(promote_session)
         return response
@@ -85,3 +99,49 @@ class AuditedPasswordChangeView(PasswordChangeView):
         request.user = user
         finalize_password_change(request, user)  # Rotates the session key and keeps it signed in.
         return HttpResponseRedirect(self.get_success_url())
+
+
+@method_decorator([never_cache, csrf_protect, sensitive_post_parameters()], name="dispatch")
+class SessionLockView(View):
+    """Recheck the password for a still-valid staff session with verified MFA."""
+
+    template_name = "accounts/session_locked.html"
+
+    def _safe_next(self, request):
+        destination = request.POST.get("next", "") if request.method == "POST" else request.GET.get("next", "")
+        if destination.startswith("/") and url_has_allowed_host_and_scheme(destination, allowed_hosts=set()):
+            return destination
+        return "/"
+
+    def get(self, request):
+        if not request.user.is_authenticated:
+            return redirect("account_login")
+        return render(request, self.template_name, {"next": self._safe_next(request)})
+
+    @sensitive_variables()
+    def post(self, request):
+        if not request.user.is_authenticated:
+            return redirect("account_login")
+
+        destination = self._safe_next(request)
+        try:
+            user = get_adapter(request).authenticate(
+                request, username=request.user.username, password=request.POST.get("password", ""),
+            )
+        except ValidationError:
+            return render(request, self.template_name, {
+                "next": destination, "error": "Too many attempts. Try again later.",
+            }, status=429)
+        if user is None or not user.is_active or user.pk != request.user.pk:
+            return render(request, self.template_name, {
+                "next": destination, "error": "Incorrect password.",
+            })
+
+        now = time.time()
+        if now - request.session[SESSION_STARTED_AT] >= settings.STAFF_SESSION_MAX_SECONDS:
+            logout(request)
+            return redirect("account_login")
+        require_security_event(request, "SignIn", "Success", user=user, object_type="SessionUnlock")
+        request.session.cycle_key()
+        request.session[SESSION_LAST_ACTIVE] = now
+        return redirect(destination)

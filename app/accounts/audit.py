@@ -13,6 +13,8 @@ from django.http import HttpResponse
 from django.utils.deprecation import MiddlewareMixin
 
 SESSION_TOTP_ID = "staff_verified_totp_id"
+SESSION_STARTED_AT = "staff_session_started_at"   # epoch seconds when TOTP was verified
+SESSION_LAST_ACTIVE = "staff_last_active_at"       # epoch seconds of last non-lock request
 logger = getLogger(__name__)
 
 
