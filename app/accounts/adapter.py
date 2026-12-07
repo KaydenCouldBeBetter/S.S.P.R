@@ -1,7 +1,62 @@
 from allauth.account.adapter import DefaultAccountAdapter
+from allauth.account.internal.flows.login import get_authentication_records
+from allauth.core.exceptions import ImmediateHttpResponse
+from allauth.mfa.adapter import DefaultMFAAdapter
+from allauth.mfa.models import Authenticator
+from django.shortcuts import redirect
+
+from .audit import SESSION_TOTP_ID, record_security_event, require_security_event
+from .encryption import decrypt_mfa_secret, encrypt_mfa_secret
+
+
+def enrolled_totp_id(user):
+    return Authenticator.objects.filter(user=user, type=Authenticator.Type.TOTP).values_list(
+        "pk", flat=True
+    ).first()
 
 
 class AccountAdapter(DefaultAccountAdapter):
     def is_open_for_signup(self, request):
         """Accounts are created only by the System Admin (US-01)."""
+        return False
+
+    def login(self, request, user):
+        if not user.is_active:
+            require_security_event(request, "SignInFailed", "Denied", user=user)
+            raise ImmediateHttpResponse(self.respond_user_inactive(request, user))
+
+        totp_id = enrolled_totp_id(user)
+        if totp_id is not None:
+            verified = any(
+                record["method"] == "mfa" for record in get_authentication_records(request, user)
+            )
+            if not verified:
+                # Enrollment may have completed in a separate browser during sign-in.
+                raise ImmediateHttpResponse(redirect("account_login"))
+
+        require_security_event(request, "SignIn", "Success", user=user)
+        super().login(request, user)
+        request.session[SESSION_TOTP_ID] = totp_id
+
+    def get_login_redirect_url(self, request):
+        if not request.session.get(SESSION_TOTP_ID):
+            return redirect("mfa_activate_totp").url
+        return super().get_login_redirect_url(request)
+
+    def logout(self, request):
+        user = request.user
+        super().logout(request)
+        if user.is_authenticated:
+            record_security_event(request, "SignOut", "Success", user=user)
+
+
+class StaffMFAAdapter(DefaultMFAAdapter):
+    def encrypt(self, text):
+        return encrypt_mfa_secret(text)
+
+    def decrypt(self, encrypted_text):
+        return decrypt_mfa_secret(encrypted_text)
+
+    def can_delete_authenticator(self, authenticator):
+        # Staff can use recovery codes. Replacing a lost authenticator needs a reset policy.
         return False

@@ -32,6 +32,17 @@ but `IF OBJECT_ID` guards don't change an existing table: after editing a table,
 
 The exit test is `./scripts/verify_empty_server.sh`; results are in `docs/test-log.md`.
 
+## MFA encryption cutover
+
+1. Put the app in maintenance and stop all workers and jobs that can write the staff authentication tables. Drain in-flight requests before migrating. An old worker can write a plaintext factor that the new app cannot read.
+2. Take a verified, protected pre-cutover backup, or record a restorable Azure SQL point in time. Keep access to the existing deployment and serving credentials in the secret store. Use the same `DJANGO_SECRET_KEY` for the migration and the new app. Retain it for recovery and schedule any rotation separately.
+3. Run `manage.py migrate --database=deploy` with `config.settings.migration_local` for the local container or `config.settings.migration` for certificate-verified SQL Server. Migration `accounts.0002_encrypt_mfa_secrets` encrypts the existing TOTP and recovery material and preserves recovery-code usage. Keep the database offline to old writers during this step.
+4. Start only the new app and verify an existing synthetic staff account can sign in with its existing password and authenticator. On a disposable copy, also verify an unused recovery code works and is consumed once. Existing browser sessions will require sign-in again. Resume traffic after these checks.
+
+If validation fails before traffic resumes, keep maintenance active. Correct the migration or the key configuration and verify again. If rollback is needed, restore the pre-cutover database to a separate target, verify the old app and existing staff credentials against it, then switch traffic back. The encryption migration has no reverse operation. Once traffic resumes, coordinate recovery before any restore so newer database writes and audit rows can be retained.
+
+Run `python app/tests/auth_audit_test.py` from the repository root for the isolated SQLite authentication transaction tests. These inject audit write failures through the normal allauth URLs. The disposable SQL suites still verify the real driver and ledger.
+
 ## Notes to explain
 
 ### `00`–`03`: server, database, schemas, users

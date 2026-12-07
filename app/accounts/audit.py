@@ -1,0 +1,92 @@
+"""Record authentication events through the web user's limited audit procedure."""
+from ipaddress import ip_address
+from logging import getLogger
+from unicodedata import normalize
+
+from allauth.mfa import signals as mfa_signals
+from axes.signals import user_locked_out
+from django.contrib.auth.signals import user_login_failed
+from django.db import Error as DjangoDatabaseError
+from django.db import connections
+from django.dispatch import receiver
+from django.http import HttpResponse
+from django.utils.deprecation import MiddlewareMixin
+
+SESSION_TOTP_ID = "staff_verified_totp_id"
+logger = getLogger(__name__)
+
+
+class AuthAuditUnavailable(Exception):
+    """The required audit write failed."""
+
+
+def _unavailable_response():
+    return HttpResponse("Authentication is temporarily unavailable.", status=503)
+
+
+class AuthAuditMiddleware(MiddlewareMixin):
+    def process_exception(self, request, exception):
+        if isinstance(exception, AuthAuditUnavailable):
+            return _unavailable_response()
+
+    def process_response(self, request, response):
+        if getattr(request, "auth_audit_unavailable", False) and response.status_code != 429:
+            return _unavailable_response()
+        return response
+
+
+def client_ip(request):
+    # Only trust the peer address. A deployed proxy needs an explicit trust configuration.
+    try:
+        return str(ip_address(request.META.get("REMOTE_ADDR")))
+    except ValueError:
+        return None
+
+
+def attempted_username(request, credentials=None):
+    supplied = (credentials or {}).get("username") or request.POST.get("login")
+    return normalize("NFKC", supplied).casefold()[:150] if supplied else None
+
+
+def record_security_event(request, event, outcome, *, user=None, username=None):
+    with connections["default"].cursor() as cursor:
+        cursor.execute(
+            "EXEC audit.usp_LogSecurityEvent @EventType=%s, @Outcome=%s, "
+            "@StaffUserId=%s, @Username=%s, @ClientIp=%s",
+            [event, outcome, user.pk if user else None, username, client_ip(request)],
+        )
+
+
+def require_security_event(request, event, outcome, *, user=None, username=None):
+    try:
+        record_security_event(request, event, outcome, user=user, username=username)
+    except DjangoDatabaseError:
+        logger.error("Authentication audit write failed for %s", event)
+        raise AuthAuditUnavailable from None
+
+
+def _record_axes_event(request, event, outcome, username):
+    try:
+        require_security_event(request, event, outcome, username=username)
+    except AuthAuditUnavailable:
+        # A signal error would stop dispatch before Axes can count or report the failure.
+        request.auth_audit_unavailable = True
+
+
+@receiver(user_login_failed)
+def record_password_failure(sender, request, credentials, **kwargs):
+    if request is not None:
+        _record_axes_event(
+            request, "SignInFailed", "Failure", username=attempted_username(request, credentials)
+        )
+
+
+@receiver(user_locked_out)
+def record_lockout(sender, request, username, **kwargs):
+    _record_axes_event(request, "Lockout", "Denied", username)
+
+
+@receiver(mfa_signals.authentication_failed)
+def record_mfa_failure(sender, request, user, reauthentication=False, **kwargs):
+    if not reauthentication:
+        require_security_event(request, "SignInFailed", "Failure", user=user)

@@ -2,7 +2,7 @@
 
 ## Start of a session
 
-1. Read `docs/project/AGENTS.md`, then `docs/project/status/db-lab-2-status.md` (the source of truth).
+1. Read `docs/project/AGENTS.md`, then `docs/project/status/db-lab-2-status.md` (the source of truth), when available. If the local bundle is missing, use the checked-in README, ADR and branch test evidence, and flag any approval or acceptance status you cannot verify.
 2. For design questions, in `docs/project/design-docs/`: `05-database-design-v1.md`, `04b-sprint-0-plan.md`
    and `02-requirements-spec-v1.md`.
 3. If documents disagree, trust the status log and tell Kayden about the conflict.
@@ -30,8 +30,10 @@
 - Data access only through parameterized stored procedures. No SQL built from strings.
 - Runtime users get `EXECUTE` only. No `DELETE` grants outside the `web` schema (Django sessions need it there).
   The audit tables are append-only ledger tables.
-- Every `api` and `rpt` procedure takes `@ActingUserId`, checks the user and role, writes its audit row first
-  in the same transaction, and refuses to run inside a caller's transaction.
+- Every `api` and `rpt` procedure takes `@ActingUserId`, checks the user and role, and refuses to run
+  inside a caller's transaction. Audit before the operation where possible. When an audit row needs a
+  generated ID or result count, write it after that step in the same transaction. Commit before
+  returning audited read results.
 - Scripts are re-runnable and numbered. Files are complete, with no `...` placeholders.
 - HIPAA safeguards are never cut for schedule.
 
