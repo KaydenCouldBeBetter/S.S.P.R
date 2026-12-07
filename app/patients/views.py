@@ -13,6 +13,8 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
+from accounts.models import Role
+
 from . import service
 from .forms import PatientSearchForm
 
@@ -70,6 +72,7 @@ def patient_search(request):
     return render(
         request,
         "patients/search.html",
-        {"form": form, "results": results, "error": error},
+        {"form": form, "results": results, "error": error,
+         "can_open_front_desk": request.user.role_code == Role.FRONT_DESK},
         status=status,
     )
