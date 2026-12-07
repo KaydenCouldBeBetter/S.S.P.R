@@ -1,6 +1,7 @@
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.account.internal.flows.login import get_authentication_records
 from allauth.core.exceptions import ImmediateHttpResponse
+from allauth.core.internal import ratelimit
 from allauth.mfa.adapter import DefaultMFAAdapter
 from allauth.mfa.models import Authenticator
 from django.shortcuts import redirect
@@ -19,6 +20,15 @@ class AccountAdapter(DefaultAccountAdapter):
     def is_open_for_signup(self, request):
         """Accounts are created only by the System Admin (US-01)."""
         return False
+
+    def pre_authenticate(self, request, **credentials):
+        # allauth 65.23.0 DefaultAccountAdapter.authenticate rolls this back on success.
+        # Only the password path uses this action. MFA keeps login_failed.
+        self._login_failed_rl_usage = ratelimit.consume(
+            request, app="allauth.account", action="password_login_failed"
+        )
+        if not self._login_failed_rl_usage:
+            raise self.validation_error("too_many_login_attempts")
 
     def login(self, request, user):
         if not user.is_active:

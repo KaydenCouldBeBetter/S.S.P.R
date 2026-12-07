@@ -3,6 +3,7 @@ import os
 import secrets
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,7 +23,7 @@ django.setup()
 
 from allauth.mfa.models import Authenticator  # noqa: E402
 from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa: E402
-from axes.models import AccessAttempt  # noqa: E402
+from axes.handlers.proxy import AxesProxyHandler  # noqa: E402
 from django.contrib.auth import SESSION_KEY  # noqa: E402
 from django.core.cache import cache  # noqa: E402
 from django.db import DatabaseError, connection  # noqa: E402
@@ -31,7 +32,7 @@ from django.test.runner import DiscoverRunner  # noqa: E402
 from django.urls import reverse  # noqa: E402
 
 from accounts.audit import SESSION_TOTP_ID  # noqa: E402
-from accounts.models import Role, StaffUser  # noqa: E402
+from accounts.models import Role, StaffLockoutWindow, StaffUser  # noqa: E402
 
 
 class AuthAuditTests(TransactionTestCase):
@@ -162,16 +163,16 @@ class AuthAuditTests(TransactionTestCase):
         self.assertNotIn(SESSION_KEY, self.client.session)
         self.assertEqual(self.event_count("SignIn"), 0)
 
-    @override_settings(AXES_FAILURE_LIMIT=3)
+    @override_settings(AXES_FAILURE_LIMIT=5)
     def test_audit_failures_preserve_axes_counting_and_lockout_response(self):
         self.failing_events.update(["SignInFailed", "Lockout"])
         with self.assertLogs("accounts.audit", level="ERROR"):
-            for _ in range(2):
+            for _ in range(4):
                 self.assert_unavailable(self.password_login("wrong"))
             self.assertEqual(self.password_login("wrong").status_code, 429)
             self.assertEqual(self.password_login(self.password).status_code, 429)
 
-        self.assertEqual(AccessAttempt.objects.get(username=self.user.username).failures_since_start, 3)
+        self.assertEqual(len(StaffLockoutWindow.objects.get(username=self.user.username).failures), 5)
         self.assertIn("Lockout", self.attempted_events)
         self.assertNotIn(SESSION_KEY, self.client.session)
 
@@ -179,6 +180,42 @@ class AuthAuditTests(TransactionTestCase):
         client = Client(enforce_csrf_checks=True)
         for view in ("mfa_activate_totp", "mfa_authenticate"):
             self.assertEqual(client.post(reverse(view), {"code": "invalid"}).status_code, 403)
+
+    @override_settings(AXES_FAILURE_LIMIT=5, AXES_COOLOFF_TIME=timedelta(minutes=15))
+    def test_only_failures_within_the_last_fifteen_minutes_count(self):
+        start = datetime(2026, 12, 2, tzinfo=timezone.utc)
+        # Minute zero has expired when the fifth failure arrives at minute 16.
+        for minute in (0, 4, 8, 12, 16):
+            with self.subTest(minute=minute), patch(
+                "axes.handlers.proxy.now", return_value=start + timedelta(minutes=minute)
+            ):
+                self.assertEqual(self.password_login("wrong").status_code, 200)
+        with patch("axes.handlers.proxy.now", return_value=start + timedelta(minutes=17)):
+            self.assertEqual(self.password_login("wrong").status_code, 429)
+
+    @override_settings(AXES_FAILURE_LIMIT=5, AXES_COOLOFF_TIME=timedelta(minutes=15))
+    def test_account_lockout_spans_addresses_without_extending_on_retry(self):
+        start = datetime(2026, 12, 2, tzinfo=timezone.utc)
+        with patch("axes.handlers.proxy.now", return_value=start):
+            for number in range(1, 6):
+                client = Client(REMOTE_ADDR=f"192.0.2.{number}")
+                response = client.post(reverse("account_login"), {"login": self.user.username, "password": "invalid"})
+                self.assertEqual(response.status_code, 429 if number == 5 else 200)
+        with patch("axes.handlers.proxy.now", return_value=start + timedelta(minutes=14)):
+            self.assertEqual(self.password_login(self.password).status_code, 429)
+        with patch("axes.handlers.proxy.now", return_value=start + timedelta(minutes=15)):
+            self.assertEqual(self.password_login(self.password).status_code, 302)
+        self.assertFalse(StaffLockoutWindow.objects.filter(username=self.user.username).exists())
+
+    def test_axes_username_reset_removes_the_account_window(self):
+        self.password_login("wrong")
+        self.assertTrue(StaffLockoutWindow.objects.filter(username=self.user.username).exists())
+        AxesProxyHandler.reset_attempts(username="ＳＹＮＴＨＥＴＩＣ＿ＮＵＲＳＥ")
+        self.assertFalse(StaffLockoutWindow.objects.filter(username=self.user.username).exists())
+
+    def test_staff_accounts_cannot_send_email(self):
+        with self.assertRaisesMessage(NotImplementedError, "Staff accounts have no email address."):
+            self.user.email_user("Synthetic subject", "Synthetic body")
 
 
 if __name__ == "__main__":
