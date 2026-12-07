@@ -34,12 +34,32 @@ class PatientSearchDenied(Exception):
     """The actor cannot use patient search."""
 
 
+class PatientSearchRoleDenied(PatientSearchDenied):
+    """The authenticated actor is refused before a SQL search can run."""
+
+
 class PatientSearchInvalid(Exception):
     """The search criteria were rejected."""
 
 
 class PatientSearchUnavailable(Exception):
     """The audited search could not return a complete result."""
+
+
+def audit_web_role_denial(actor):
+    """Record a web-layer refusal without including patient or request data."""
+    try:
+        connection = connections["default"]
+        if connection.in_atomic_block or not connection.get_autocommit():
+            raise PatientSearchUnavailable(_UNAVAILABLE)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "EXEC audit.usp_LogSecurityEvent @EventType=%s, @Outcome=%s, "
+                "@StaffUserId=%s, @ObjectType=%s;",
+                ("AccessDenied", "Denied", actor.pk, "Patient_Search"),
+            )
+    except (Error, ConnectionDoesNotExist, ImproperlyConfigured):
+        raise PatientSearchUnavailable(_UNAVAILABLE) from None
 
 
 def _search_error(error):
@@ -70,7 +90,7 @@ def search_patients(actor, *, last_name_prefix=None, date_of_birth=None, phone=N
         raise PatientSearchDenied(_DENIED)
     alias = _SEARCH_ALIASES.get(actor.role_code)
     if alias is None:
-        raise PatientSearchDenied(_DENIED)
+        raise PatientSearchRoleDenied(_DENIED)
 
     # Reject values SQL Server could silently truncate to the procedure parameter widths.
     try:

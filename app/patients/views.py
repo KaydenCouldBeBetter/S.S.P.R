@@ -49,9 +49,15 @@ def patient_search(request):
         if form.is_valid():
             try:
                 results = service.search_patients(request.user, **form.cleaned_data)
-            except service.PatientSearchDenied:
+            except service.PatientSearchDenied as refusal:
                 error = "You do not have access to patient search."
                 status = 403
+                if isinstance(refusal, service.PatientSearchRoleDenied):
+                    try:
+                        service.audit_web_role_denial(request.user)
+                    except service.PatientSearchUnavailable:
+                        error = "Patient search is temporarily unavailable. Try again later."
+                        status = 503
             except service.PatientSearchInvalid:
                 error = "Check the search fields and try again."
                 status = 400

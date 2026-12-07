@@ -4,6 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
+from django.db import DatabaseError
 from django.test import Client, SimpleTestCase, override_settings
 from django.urls import reverse
 from django.views.debug import ExceptionReporter
@@ -209,10 +210,29 @@ class PatientSearchServiceIntegrationTests(SimpleTestCase):
         self.assertContains(response, "<td>Synthetic Example</td>")
         self.assertEqual(cursor.execute.call_args.args[1], (self.actor.pk, "Ex", birth_date, None))
 
-    def test_real_service_denies_practice_manager_without_opening_connection(self):
+    def test_real_service_audits_web_role_denial_without_opening_a_search_connection(self):
         self.actor.role_code = Role.PRACTICE_MANAGER
+        cursor = MagicMock()
+        cursor.__enter__.return_value = cursor
+        connection = Mock(in_atomic_block=False)
+        connection.get_autocommit.return_value = True
+        connection.cursor.return_value = cursor
         with patch.object(service, "connections") as connections:
-            response = self.client.post(self.url, {"last_name_prefix": "Ex"})
+            connections.__getitem__.return_value = connection
+            response = self.client.post(self.url, {"last_name_prefix": "Ex", "phone": "2025550101"})
 
         self.assertContains(response, "You do not have access to patient search.", status_code=403)
-        connections.__getitem__.assert_not_called()
+        connections.__getitem__.assert_called_once_with("default")
+        cursor.execute.assert_called_once()
+        query, params = cursor.execute.call_args.args
+        self.assertIn("EXEC audit.usp_LogSecurityEvent", query)
+        self.assertEqual(params, ("AccessDenied", "Denied", self.actor.pk, "Patient_Search"))
+
+    def test_denial_audit_failure_returns_safe_unavailable_response(self):
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        with patch.object(service, "connections") as connections:
+            connections.__getitem__.side_effect = DatabaseError("Private audit diagnostics")
+            response = self.client.post(self.url, {"last_name_prefix": "Ex"})
+
+        self.assertContains(response, "Patient search is temporarily unavailable.", status_code=503)
+        self.assertNotContains(response, "Private audit diagnostics", status_code=503)
