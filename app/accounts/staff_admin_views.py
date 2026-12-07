@@ -1,0 +1,153 @@
+"""System Admin account pages. Clinical data is outside this workspace."""
+
+from functools import wraps
+
+from allauth.mfa.models import Authenticator
+from django.contrib import messages
+from django.contrib.auth.views import redirect_to_login
+from django.db import Error
+from django.db.models import Case, Exists, OuterRef, Q, Subquery, Value, When
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.debug import SafeExceptionReporterFilter
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
+from django.views.decorators.http import require_http_methods
+
+from . import staff_admin
+from .audit import AuthAuditUnavailable, require_security_event
+from .forms import StaffAccountCreateForm
+from .models import Role, StaffLockoutWindow, StaffUser
+
+_STATUS_LABELS = {
+    "active": "Active",
+    "locked": "Locked",
+    "pending": "New password needed",
+    "disabled": "Disabled",
+}
+
+
+class StaffAdminExceptionFilter(SafeExceptionReporterFilter):
+    def get_safe_cookies(self, request):
+        if request is not None and self.is_active(request):
+            return dict.fromkeys(request.COOKIES, self.cleansed_substitute)
+        return super().get_safe_cookies(request)
+
+    def get_traceback_frame_variables(self, request, tb_frame):
+        if self.is_active(request):
+            return [(name, self.cleansed_substitute) for name in tb_frame.f_locals]
+        return super().get_traceback_frame_variables(request, tb_frame)
+
+
+def _unavailable():
+    return HttpResponse("Staff administration is temporarily unavailable.", status=503)
+
+
+def _admin_view(view):
+    @never_cache
+    @sensitive_post_parameters()
+    @csrf_protect
+    @wraps(view)
+    @sensitive_variables()
+    def guarded(request, *args, **kwargs):
+        request.exception_reporter_filter = StaffAdminExceptionFilter()
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.path, reverse("account_login"))
+        try:
+            staff_admin.require_staff_admin(request)
+            return view(request, *args, **kwargs)
+        except staff_admin.StaffAdminDenied:
+            try:
+                require_security_event(
+                    request, "AccessDenied", "Denied", user=request.user, object_type="StaffAdmin",
+                )
+            except AuthAuditUnavailable:
+                return _unavailable()
+            return HttpResponse("Only an active System Admin can administer staff accounts.", status=403)
+        except staff_admin.StaffAccountNotFound:
+            return HttpResponse("Staff account was not found.", status=404)
+        except (staff_admin.StaffAdminUnavailable, Error):
+            return _unavailable()
+
+    return guarded
+
+
+def _accounts():
+    locks = StaffLockoutWindow.objects.filter(username=OuterRef("username"), locked_until__gt=timezone.now())
+    totp = Authenticator.objects.filter(user_id=OuterRef("pk"), type=Authenticator.Type.TOTP)
+    return StaffUser.objects.defer("password").annotate(
+        locked_until=Subquery(locks.values("locked_until")[:1]), has_totp=Exists(totp),
+    ).annotate(account_status=Case(
+        When(is_active=False, then=Value("disabled")),
+        When(locked_until__isnull=False, then=Value("locked")),
+        When(must_change_password=True, then=Value("pending")),
+        default=Value("active"),
+    ))
+
+
+@_admin_view
+@require_http_methods(["GET", "HEAD"])
+def staff_admin_accounts(request):
+    query = request.GET.get("q", "").strip()[:150]
+    role = request.GET.get("role", "")
+    status = request.GET.get("status", "")
+    accounts = _accounts().order_by("last_name", "first_name", "username")
+    if query:
+        accounts = accounts.filter(
+            Q(username__icontains=query) | Q(first_name__icontains=query) | Q(last_name__icontains=query)
+        )
+    if role in Role.values:
+        accounts = accounts.filter(role_code=role)
+    if status in _STATUS_LABELS:
+        accounts = accounts.filter(account_status=status)
+    return render(request, "accounts/staff_list.html", {
+        "accounts": accounts, "q": query, "role": role, "status": status,
+        "roles": Role.choices, "statuses": _STATUS_LABELS,
+    })
+
+
+@_admin_view
+@require_http_methods(["GET", "HEAD", "POST"])
+@sensitive_variables()
+def staff_admin_create(request):
+    form = StaffAccountCreateForm(request.POST if request.method == "POST" else None)
+    if request.method != "POST":
+        return render(request, "accounts/staff_create.html", {"form": form})
+    if form.is_valid():
+        try:
+            handoff = staff_admin.create_staff_account(request, **form.cleaned_data)
+        except staff_admin.StaffAdminInvalid as error:
+            form.add_error(None, str(error))
+        else:
+            # Return directly after the commit. Do not put the credential in messages, a session or a redirect.
+            return render(request, "accounts/staff_handoff.html", {
+                "staff_name": form.cleaned_data["first_name"], "account_id": handoff.staff_id,
+                "temporary_password": handoff.take_temporary_password(),
+            })
+    return render(request, "accounts/staff_create.html", {"form": form}, status=400)
+
+
+@_admin_view
+@require_http_methods(["GET", "HEAD"])
+def staff_admin_detail(request, staff_id):
+    account = get_object_or_404(_accounts(), pk=staff_id)
+    return render(request, "accounts/staff_detail.html", {"account": account})
+
+
+@_admin_view
+@require_http_methods(["GET", "HEAD", "POST"])
+def staff_admin_action(request, staff_id, action):
+    account = get_object_or_404(_accounts(), pk=staff_id)
+    if request.method == "POST":
+        if action == "disable":
+            changed = staff_admin.disable_staff_account(request, target_id=staff_id)
+            message = "Account disabled." if changed else "This account is already disabled."
+        else:
+            changed = staff_admin.unlock_staff_account(request, target_id=staff_id)
+            message = "Password lockout cleared." if changed else "There is no password lockout to clear."
+        messages.info(request, message)
+        return redirect("staff_admin_detail", staff_id=staff_id)
+    return render(request, "accounts/staff_confirm.html", {"account": account, "action": action})

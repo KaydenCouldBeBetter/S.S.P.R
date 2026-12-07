@@ -1,0 +1,35 @@
+{% extends "accounts/staff_base.html" %}
+{% block main %}
+<div class="heading"><h1>Accounts</h1><a class="button" href="{% url 'staff_admin_create' %}">Create account</a></div>
+<form class="filters" method="get" action="{% url 'staff_admin_accounts' %}">
+    <div><label for="staff-query">Name or username</label><input id="staff-query" type="text" name="q" value="{{ q }}" maxlength="150"></div>
+    <div><label for="staff-role">Role</label><select id="staff-role" name="role">
+        <option value="">All roles</option>
+        {% for code, label in roles %}<option value="{{ code }}"{% if code == role %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></div>
+    <div><label for="staff-status">Status</label><select id="staff-status" name="status">
+        <option value="">All statuses</option>
+        {% for key, label in statuses.items %}<option value="{{ key }}"{% if key == status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></div>
+    <button class="button secondary" type="submit">Filter</button>
+</form>
+{% if accounts %}
+<p class="muted">{{ accounts|length }} account{{ accounts|length|pluralize }}, sorted by last name.</p>
+<div class="table">
+    <table>
+        <thead><tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Authenticator</th><th scope="col">Last sign-in</th></tr></thead>
+        <tbody>
+        {% for account in accounts %}
+            <tr>
+                <td><a href="{% url 'staff_admin_detail' account.pk %}">{{ account.get_full_name|default:account.username }}</a></td>
+                <td>{{ account.username }}</td><td>{{ account.get_role_code_display }}</td>
+                <td>{% include "accounts/staff_status.html" %}</td>
+                <td>{% if account.has_totp %}Set up{% else %}Not set up{% endif %}</td>
+                <td>{{ account.last_login|date:"m/d/Y g:i A"|default:"Never" }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}<p>No accounts match these filters.</p>{% endif %}
+{% endblock %}

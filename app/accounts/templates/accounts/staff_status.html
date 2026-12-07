@@ -1,0 +1,4 @@
+{% if account.account_status == "locked" %}Locked until {{ account.locked_until|date:"g:i A" }}
+{% elif account.account_status == "disabled" %}Disabled
+{% elif account.account_status == "pending" %}New password needed
+{% else %}Active{% endif %}

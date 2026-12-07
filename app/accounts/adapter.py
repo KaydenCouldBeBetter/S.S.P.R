@@ -4,10 +4,12 @@ from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.core.internal import ratelimit
 from allauth.mfa.adapter import DefaultMFAAdapter
 from allauth.mfa.models import Authenticator
+from django.db import transaction
 from django.shortcuts import redirect
 
 from .audit import SESSION_TOTP_ID, record_security_event, require_security_event
 from .encryption import decrypt_mfa_secret, encrypt_mfa_secret
+from .models import StaffUser
 
 
 def enrolled_totp_id(user):
@@ -44,6 +46,22 @@ class AccountAdapter(DefaultAccountAdapter):
                 # Enrollment may have completed in a separate browser during sign-in.
                 raise ImmediateHttpResponse(redirect("account_login"))
 
+        if user.must_change_password and totp_id is None:
+            return self._login_with_temporary_password(request, user)
+        self._finish_login(request, user, totp_id)
+
+    def _login_with_temporary_password(self, request, user):
+        with transaction.atomic():
+            current = StaffUser.objects.select_for_update().get(pk=user.pk)
+            # New accounts have no last_login until Django's first successful sign-in.
+            if (current.is_active and current.must_change_password and current.last_login is None
+                    and current.password == user.password):
+                self._finish_login(request, user, None)
+                return
+        require_security_event(request, "SignInFailed", "Denied", user=current)
+        raise ImmediateHttpResponse(redirect("account_login"))
+
+    def _finish_login(self, request, user, totp_id):
         require_security_event(request, "SignIn", "Success", user=user)
         super().login(request, user)
         request.session[SESSION_TOTP_ID] = totp_id

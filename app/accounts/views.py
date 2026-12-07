@@ -5,12 +5,14 @@ from allauth.account.views import PasswordChangeView
 from allauth.mfa.base.views import AuthenticateView
 from allauth.mfa.totp.views import ActivateTOTPView
 from django.contrib.auth import logout
-from django.db import transaction
+from django.contrib.auth.hashers import check_password
+from django.db import Error, transaction
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect
+from django.views.decorators.debug import sensitive_variables
 
 from .adapter import enrolled_totp_id
-from .audit import SESSION_TOTP_ID, require_security_event
+from .audit import AuthAuditUnavailable, SESSION_TOTP_ID, require_security_event
 from .forms import StaffChangePasswordForm
 from .models import StaffUser
 
@@ -50,7 +52,16 @@ class AuditedPasswordChangeView(PasswordChangeView):
         # A new account goes on to MFA enrollment; an enrolled one goes to its home page.
         return get_adapter(self.request).get_login_redirect_url(self.request)
 
+    @sensitive_variables()
     def form_valid(self, form):
+        try:
+            return self._change_password(form)
+        except Error:
+            pass
+        raise AuthAuditUnavailable
+
+    @sensitive_variables()
+    def _change_password(self, form):
         request = self.request
         with transaction.atomic():
             # The lock keeps a concurrent disable or password change from being overwritten.
@@ -58,7 +69,7 @@ class AuditedPasswordChangeView(PasswordChangeView):
             if not user.is_active:
                 logout(request)
                 return redirect("account_login")
-            if not user.check_password(form.cleaned_data["oldpassword"]):
+            if not check_password(form.cleaned_data["oldpassword"], user.password):
                 # Another session changed the password after this form was checked.
                 form.add_error("oldpassword", get_adapter().validation_error("enter_current_password"))
                 return self.form_invalid(form)
@@ -68,7 +79,7 @@ class AuditedPasswordChangeView(PasswordChangeView):
             user.save(update_fields=["password", "must_change_password"])
             require_security_event(
                 request, "AccountChanged", "Success",
-                user=user, object_type="StaffUser", object_id=user.pk,
+                user=user, object_type="StaffPassword", object_id=user.pk,
             )
 
         request.user = user

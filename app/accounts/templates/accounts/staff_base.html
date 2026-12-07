@@ -1,0 +1,29 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>{% block title %}Accounts{% endblock %} | DB Lab 2</title>
+    <link rel="stylesheet" href="{% static 'accounts/staff_admin.css' %}">
+</head>
+<body>
+<header>
+    <nav aria-label="Staff administration">
+        <strong>DB Lab 2</strong>
+        <a href="{% url 'staff_admin_accounts' %}" aria-current="page">Accounts</a>
+        <span class="nav-account">{{ request.user.username }} · System Admin</span>
+        <a href="{% url 'account_change_password' %}">Change password</a>
+        <form method="post" action="{% url 'account_logout' %}">
+            {% csrf_token %}
+            <button type="submit">Sign out</button>
+        </form>
+    </nav>
+</header>
+<main>
+    {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+    {% block main %}{% endblock %}
+</main>
+</body>
+</html>

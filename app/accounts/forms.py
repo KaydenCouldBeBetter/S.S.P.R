@@ -1,6 +1,8 @@
 """Staff password change, including the first sign-in change of a temporary password."""
+from allauth.account.adapter import get_adapter
 from allauth.account.forms import ChangePasswordForm
 from django import forms
+from django.contrib.auth.hashers import check_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
 
 from .models import Role
@@ -12,9 +14,16 @@ class StaffChangePasswordForm(ChangePasswordForm):
         # Forgotten-password reset belongs to US-05 and isn't offered from this page.
         self.fields["oldpassword"].help_text = ""
 
+    def clean_oldpassword(self):
+        password = self.cleaned_data["oldpassword"]
+        # Validating a password must not upgrade its hash before the audited transaction.
+        if not check_password(password, self.user.password):
+            raise get_adapter().validation_error("enter_current_password")
+        return password
+
     def clean_password1(self):
         password = self.cleaned_data["password1"]
-        if self.user.check_password(password):
+        if check_password(password, self.user.password):
             raise forms.ValidationError(
                 "Choose a password different from your current one.", code="password_unchanged"
             )

@@ -138,7 +138,7 @@ class FirstSignInPasswordTests(TransactionTestCase):
         self.assertEqual(
             changed,
             [("AccountChanged", "Success", self.user.pk, None,
-              {"object_type": "StaffUser", "object_id": self.user.pk})],
+              {"object_type": "StaffPassword", "object_id": self.user.pk})],
         )
         self.assert_no_secrets(response, self.temporary, self.chosen)
 
@@ -284,11 +284,32 @@ class FirstSignInPasswordTests(TransactionTestCase):
         )
         self.assertEqual(self.event_count("AccountChanged"), 1)
 
-    def test_change_ends_other_sessions(self):
+    def test_temporary_password_cannot_start_a_second_session(self):
         other = Client()
-        self.password_login(self.temporary, client=other)
-        self.assertIn(SESSION_KEY, other.session)
         self.sign_in_pending()
+        self.assertRedirects(
+            self.password_login(self.temporary, client=other), reverse("account_login"),
+            fetch_redirect_response=False,
+        )
+        self.assertNotIn(SESSION_KEY, other.session)
+        self.assertEqual(self.client.get(CHANGE_URL).status_code, 200)
+
+    def test_failed_sign_in_audit_does_not_consume_temporary_password(self):
+        self.failing_events.add("SignIn")
+        with self.assertLogs("accounts.audit", level="ERROR"):
+            response = self.password_login(self.temporary)
+        self.assertEqual(response.status_code, 503)
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.last_login)
+        self.assertNotIn(SESSION_KEY, self.client.session)
+        self.failing_events.clear()
+        self.sign_in_pending()
+
+    def test_change_ends_other_existing_sessions(self):
+        self.sign_in_pending()
+        other = Client()
+        other.force_login(self.user)
+        self.assertIn(SESSION_KEY, other.session)
         self.change(self.temporary, self.chosen)
         response = other.get(CHANGE_URL)
         self.assertTrue(response.url.startswith(reverse("account_login")))

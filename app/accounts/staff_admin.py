@@ -81,7 +81,7 @@ def _locked_staff():
     )
 
 
-def _require_admin(request):
+def require_staff_admin(request, *, lock=False):
     user = getattr(request, "user", None)
     if (
         isinstance(user, StaffUser)
@@ -91,8 +91,9 @@ def _require_admin(request):
         and _valid_staff_id(user.pk)
         and not user._state.adding
     ):
-        # Recheck persisted authority under a write lock for the whole mutation.
-        actor = _locked_staff().filter(pk=user.pk).first()
+        # Mutations hold a write lock on the actor until their audit commits.
+        staff = _locked_staff() if lock else StaffUser.objects.using(DEFAULT_DB_ALIAS).only("role_code", "is_active")
+        actor = staff.filter(pk=user.pk).first()
         if actor is not None and actor.is_active and actor.role_code == Role.SYSTEM_ADMIN:
             return actor.pk
     raise StaffAdminDenied("Only an active System Admin can administer staff accounts.")
@@ -158,7 +159,7 @@ def _new_account(username, role_code, first_name, last_name, credentials):
 @sensitive_variables()
 def create_staff_account(request, *, username, role_code, first_name="", last_name="", credentials=None):
     """Create a staff account and return its handoff after the audit commits."""
-    actor_id = _require_admin(request)
+    actor_id = require_staff_admin(request, lock=True)
     account = _new_account(username, role_code, first_name, last_name, credentials)
     if StaffUser.objects.using(DEFAULT_DB_ALIAS).filter(username__iexact=account.username).exists():
         raise StaffAdminInvalid("That username is already in use.")
@@ -173,7 +174,7 @@ def create_staff_account(request, *, username, role_code, first_name="", last_na
 @_mutation
 def disable_staff_account(request, *, target_id):
     """Disable an account, returning whether its state changed."""
-    actor_id = _require_admin(request)
+    actor_id = require_staff_admin(request, lock=True)
     target = _target(target_id)
     if not target.is_active:
         return False
@@ -188,7 +189,7 @@ def disable_staff_account(request, *, target_id):
 @_mutation
 def unlock_staff_account(request, *, target_id):
     """Clear the account's Axes password attempts, returning whether any existed."""
-    actor_id = _require_admin(request)
+    actor_id = require_staff_admin(request, lock=True)
     target = _target(target_id)
     # Axes interprets a blank username as an unfiltered reset.
     if not target.username:
