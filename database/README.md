@@ -59,6 +59,21 @@ account-wide lock. The staff-admin unlock screen and its audit remain open.
 **Enke might ask:** Why store individual timestamps? The most recent failure's
 timestamp alone cannot tell which earlier failures are still inside the window.
 
+### First sign-in password change
+
+A staff account created with `MustChangePassword = 1` can open only the allauth
+change-password page and sign out until the temporary password is replaced. A new
+account then enrolls MFA before any clinical page. An enrolled account still passes
+MFA at sign-in before it reaches the change page. The new Django hash, the cleared
+flag and an `AccountChanged` event for `StaffUser` and the account's ID commit in one
+transaction. The session key rotates only after that commit, and other sessions for
+the account end. Every staff password change uses the same audited view. Run
+`python app/tests/first_signin_password_test.py` for the isolated SQLite checks.
+The 24-hour temporary-password expiry from the Wave A design is not enforced yet.
+
+**Enke might ask:** What if the audit write fails? The transaction rolls back, so the
+temporary password and the flag stay in place and the page returns a generic error.
+
 ## Notes to explain
 
 ### `00`–`03`: server, database, schemas, users

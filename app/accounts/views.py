@@ -1,10 +1,18 @@
-"""Keep MFA database changes and their required audit writes in the same transaction."""
+"""Keep account database changes and their required audit writes in the same transaction."""
+from allauth.account.adapter import get_adapter
+from allauth.account.internal.flows.password_change import finalize_password_change
+from allauth.account.views import PasswordChangeView
 from allauth.mfa.base.views import AuthenticateView
 from allauth.mfa.totp.views import ActivateTOTPView
+from django.contrib.auth import logout
 from django.db import transaction
+from django.http import HttpResponseRedirect
+from django.shortcuts import redirect
 
 from .adapter import enrolled_totp_id
 from .audit import SESSION_TOTP_ID, require_security_event
+from .forms import StaffChangePasswordForm
+from .models import StaffUser
 
 
 class AuditedActivateTOTPView(ActivateTOTPView):
@@ -27,3 +35,42 @@ class AuditedAuthenticateView(AuthenticateView):
     def post(self, request, *args, **kwargs):
         # allauth consumes a recovery code during form validation, before the sign-in audit.
         return super().post(request, *args, **kwargs)
+
+
+class AuditedPasswordChangeView(PasswordChangeView):
+    """Change a staff password and clear a pending temporary password from account creation.
+
+    The new hash, the cleared flag and the AccountChanged event commit together. The session is
+    rotated only after that commit, so a failed audit leaves the old password and session in place.
+    """
+
+    form_class = StaffChangePasswordForm
+
+    def get_default_success_url(self):
+        # A new account goes on to MFA enrollment; an enrolled one goes to its home page.
+        return get_adapter(self.request).get_login_redirect_url(self.request)
+
+    def form_valid(self, form):
+        request = self.request
+        with transaction.atomic():
+            # The lock keeps a concurrent disable or password change from being overwritten.
+            user = StaffUser.objects.select_for_update().get(pk=request.user.pk)
+            if not user.is_active:
+                logout(request)
+                return redirect("account_login")
+            if not user.check_password(form.cleaned_data["oldpassword"]):
+                # Another session changed the password after this form was checked.
+                form.add_error("oldpassword", get_adapter().validation_error("enter_current_password"))
+                return self.form_invalid(form)
+
+            user.set_password(form.cleaned_data["password1"])
+            user.must_change_password = False
+            user.save(update_fields=["password", "must_change_password"])
+            require_security_event(
+                request, "AccountChanged", "Success",
+                user=user, object_type="StaffUser", object_id=user.pk,
+            )
+
+        request.user = user
+        finalize_password_change(request, user)  # Rotates the session key and keeps it signed in.
+        return HttpResponseRedirect(self.get_success_url())

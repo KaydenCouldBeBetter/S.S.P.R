@@ -49,6 +49,8 @@ class AccountAdapter(DefaultAccountAdapter):
         request.session[SESSION_TOTP_ID] = totp_id
 
     def get_login_redirect_url(self, request):
+        if request.user.must_change_password:
+            return redirect("account_change_password").url
         if not request.session.get(SESSION_TOTP_ID):
             return redirect("mfa_activate_totp").url
         return super().get_login_redirect_url(request)

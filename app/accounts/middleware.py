@@ -1,4 +1,4 @@
-"""Keep a password-only session within the allauth enrollment flow."""
+"""Keep a session that still needs a password change or MFA enrollment within that flow."""
 from django.contrib.auth import SESSION_KEY, logout
 from django.shortcuts import redirect
 from django.utils.cache import add_never_cache_headers
@@ -8,6 +8,7 @@ from .adapter import enrolled_totp_id
 from .audit import SESSION_TOTP_ID
 
 ENROLLMENT_VIEWS = {"mfa_activate_totp", "account_reauthenticate", "account_logout"}
+PASSWORD_CHANGE_VIEW = "account_change_password"
 
 
 class StaffMfaMiddleware(MiddlewareMixin):
@@ -23,14 +24,14 @@ class StaffMfaMiddleware(MiddlewareMixin):
             return None
 
         totp_id = enrolled_totp_id(request.user)
-        verified_id = request.session.get(SESSION_TOTP_ID)
-        if verified_id == totp_id and verified_id is not None:
-            return None
-        if verified_id is not None or totp_id is not None:
+        if request.session.get(SESSION_TOTP_ID) != totp_id:
             # A different session changed enrollment. Start a fresh sign-in.
             logout(request)
             return redirect("account_login")
-        if totp_id is None and view_name in ENROLLMENT_VIEWS:
+        if request.user.must_change_password:
+            # A temporary password is replaced first. An enrolled account has already passed MFA.
+            return None if view_name == PASSWORD_CHANGE_VIEW else redirect(PASSWORD_CHANGE_VIEW)
+        if totp_id is not None or view_name in ENROLLMENT_VIEWS:
             return None
         return redirect("mfa_activate_totp")
 
