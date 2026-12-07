@@ -3,6 +3,7 @@
 import os
 import secrets
 import sys
+import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -16,8 +17,10 @@ if os.environ.get("DB_NAME") != "db_lab2_test":
 
 django.setup()
 
+from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa: E402
 from django.db import connections  # noqa: E402
-from django.test import RequestFactory  # noqa: E402
+from django.test import Client, RequestFactory  # noqa: E402
+from django.urls import reverse  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
 from accounts import staff_admin  # noqa: E402
@@ -113,3 +116,60 @@ check(events(admin.user) == [
     ("AccountChanged", "Success", "StaffUnlock", target.pk, None, None),
     ("AccountDisabled", "Success", "StaffUser", target.pk, None, None),
 ], "records one minimal success ledger event for each mutation")
+
+
+def post(client, url, **data):
+    return client.post(url, {**data, "csrfmiddlewaretoken": client.cookies["csrftoken"].value})
+
+
+username = f"first_signin_check_{secrets.token_hex(8)}"
+created = staff_admin.create_staff_account(admin, username=username, role_code=Role.FRONT_DESK)
+new_staff = StaffUser.objects.get(pk=created.staff_id)
+temporary_password = created.take_temporary_password()
+chosen_password = secrets.token_urlsafe(24)
+bad_audit_password = secrets.token_urlsafe(24)
+client = Client(enforce_csrf_checks=True, HTTP_HOST="localhost")
+login = reverse("account_login")
+password_change = reverse("account_change_password")
+enrollment = reverse("mfa_activate_totp")
+search = reverse("patients:search")
+client.get(login)
+pending = post(client, login, login=username, password=temporary_password)
+check(pending.status_code == 302 and pending.url == password_change
+      and client.get(search).url == password_change and client.get(enrollment).url == password_change,
+      "requires the temporary-password change before patient search or MFA enrollment")
+previous_session = client.session.session_key
+client.get(password_change)
+check(client.post(password_change, {
+    "oldpassword": temporary_password, "password1": chosen_password, "password2": chosen_password,
+}).status_code == 403, "requires CSRF for the temporary-password change")
+
+with connections["default"].execute_wrapper(fail_after_audit):
+    rejected = post(client, password_change, oldpassword=temporary_password,
+                    password1=bad_audit_password, password2=bad_audit_password)
+new_staff.refresh_from_db()
+check(rejected.status_code == 503 and new_staff.must_change_password
+      and new_staff.check_password(temporary_password)
+      and not any(event[0] == "AccountChanged" for event in events(new_staff))
+      and b"Synthetic audit failure." not in rejected.content,
+      "rolls back the password, first-change flag and ledger when audit fails")
+changed = post(client, password_change, oldpassword=temporary_password,
+               password1=chosen_password, password2=chosen_password)
+new_staff.refresh_from_db()
+check(changed.status_code == 302 and changed.url == enrollment
+      and not new_staff.must_change_password and new_staff.check_password(chosen_password)
+      and not new_staff.check_password(temporary_password)
+      and client.session.session_key != previous_session,
+      "commits the new password, clears the flag, and rotates the session")
+check([row for row in events(new_staff) if row[0] == "AccountChanged"] == [
+    ("AccountChanged", "Success", "StaffUser", new_staff.pk, None, None),
+], "records exactly one password-change event with only staff IDs")
+check(client.get(search).url == enrollment, "still requires MFA enrollment before protected routes open")
+client.get(enrollment)
+post(client, reverse("account_reauthenticate"), password=chosen_password)
+client.get(enrollment)
+seed = client.session["mfa.totp.secret"]
+code = format_hotp_value(hotp_value(seed, int(time.time()) // 30))
+check(post(client, enrollment, code=code).status_code == 302 and client.get(search).status_code == 200,
+      "allows patient search once the new staff member completes MFA enrollment")
+check(any(row[0] == "MfaEnrolled" for row in events(new_staff)), "audits the new staff member's MFA enrollment")
