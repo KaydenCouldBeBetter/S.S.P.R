@@ -1,7 +1,7 @@
 from django.urls import include, path
 
 from . import staff_admin_views
-from .views import AuditedActivateTOTPView, AuditedAuthenticateView, AuditedPasswordChangeView
+from .views import AuditedActivateTOTPView, AuditedAuthenticateView, AuditedPasswordChangeView, SessionLockView
 
 urlpatterns = [
     path("staff/", staff_admin_views.staff_admin_accounts, name="staff_admin_accounts"),
@@ -14,5 +14,6 @@ urlpatterns = [
     path("2fa/totp/activate/", AuditedActivateTOTPView.as_view(), name="mfa_activate_totp"),
     path("2fa/authenticate/", AuditedAuthenticateView.as_view(), name="mfa_authenticate"),
     path("password/change/", AuditedPasswordChangeView.as_view(), name="account_change_password"),
+    path("lock/", SessionLockView.as_view(), name="session_lock"),
     path("", include("allauth.urls")),
 ]

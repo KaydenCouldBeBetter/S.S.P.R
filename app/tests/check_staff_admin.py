@@ -19,12 +19,14 @@ if os.environ.get("DB_NAME") != "db_lab2_test":
 django.setup()
 
 from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa: E402
+from django.conf import settings  # noqa: E402
 from django.db import connections  # noqa: E402
 from django.test import Client, RequestFactory  # noqa: E402
 from django.urls import reverse  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
 from accounts import staff_admin  # noqa: E402
+from accounts.audit import SESSION_LAST_ACTIVE, SESSION_STARTED_AT  # noqa: E402
 from accounts.models import Role, StaffLockoutWindow, StaffUser  # noqa: E402
 
 
@@ -182,6 +184,23 @@ check(post(client, enrollment, code=code).status_code == 302 and client.get(sear
       "allows patient search once the new staff member completes MFA enrollment")
 check(any(row[0] == "MfaEnrolled" for row in events(new_staff)), "audits the new staff member's MFA enrollment")
 
+session = client.session
+session[SESSION_LAST_ACTIVE] = time.time() - settings.STAFF_IDLE_LOCK_SECONDS - 1
+session.save()
+lock_url = reverse("session_lock")
+blocked = client.get(search)
+check(blocked.status_code == 302 and blocked.url.startswith(lock_url + "?"),
+      "an idle staff session must reauthenticate before searching")
+client.get(blocked.url)
+before = events(new_staff)
+check(client.post(lock_url, {"password": chosen_password}).status_code == 403 and events(new_staff) == before,
+      "requires CSRF before attempting session unlock")
+result = post(client, lock_url, password=chosen_password, next=search)
+check(result.status_code == 302 and result.url == search
+      and events(new_staff)[len(before):] == [("SignIn", "Success", "SessionUnlock", None, None, None)],
+      "unlocks with the changed password and logs exactly one patient-free event")
+
+
 
 def sign_in_staff(role, destination):
     password = secrets.token_urlsafe(24)
@@ -238,10 +257,20 @@ initial_admin = staff_admin.create_staff_account(admin, username=f"pending_admin
                                                  role_code=Role.SYSTEM_ADMIN)
 pending_admin = StaffUser.objects.get(pk=initial_admin.staff_id)
 waiting.get(login)
-result = post(waiting, login, login=pending_admin.username, password=initial_admin.take_temporary_password())
+pending_password = initial_admin.take_temporary_password()
+result = post(waiting, login, login=pending_admin.username, password=pending_password)
 check(result.status_code == 302 and result.url == password_change
       and waiting.get(create_url).url == password_change,
       "blocks the admin workspace for an administrator awaiting a password change")
+legacy = waiting.session
+legacy.pop(SESSION_STARTED_AT)
+legacy.save()
+check(waiting.get(create_url).url == login and "_auth_user_id" not in waiting.session,
+      "a pending session without timestamps expires at the protected route")
+repeated = post(waiting, login, login=pending_admin.username, password=pending_password)
+check(repeated.status_code == 302 and repeated.url == login
+      and "_auth_user_id" not in waiting.session and events(pending_admin)[-1][0:2] == ("SignInFailed", "Denied"),
+      "a consumed temporary password cannot restart an expired pending session")
 
 locked_client = Client(enforce_csrf_checks=True, HTTP_HOST="localhost", REMOTE_ADDR="192.0.2.55")
 locked_client.get(login)

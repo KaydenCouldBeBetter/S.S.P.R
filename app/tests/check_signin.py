@@ -33,6 +33,7 @@ from django.test.utils import setup_test_environment  # noqa: E402
 from django.urls import reverse  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
+from accounts.audit import SESSION_LAST_ACTIVE, SESSION_STARTED_AT  # noqa: E402
 from accounts.encryption import decrypt_mfa_secret  # noqa: E402
 from accounts.models import Role, StaffUser  # noqa: E402
 
@@ -127,6 +128,22 @@ report(
     Authenticator.objects.filter(user=user, type=Authenticator.Type.TOTP).exists(),
     "ordinary staff cannot remove their authenticator",
 )
+
+session = client.session
+started, old_key = session[SESSION_STARTED_AT], session.session_key
+session[SESSION_LAST_ACTIVE] = time.time() - settings.STAFF_IDLE_LOCK_SECONDS - 1
+session.save()
+response = client.get(reverse("mfa_index"))
+report(response.status_code == 302 and response.url.startswith(reverse("session_lock") + "?"),
+       "an idle session returns the Wave A lock screen")
+report(b"Your session is locked" in client.get(response.url).content, "lock screen renders for the verified session")
+response = client.post(reverse("session_lock"), {"password": password, "next": reverse("mfa_index")})
+report(response.status_code == 302 and response.url == reverse("mfa_index") and signed_in(client),
+       "password unlocks a verified session and returns to the previous page")
+report(client.session.session_key != old_key and client.session[SESSION_STARTED_AT] == started
+       and not Session.objects.filter(session_key=old_key).exists(),
+       "unlock rotates the session and preserves the original deadline")
+report(client.get(reverse("mfa_index")).status_code == 200, "unlocked session opens the protected page")
 
 session_key = client.session.session_key
 report(

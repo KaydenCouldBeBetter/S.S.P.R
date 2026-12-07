@@ -1,3 +1,5 @@
+import time
+
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.account.internal.flows.login import get_authentication_records
 from allauth.core.exceptions import ImmediateHttpResponse
@@ -7,7 +9,7 @@ from allauth.mfa.models import Authenticator
 from django.db import transaction
 from django.shortcuts import redirect
 
-from .audit import SESSION_TOTP_ID, record_security_event, require_security_event
+from .audit import SESSION_LAST_ACTIVE, SESSION_STARTED_AT, SESSION_TOTP_ID, record_security_event, require_security_event
 from .encryption import decrypt_mfa_secret, encrypt_mfa_secret
 from .models import StaffUser
 
@@ -65,6 +67,9 @@ class AccountAdapter(DefaultAccountAdapter):
         require_security_event(request, "SignIn", "Success", user=user)
         super().login(request, user)
         request.session[SESSION_TOTP_ID] = totp_id
+        now = time.time()
+        request.session[SESSION_STARTED_AT] = now
+        request.session[SESSION_LAST_ACTIVE] = now
 
     def get_login_redirect_url(self, request):
         if request.user.must_change_password:
