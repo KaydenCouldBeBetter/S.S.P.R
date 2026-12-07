@@ -234,3 +234,64 @@ before = events(web_provider)
 check(post(provider_client, provider_room, action="save", **details).status_code == 403
       and events(web_provider)[len(before):] == [("AccessDenied", "Denied", "RoomingVitals", None, None, None)],
       "denies Provider writes before any patient reads")
+
+# The chart reads the two role-specific projections over the same selected patient.
+query(
+    "UPDATE clinical.Encounter SET Status = 'Signed', SignedAt = SYSUTCDATETIME(), "
+    "SignedByStaffUserId = %s OUTPUT inserted.EncounterId WHERE EncounterId = %s",
+    provider.pk, other_encounter_id,
+)
+query(
+    "INSERT clinical.EncounterNote (EncounterId, NoteText, Assessment, PlanText, ModifiedByStaffUserId) "
+    "OUTPUT inserted.EncounterId VALUES (%s, %s, %s, %s, %s)",
+    other_encounter_id, "Synthetic private visit note", "Synthetic assessment", "Synthetic plan", provider.pk,
+)
+search_results = post(provider_client, search, last_name_prefix="Rooming Fixture")
+chart_open = reverse("patients:open_chart")
+check(search_results.status_code == 200 and chart_open.encode() in search_results.content,
+      "clinical search results open the chart from the patient name")
+# This workspace already has a selection made through the vitals route.
+provider_handle = provider_room.rstrip("/").rsplit("/", 1)[1]
+chart_url = reverse("patients:chart_summary", args=[provider_handle])
+before = events(web_provider)
+started = time.monotonic()
+summary = provider_client.get(chart_url)
+elapsed = time.monotonic() - started
+check(summary.status_code == 200 and b"Synthetic private visit note" in summary.content
+      and b"Synthetic plan" in summary.content and provider_room.encode() in summary.content
+      and "no-store" in summary["Cache-Control"],
+      "Provider chart shows the signed note, linked vitals and a private response")
+check(elapsed < 2, f"Provider chart response under two seconds ({elapsed:.3f} s)")
+check(events(web_provider)[len(before):] == [("View", "Success", "PatientSummary", patient_id, None, None)],
+      "Provider chart writes one patient summary ledger entry")
+before = events(web_ma)
+ma_handle = room.rstrip("/").rsplit("/", 1)[1]
+ma_summary = ma_client.get(reverse("patients:chart_summary", args=[ma_handle]))
+check(ma_summary.status_code == 200 and b"Synthetic plan" in ma_summary.content
+      and b"Synthetic private visit note" not in ma_summary.content
+      and b"Synthetic assessment" not in ma_summary.content
+      and events(web_ma)[len(before):] == [("View", "Success", "RoomingView", patient_id, None, None)],
+      "MA chart uses the restricted projection and audits the view")
+
+web_nurse, nurse_client = sign_in(Role.NURSE)
+nurse_client.get(search)
+nurse_selection = post(nurse_client, chart_open, patient_id=patient_id)
+check(nurse_selection.status_code == 302 and re.fullmatch(r"/patients/chart/[-\w]{24}/", nurse_selection.url),
+      "opens a chart with a session-scoped handle")
+check(nurse_client.post(chart_open, {"patient_id": patient_id}).status_code == 403, "requires CSRF to select a chart")
+before = events(web_nurse)
+check(nurse_client.get(chart_url).status_code == 404 and events(web_nurse) == before,
+      "a handle from another login does not disclose patient data")
+nurse_chart = nurse_client.get(nurse_selection.url)
+check(nurse_chart.status_code == 200 and b"Synthetic private visit note" in nurse_chart.content
+      and events(web_nurse)[len(before):] == [("View", "Success", "PatientSummary", patient_id, None, None)],
+      "Nurse can see the signed note through their own audited chart")
+medications = nurse_client.get(nurse_selection.url + "medications/")
+check(medications.status_code == 200 and b"Current medications" in medications.content
+      and b"Synthetic private visit note" not in medications.content,
+      "medications tab displays the current list without the unrelated note")
+
+before = events(web_billing)
+check(billing_client.get(chart_url).status_code == 403
+      and events(web_billing)[len(before):] == [("AccessDenied", "Denied", "PatientChart", None, None, None)],
+      "Billing chart denial writes one patient-free event")

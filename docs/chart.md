@@ -1,0 +1,43 @@
+# Patient chart summary (US-16)
+
+Clinical search results open the patient chart by POST. The chart and rooming
+views share an opaque handle held in the authenticated session. Opening
+another patient replaces the current selection. Medication, allergy and
+problem tabs show current values from the same audited projection.
+
+| Role | Procedure | Result sets | Audit |
+|---|---|---|---|
+| Provider, Nurse | `api.usp_Patient_GetSummary` | Patient, active problems, current medications, active allergies, latest review stamps, latest valid vitals, latest signed visit, its addenda and diagnoses | `View / PatientSummary` |
+| Medical Assistant | `api.usp_Patient_GetRoomingView` | Patient, current medications, active allergies, active problems, latest valid vitals, last signed plan | `View / RoomingView` |
+| Other staff | None | HTTP 403 | `AccessDenied / PatientChart` with no patient data |
+
+Each runtime call binds the actor and patient ID and drains the expected
+rowsets in order before rendering. SQL writes and commits the audit before
+returning its results. An unknown or superseded handle yields HTTP 404.
+
+**Enke might ask why MA gets a separate procedure.** The MA route gets
+the SQL-granted rooming projection. The note body, assessment and addenda
+never reach that view.
+
+## Verification
+
+Run `python app/manage.py test patients clinical` and, after the disposable
+setup, run `python app/tests/check_vitals.py` with `DB_NAME=db_lab2_test` and
+`DJANGO_SETTINGS_MODULE=config.settings.validation_local`. The live script
+checks role-specific views, chart auditing, handle binding, and the
+two-second response target on a synthetic chart.
+
+1. As a Provider or Nurse, search for a synthetic patient with a signed
+   visit. Open the name and verify the banner, active lists, review stamps,
+   latest valid vitals and signed note. Follow the Vitals tab and return via
+   Chart summary.
+2. As an MA, open the same patient. Verify that the last plan is available
+   and the note, assessment and addenda are absent.
+3. As Billing, request the chart URL and verify a 403 and
+   `AccessDenied / PatientChart` ledger entry. In another clinical login,
+   open a chart handle copied from the first login and verify a 404.
+
+The Wave C summary frames guide the layout. Visit-note editing, takeover,
+list mutations and dose history are separate stories. The summary uses
+the existing result sets. Flags for reconciliation and amendment counts
+are pending their corresponding contracts.

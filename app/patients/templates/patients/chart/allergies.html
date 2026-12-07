@@ -1,0 +1,16 @@
+<section class="card" aria-labelledby="allergies">
+    <div class="card-title">
+        <h2 id="allergies">Allergies</h2>
+        {% if section == "summary" %}<a href="{% url 'patients:chart_section' handle 'allergies' %}">All allergies</a>{% endif %}
+    </div>
+    <ul class="entries">
+        {% for item in allergies %}
+            <li{% if item.Severity == "Severe" %} class="severe"{% endif %}>{{ item.Allergen }} — {{ item.Reaction }} · {{ item.Severity }}</li>
+        {% empty %}
+            <li>No active allergies recorded.</li>
+        {% endfor %}
+    </ul>
+    {% with review=review_stamps.Allergy %}
+        {% if review %}<p class="stamp">Reviewed with patient {{ review.ReviewedAtUtc|date:"m/d/Y" }} by {{ review.ReviewedBy }}</p>{% endif %}
+    {% endwith %}
+</section>

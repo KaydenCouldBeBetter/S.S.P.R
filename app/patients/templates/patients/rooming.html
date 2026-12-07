@@ -33,7 +33,7 @@
     </style>
 </head>
 <body>
-    <header><strong>DB Lab 2</strong><a href="{% url 'patients:search' %}">Patient search</a></header>
+    <header><strong>DB Lab 2</strong><a href="{% url 'patients:search' %}">Patient search</a><a href="{% url 'patients:chart_summary' handle %}">Chart summary</a></header>
     <main>
         <section class="patient" aria-label="Selected patient">
             <h1>{{ patient.LastName|upper }}, {{ patient.FirstName }} {{ patient.MiddleName|default_if_none:"" }}</h1>

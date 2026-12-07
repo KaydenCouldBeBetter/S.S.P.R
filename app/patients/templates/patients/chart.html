@@ -1,0 +1,65 @@
+{% extends "patients/chart/base.html" %}
+{% block chart_content %}
+{% if section == "summary" %}
+    <div class="chart-grid">
+        <div class="card-column">
+            {% include "patients/chart/allergies.html" %}
+            {% if not is_ma %}{% include "patients/chart/problems.html" %}{% endif %}
+            {% include "patients/chart/medications.html" %}
+        </div>
+        <div class="card-column">
+            {% if is_ma %}
+                {% include "patients/chart/problems.html" %}
+                <section class="card">
+                    <h2>Last plan{% if plan %} · {{ plan.0.CheckInAt|date:"m/d/Y" }}{% endif %}</h2>
+                    <p>{{ plan.0.PlanText|default:"No signed plan recorded."|linebreaksbr }}</p>
+                </section>
+            {% else %}
+                <section class="card">
+                    <div class="card-title">
+                        <h2>Latest vitals{% if vitals %} · {{ vitals.0.TakenAt|date:"m/d/Y H:i" }} UTC{% endif %}</h2>
+                        <a href="{% url 'patients:rooming' handle %}">All vitals</a>
+                    </div>
+                    {% for item in vitals %}
+                        <ul class="measurements">
+                            {% if item.SystolicMmHg is not None %}<li>BP {{ item.SystolicMmHg }}/{{ item.DiastolicMmHg }} mmHg</li>{% endif %}
+                            {% if item.PulseBpm is not None %}<li>Pulse {{ item.PulseBpm }} beats/min</li>{% endif %}
+                            {% if item.TempF is not None %}<li>Temperature {{ item.TempF }} °F</li>{% endif %}
+                            {% if item.WeightLb is not None %}<li>Weight {{ item.WeightLb }} lb</li>{% endif %}
+                            {% if item.HeightIn is not None %}<li>Height {{ item.HeightIn }} in</li>{% endif %}
+                            {% if item.SpO2Pct is not None %}<li>SpO₂ {{ item.SpO2Pct }}%</li>{% endif %}
+                        </ul>
+                    {% empty %}
+                        <p>No vitals recorded.</p>
+                    {% endfor %}
+                </section>
+                <section class="card">
+                    <h2>Last signed visit{% if note %} · {{ note.0.CheckInAt|date:"m/d/Y" }}{% endif %}</h2>
+                    {% for visit in note %}
+                        {% if visit.Assessment %}<p><strong>Assessment:</strong> {{ visit.Assessment|linebreaksbr }}</p>{% endif %}
+                        {% if visit.PlanText %}<p><strong>Plan:</strong> {{ visit.PlanText|linebreaksbr }}</p>{% endif %}
+                        <p class="stamp">Signed {{ visit.SignedAt|date:"m/d/Y" }} by {{ visit.SignedBy }}{% if diagnoses %} · Codes {% for diagnosis in diagnoses %}{{ diagnosis.DiagnosisCode }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</p>
+                        {% if visit.NoteText or addenda %}
+                            <details>
+                                <summary>Visit note and addenda</summary>
+                                {% if visit.NoteText %}<p>{{ visit.NoteText|linebreaksbr }}</p>{% endif %}
+                                {% for item in addenda %}
+                                    <p><strong>Addendum · {{ item.CreatedAtUtc|date:"m/d/Y H:i" }} UTC · {{ item.CreatedBy }}</strong><br>{{ item.AddendumText|linebreaksbr }}</p>
+                                {% endfor %}
+                            </details>
+                        {% endif %}
+                    {% empty %}
+                        <p>No signed visit recorded.</p>
+                    {% endfor %}
+                </section>
+            {% endif %}
+        </div>
+    </div>
+{% elif section == "medications" %}
+    {% include "patients/chart/medications.html" %}
+{% elif section == "allergies" %}
+    {% include "patients/chart/allergies.html" %}
+{% elif section == "problems" %}
+    {% include "patients/chart/problems.html" %}
+{% endif %}
+{% endblock %}

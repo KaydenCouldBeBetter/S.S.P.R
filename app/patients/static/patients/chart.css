@@ -1,0 +1,46 @@
+:root {
+    color: #1b1b1b;
+    background: #fff;
+    font: 1.0625rem/1.5 "Public Sans", system-ui, sans-serif;
+    --chart-space: clamp(.75rem, 2.5vw, 2rem);
+}
+
+body { margin: 0; }
+a { color: #005ea2; }
+:focus-visible { outline: 3px solid #2491ff; outline-offset: 3px; }
+.skip-link { position: absolute; top: .25rem; left: .5rem; transform: translateY(-200%); background: #fff; padding: .5rem; }
+.skip-link:focus { transform: none; }
+.site-header, .patient-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1.25rem;
+    padding: .75rem var(--chart-space);
+}
+.site-header { background: #162e51; color: #fff; }
+.site-header a { color: inherit; }
+.staff { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-left: auto; font-size: .875rem; }
+.patient-banner { border-bottom: 2px solid #005ea2; background: #d9e8f6; font-size: .9375rem; }
+.patient-banner h1 { margin: 0; font-size: 1.375rem; line-height: 1.3; }
+.chart-tabs { border-bottom: 1px solid #dfe1e2; }
+.chart-tabs ul { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; list-style: none; margin: 0; padding: 0 var(--chart-space); }
+.chart-tabs a { display: block; padding: .625rem 0 .5rem; border-bottom: 4px solid transparent; }
+.chart-tabs [aria-current] { color: #1b1b1b; border-color: #005ea2; font-weight: 700; text-decoration: none; }
+main { max-width: 72rem; padding: var(--chart-space); }
+.chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.card-column { display: grid; align-content: start; gap: 1.5rem; }
+.card { border: 1px solid #dfe1e2; padding: 1.25rem; overflow-wrap: anywhere; }
+.card h2 { margin: 0; font-size: 1.2rem; line-height: 1.3; }
+.card-title { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; }
+.card-title a { font-size: .875rem; }
+.card p, .entries, .measurements, .card details { margin: .5rem 0 0; }
+.entries, .measurements { list-style: none; padding: 0; }
+.entries li + li { margin-top: .375rem; }
+.measurements { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.severe { font-weight: 700; }
+.stamp { color: #565c65; font-size: .875rem; }
+
+@media (max-width: 48rem) {
+    .chart-grid { grid-template-columns: minmax(0, 1fr); }
+    .staff { margin-left: 0; }
+}
