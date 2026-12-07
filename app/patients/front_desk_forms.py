@@ -115,10 +115,12 @@ class FrontDeskContactForm(forms.Form):
     city = _TextField(limit=60, label="City")
     state_code = forms.CharField(
         label="State",
+        widget=forms.TextInput(attrs={"pattern": "[A-Za-z]{2}", "maxlength": "2"}),
         validators=[RegexValidator(r"\A[A-Za-z]{2}\Z", "Enter the two-letter state code.", flags=re.ASCII)],
     )
     postal_code = forms.CharField(
         label="ZIP code",
+        widget=forms.TextInput(attrs={"pattern": "[0-9]{5}(-[0-9]{4})?", "maxlength": "10"}),
         validators=[
             RegexValidator(
                 r"\A[0-9]{5}(-[0-9]{4})?\Z", "Enter a ZIP code like 12345 or 12345-6789.", flags=re.ASCII
@@ -128,6 +130,7 @@ class FrontDeskContactForm(forms.Form):
     phone = forms.CharField(
         label="Phone number",
         help_text="Enter 10 digits.",
+        widget=forms.TextInput(attrs={"type": "tel", "inputmode": "numeric", "pattern": "[0-9]{10}", "maxlength": "10"}),
         validators=[RegexValidator(r"\A[0-9]{10}\Z", "Enter a 10-digit phone number.", flags=re.ASCII)],
     )
     change_reason = _TextField(limit=200, label="Reason for change", required=False)

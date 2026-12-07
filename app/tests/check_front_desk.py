@@ -1,9 +1,11 @@
-"""Verify the Front Desk service against real SQL Server aliases and ledger rows."""
+"""Verify the Front Desk service and Django workspace against the disposable SQL Server."""
 import os
 import secrets
 import sys
+import time
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.validation_local")
@@ -15,7 +17,11 @@ if os.environ.get("DB_NAME") != "db_lab2_test":
 
 django.setup()
 
+from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa: E402
 from django.db import connections  # noqa: E402
+
+from django.test import Client  # noqa: E402
+from django.urls import reverse  # noqa: E402
 
 from accounts.models import Role, StaffUser  # noqa: E402
 from patients import front_desk as desk  # noqa: E402
@@ -39,18 +45,18 @@ def query(sql, *params):
         return [tuple(row) for row in cursor.fetchall()]
 
 
-def actor(role):
+def actor(role, password=None):
     return StaffUser.objects.db_manager("deploy").create_user(
-        f"front_desk_test_{secrets.token_hex(8)}", role_code=role,
+        f"front_desk_test_{secrets.token_hex(8)}", password=password, role_code=role,
     )
 
 
-def patient(staff, *, active=True):
+def patient(staff, *, active=True, last_name="Synthetic"):
     return query(
         "INSERT clinical.Patient (FirstName, MiddleName, LastName, DateOfBirth, SexAtBirth, AddressLine1, "
         "City, StateCode, PostalCode, Phone, ModifiedByStaffUserId, IsActive) OUTPUT inserted.PatientId "
         "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-        "Test", "Fixture", "Synthetic", date(1990, 1, 2), "U", "1 Example Road",
+        "Test", "Fixture", last_name, date(1990, 1, 2), "U", "1 Example Road",
         "Testville", "NY", "00000", "0000000000", staff.pk, active,
     )[0][0]
 
@@ -187,3 +193,121 @@ except desk.FrontDeskDenied:
     )
 else:
     check(False, "the SQL actor guard denies and logs a stale role")
+
+
+def browser_post(client, url, **data):
+    return client.post(url, {**data, "csrfmiddlewaretoken": client.cookies["csrftoken"].value})
+
+
+def sign_in(role, protected_url):
+    password = secrets.token_urlsafe(24)
+    staff = actor(role, password)
+    client = Client(enforce_csrf_checks=True, HTTP_HOST="localhost")
+    login = reverse("account_login")
+    enrollment = reverse("mfa_activate_totp")
+    client.get(login)
+    pending = browser_post(client, login, login=staff.username, password=password)
+    check(pending.status_code == 302 and pending.url == enrollment
+          and client.get(protected_url).url == enrollment, f"requires MFA before opening the workspace for {role}")
+    client.get(enrollment)
+    browser_post(client, reverse("account_reauthenticate"), password=password)
+    client.get(enrollment)
+    secret = client.session["mfa.totp.secret"]
+    code = format_hotp_value(hotp_value(secret, int(time.time()) // 30))
+    check(browser_post(client, enrollment, code=code).status_code == 302, f"enrolls MFA for {role}")
+    return staff, client
+
+
+last_name = f"Synthetic{secrets.token_hex(8)}"
+selected_patient = patient(clerk, last_name=last_name)
+workspace = reverse("patients:front_desk", kwargs={"patient_id": selected_patient})
+web_clerk, client = sign_in(Role.FRONT_DESK, workspace)
+search = reverse("patients:search")
+client.get(search)
+result = browser_post(client, search, last_name_prefix=last_name)
+check(result.status_code == 200 and workspace.encode() in result.content,
+      "links an audited Front Desk search result to its internal-ID workspace")
+response = client.get(workspace)
+check(response.status_code == 200 and last_name.encode() in response.content
+      and "no-store" in response["Cache-Control"]
+      and b"Chief complaint" not in response.content,
+      "renders the selected workspace privately with no clinical field")
+
+version = bytes(query("SELECT RowVer FROM clinical.Patient WHERE PatientId = %s", selected_patient)[0][0])
+contact_data = {
+    "action": "contact", "row_version": encode_row_version(version), "address_line1": "3 Example Road",
+    "city": "Testville", "state_code": "NY", "postal_code": "00000", "phone": "0000000003",
+}
+check(client.post(workspace, contact_data).status_code == 403, "refuses a workspace write without CSRF")
+invalid_contact = browser_post(client, workspace, **{**contact_data, "phone": "invalid"})
+check(invalid_contact.status_code == 400 and b"Enter a 10-digit phone number" in invalid_contact.content,
+      "shows contact validation in the workspace")
+saved = browser_post(client, workspace, **contact_data)
+confirmation = client.get(saved.url) if saved.status_code == 302 else saved
+check(saved.status_code == 302 and saved.url == workspace and b"Contact information saved." in confirmation.content
+      and query("SELECT AddressLine1, MiddleName FROM clinical.Patient WHERE PatientId = %s", selected_patient)
+      == [("3 Example Road", "Fixture")], "saves contact, preserves names, and confirms after redirect")
+stale = browser_post(client, workspace, **contact_data)
+check(stale.status_code == 409 and b"Contact information changed." in stale.content,
+      "shows a stale contact conflict without a second write")
+
+policy_data = {
+    "payer_id": payer_id, "member_id": "SYN-WEB", "subscriber_relationship": "Self",
+    "coverage_rank": "1", "effective_date": "2026-01-01", "is_active": "on",
+}
+
+
+def policy_submission(key, values):
+    return {"action": "insurance", "policy": key, **{f"policy-{key}-{field}": value for field, value in values.items()}}
+
+
+check(browser_post(client, workspace, **policy_submission("new", policy_data)).status_code == 302,
+      "adds insurance through the workspace")
+web_insurance = query("SELECT InsuranceId FROM clinical.PatientInsurance WHERE PatientId = %s", selected_patient)
+check(len(web_insurance) == 1, "creates one insurance policy")
+web_policy_id = web_insurance[0][0]
+cross_patient = policy_submission(str(web_policy_id), {
+    **policy_data, "insurance_id": insurance_id, "member_id": "SYN-CROSS",
+})
+check(browser_post(client, workspace, **cross_patient).status_code == 400,
+      "refuses a different patient's insurance ID in the HTTP form")
+update = policy_submission(str(web_policy_id), {
+    **policy_data, "insurance_id": web_policy_id, "member_id": "SYN-WEB-UPDATED",
+})
+check(browser_post(client, workspace, **update).status_code == 302
+      and query("SELECT MemberId FROM clinical.PatientInsurance WHERE InsuranceId = %s", web_policy_id)
+      == [("SYN-WEB-UPDATED",)], "updates the selected insurance policy")
+
+check_in_data = {"action": "check_in", "provider_id": provider_id}
+completed = browser_post(client, workspace, **check_in_data)
+confirmation = client.get(completed.url) if completed.status_code == 302 else completed
+check(completed.status_code == 302 and completed.url == workspace and b"Patient checked in." in confirmation.content,
+      "checks in the selected patient and confirms after redirect")
+repeated = browser_post(client, workspace, **check_in_data)
+encounters = query("SELECT EncounterId, Status FROM clinical.Encounter WHERE PatientId = %s", selected_patient)
+check(repeated.status_code == 409 and len(encounters) == 1 and encounters[0][1] == "CheckedIn",
+      "rejects a repeated check-in and leaves one CheckedIn encounter")
+mutations = [row for row in events(web_clerk) if row[0] in ("Create", "Update", "AccessDenied")]
+check(mutations == [
+    ("Update", "Success", "Patient", selected_patient, selected_patient, None, None),
+    ("Create", "Success", "Insurance", selected_patient, web_policy_id, None, None),
+    ("Update", "Success", "Insurance", selected_patient, web_policy_id, None, None),
+    ("Create", "Success", "Encounter", selected_patient, encounters[0][0], None, None),
+], "records exactly the HTTP writes and no denial for the allowed role")
+
+web_billing, denied_client = sign_in(Role.BILLING, workspace)
+denied_client.get(search)
+result = browser_post(denied_client, search, last_name_prefix=last_name)
+check(result.status_code == 200 and workspace.encode() not in result.content,
+      "Billing can search without being offered the Front Desk link")
+denied = browser_post(denied_client, workspace, **check_in_data)
+check(denied.status_code == 403 and last_name.encode() not in denied.content
+      and "no-store" in denied["Cache-Control"], "denies a Billing direct check-in with no patient data")
+denials = [row for row in events(web_billing) if row[0] == "AccessDenied"]
+check(denials == [web_denial], "logs exactly one patient-free denial for the refused HTTP request")
+
+
+with patch.object(desk, "audit_web_role_denial", side_effect=desk.FrontDeskUnavailable("Synthetic audit failure")):
+    unavailable = browser_post(denied_client, workspace, **check_in_data)
+check(unavailable.status_code == 503 and b"Synthetic audit failure" not in unavailable.content
+      and last_name.encode() not in unavailable.content, "fails closed if the web denial cannot be audited")

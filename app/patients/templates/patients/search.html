@@ -29,6 +29,7 @@
                             <th scope="col">Name</th>
                             <th scope="col">Date of birth</th>
                             <th scope="col">Phone</th>
+                            {% if can_open_front_desk %}<th scope="col">Action</th>{% endif %}
                         </tr>
                     </thead>
                     <tbody>
@@ -37,6 +38,9 @@
                                 <td>{{ patient.FirstName }} {% if patient.MiddleName %}{{ patient.MiddleName }} {% endif %}{{ patient.LastName }}</td>
                                 <td>{{ patient.DateOfBirth|date:"Y-m-d" }}</td>
                                 <td>{{ patient.Phone }}</td>
+                                {% if can_open_front_desk %}
+                                    <td><a href="{% url 'patients:front_desk' patient.PatientId %}">Open check-in</a></td>
+                                {% endif %}
                             </tr>
                         {% endfor %}
                     </tbody>

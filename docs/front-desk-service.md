@@ -57,8 +57,21 @@ an otherwise valid later edit can overwrite an earlier one.
   through the real runtime driver. It checks both output IDs, exact ledger
   rows, temporal history, stale contact, wrong-patient insurance, duplicate
   check-in, invalid provider, and role denial.
-- Once the UI is wired, Kayden can sign in as Front Desk, select a synthetic
-  patient, edit contact and insurance, and check in with an active provider.
-  Verify the encounter is CheckedIn and clinical content is unavailable. Sign in
-  as another role and try the Front Desk entry point. It should deny and log
-  the attempt. Manual acceptance is tracked separately.
+- The HTTP tests use the normal Django search, MFA and workspace routes against
+  the disposable SQL Server. They verify CSRF, stale contact, insurance ID
+  tampering, duplicate check-in, and a Billing denial with one ledger event.
+- For manual acceptance, sign in as synthetic Front Desk (`rfontaine`) and
+  complete MFA. Search by the last-name prefix of a seeded synthetic patient
+  without an open encounter for today and select **Open check-in**. Confirm or
+  save contact, open or add an insurance policy, choose an active provider and
+  select **Check in patient**. Confirm the success message and a `CheckedIn`
+  encounter. Submit check-in again to verify the conflict. Sign in separately
+  as synthetic Billing (`sivers`) and open the same internal-ID workspace URL.
+  Expect a refusal and one `AccessDenied` ledger row with no patient data.
+  Record the date, roles, and result separately from automated evidence.
+
+The provisional screen keeps contact and check-in on the left and insurance in
+expandable policies on the right on wide screens, then stacks the sections on
+narrow screens. All three actions submit to the same workspace URL and show a
+confirmation after redirect. Compare these presentation choices with the
+approved mockup when it arrives.
