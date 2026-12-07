@@ -7,14 +7,23 @@ key and returns to the original path as a GET. A submitted POST is discarded.
 
 At 12 hours, the verified session needs a new sign-in and MFA. Legacy
 sessions without timestamps also need a new sign-in because their deadline
-cannot be established. A password-only enrollment or first-password
-session still expires on idle and must restart its sign-in flow. The
-browser-close setting still applies.
+cannot be established. A password-only enrollment session expires on idle.
+Staff who already set their permanent password can sign in with it and
+resume enrollment. The browser-close setting still applies.
+
+Staff must finish the initial password change in the browser session
+that consumed their one-use temporary password. If it expires, including
+a pending session without timestamps when this feature rolls out, the
+temporary password cannot start a new session. Contact the System Admin.
+Until US-05 provides a reset flow, the documented recovery is to disable
+the account and provision a new username.
 
 Successful reauthentication records `SignIn / Success` with the object
 type `SessionUnlock`, using the existing audit procedure and ledger.
 Failed passwords follow the existing password failure audit and account
-lockout path. An audit failure leaves the session locked.
+lockout path. Successful session unlock preserves the failure window.
+A full sign-in still uses Axes' existing reset-on-login behavior. An audit
+failure leaves the session locked. Lock and error responses use `no-store`.
 
 **Enke might ask why unlocking does not extend the session.** Only the
 last-activity timestamp is refreshed. The verified sign-in's starting

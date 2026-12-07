@@ -26,7 +26,7 @@ from django.urls import reverse  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
 from accounts import staff_admin  # noqa: E402
-from accounts.audit import SESSION_LAST_ACTIVE  # noqa: E402
+from accounts.audit import SESSION_LAST_ACTIVE, SESSION_STARTED_AT  # noqa: E402
 from accounts.models import Role, StaffLockoutWindow, StaffUser  # noqa: E402
 
 
@@ -257,10 +257,20 @@ initial_admin = staff_admin.create_staff_account(admin, username=f"pending_admin
                                                  role_code=Role.SYSTEM_ADMIN)
 pending_admin = StaffUser.objects.get(pk=initial_admin.staff_id)
 waiting.get(login)
-result = post(waiting, login, login=pending_admin.username, password=initial_admin.take_temporary_password())
+pending_password = initial_admin.take_temporary_password()
+result = post(waiting, login, login=pending_admin.username, password=pending_password)
 check(result.status_code == 302 and result.url == password_change
       and waiting.get(create_url).url == password_change,
       "blocks the admin workspace for an administrator awaiting a password change")
+legacy = waiting.session
+legacy.pop(SESSION_STARTED_AT)
+legacy.save()
+check(waiting.get(create_url).url == login and "_auth_user_id" not in waiting.session,
+      "a pending session without timestamps expires at the protected route")
+repeated = post(waiting, login, login=pending_admin.username, password=pending_password)
+check(repeated.status_code == 302 and repeated.url == login
+      and "_auth_user_id" not in waiting.session and events(pending_admin)[-1][0:2] == ("SignInFailed", "Denied"),
+      "a consumed temporary password cannot restart an expired pending session")
 
 locked_client = Client(enforce_csrf_checks=True, HTTP_HOST="localhost", REMOTE_ADDR="192.0.2.55")
 locked_client.get(login)

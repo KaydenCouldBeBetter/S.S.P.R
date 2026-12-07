@@ -166,12 +166,30 @@ class SessionLockTests(TransactionTestCase):
         last_active = time.time() - 901
         session[SESSION_LAST_ACTIVE] = last_active
         session.save()
-        with patch("accounts.audit.record_security_event", side_effect=DatabaseError):
-            response = client.post(reverse("session_lock"), {"password": self.password})
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(client.session[SESSION_LAST_ACTIVE], last_active)
-        self.assertEqual(client.session.session_key, session.session_key)
+        for correct in (True, False):
+            with self.subTest(correct_password=correct):
+                password = self.password if correct else secrets.token_urlsafe(24)
+                with patch("accounts.audit.record_security_event", side_effect=DatabaseError):
+                    response = client.post(reverse("session_lock"), {"password": password})
+                self.assertEqual(response.status_code, 503)
+                self.assertIn("no-store", response["Cache-Control"])
+                self.assertEqual(client.session[SESSION_LAST_ACTIVE], last_active)
+                self.assertEqual(client.session.session_key, session.session_key)
         self.assertIn(reverse("session_lock"), client.get(reverse("mfa_index"))["Location"])
+
+    @override_settings(AXES_FAILURE_LIMIT=1)
+    def test_axes_lockout_response_is_private(self):
+        client = self._full_sign_in()
+        session = client.session
+        session[SESSION_LAST_ACTIVE] = time.time() - 901
+        session.save()
+        response = client.post(
+            reverse("session_lock"), {"password": secrets.token_urlsafe(24)}, HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(response.status_code, 429)
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertIn("private", response["Cache-Control"])
+        self.assertEqual(client.session.session_key, session.session_key)
 
     @override_settings(STAFF_IDLE_LOCK_SECONDS=900, STAFF_SESSION_MAX_SECONDS=43200)
     def test_wrong_password_shows_error_and_stays_locked(self):

@@ -68,6 +68,6 @@ class StaffMfaMiddleware(MiddlewareMixin):
         return redirect("mfa_activate_totp")
 
     def process_response(self, request, response):
-        if request.user.is_authenticated:
+        if request.user.is_authenticated or getattr(request.resolver_match, "view_name", None) == SESSION_LOCK_VIEW:
             add_never_cache_headers(response)
         return response

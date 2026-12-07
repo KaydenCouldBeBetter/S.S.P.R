@@ -32,9 +32,10 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    # Apply the staff cache policy after audit and Axes can replace a response.
+    "accounts.middleware.StaffMfaMiddleware",
     "accounts.audit.AuthAuditMiddleware",
     "axes.middleware.AxesMiddleware",
-    "accounts.middleware.StaffMfaMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
