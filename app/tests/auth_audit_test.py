@@ -25,6 +25,7 @@ from allauth.mfa.models import Authenticator  # noqa: E402
 from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa: E402
 from axes.handlers.proxy import AxesProxyHandler  # noqa: E402
 from django.contrib.auth import SESSION_KEY  # noqa: E402
+from django.contrib.sessions.models import Session  # noqa: E402
 from django.core.cache import cache  # noqa: E402
 from django.db import DatabaseError, connection  # noqa: E402
 from django.test import Client, TransactionTestCase, override_settings  # noqa: E402
@@ -147,6 +148,27 @@ class AuthAuditTests(TransactionTestCase):
         self.assertEqual(self.post_totp("mfa_authenticate", seed).status_code, 302)
         self.assertIn(SESSION_KEY, self.client.session)
         self.assertEqual(self.event_count("SignIn"), 2)
+
+    def test_disabled_staff_session_stays_revoked_after_reactivation(self):
+        seed = self.start_mfa_login()
+        self.assertEqual(self.post_totp("mfa_authenticate", seed).status_code, 302)
+        protected_url = reverse("patients:search")
+        self.assertEqual(self.client.get(protected_url).status_code, 200)
+
+        session_key = self.client.session.session_key
+        StaffUser.objects.filter(pk=self.user.pk).update(is_active=False)
+        denied = self.client.get(protected_url)
+        self.assertEqual(denied.status_code, 302)
+        self.assertTrue(denied.url.startswith(reverse("account_login")))
+        self.assertFalse(Session.objects.filter(session_key=session_key).exists())
+
+        StaffUser.objects.filter(pk=self.user.pk).update(is_active=True)
+        replay = Client()
+        replay.cookies[settings.SESSION_COOKIE_NAME] = session_key
+        denied = replay.get(protected_url)
+        self.assertEqual(denied.status_code, 302)
+        self.assertTrue(denied.url.startswith(reverse("account_login")))
+        self.assertNotIn(SESSION_KEY, replay.session)
 
     def test_failed_mfa_audit_leaves_sign_in_incomplete(self):
         self.start_mfa_login()

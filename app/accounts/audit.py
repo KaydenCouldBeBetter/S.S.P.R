@@ -52,18 +52,21 @@ def attempted_username(request, credentials=None):
     return normalize_attempted_username(supplied)
 
 
-def record_security_event(request, event, outcome, *, user=None, username=None):
+def record_security_event(
+    request, event, outcome, *, user=None, username=None, object_type=None, object_id=None
+):
     with connections["default"].cursor() as cursor:
         cursor.execute(
             "EXEC audit.usp_LogSecurityEvent @EventType=%s, @Outcome=%s, "
-            "@StaffUserId=%s, @Username=%s, @ClientIp=%s",
-            [event, outcome, user.pk if user else None, username, client_ip(request)],
+            "@StaffUserId=%s, @Username=%s, @ObjectType=%s, @ObjectId=%s, @ClientIp=%s",
+            [event, outcome, user.pk if user else None, username, object_type, object_id,
+             client_ip(request)],
         )
 
 
-def require_security_event(request, event, outcome, *, user=None, username=None):
+def require_security_event(request, event, outcome, **details):
     try:
-        record_security_event(request, event, outcome, user=user, username=username)
+        record_security_event(request, event, outcome, **details)
     except DjangoDatabaseError:
         logger.error("Authentication audit write failed for %s", event)
         raise AuthAuditUnavailable from None

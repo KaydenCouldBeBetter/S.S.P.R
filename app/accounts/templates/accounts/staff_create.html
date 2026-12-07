@@ -1,0 +1,23 @@
+{% extends "accounts/staff_base.html" %}
+{% block title %}Create account{% endblock %}
+{% block main %}
+<a href="{% url 'staff_admin_accounts' %}">Back to accounts</a>
+<h1>Create an account</h1>
+<form class="form-width" method="post" action="{% url 'staff_admin_create' %}" autocomplete="off">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="name-fields">
+        <div>{{ form.first_name.as_field_group }}</div>
+        <div>{{ form.last_name.as_field_group }}</div>
+    </div>
+    <div class="field">{{ form.credentials.as_field_group }}</div>
+    <div class="field">{{ form.username.as_field_group }}</div>
+    <fieldset>
+        <legend>Role</legend>
+        <p class="helptext">Each person has exactly one role. It decides what they can see.</p>
+        {{ form.role_code.errors }}
+        {{ form.role_code }}
+    </fieldset>
+    <div class="actions"><button class="button" type="submit">Create account</button><a href="{% url 'staff_admin_accounts' %}">Cancel</a></div>
+</form>
+{% endblock %}

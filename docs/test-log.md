@@ -64,9 +64,21 @@ tested one after another); cancelling a read partway; ledger digest verification
 page; lockout and idle timeout (Sprint 2). Authenticator secrets aren't encrypted until the Sprint 2 adapter.
 Diagnosis code wording hasn't been checked against the CDC list.
 
+## Sprint 2 staff administration, Sun Dec 6, 2026
+
+Automated verification ran on Apple Silicon macOS with Django 6.1.4, ODBC
+Driver 18, and Docker SQL Server. The isolated first-sign-in, authentication,
+and staff-admin suites passed 12, 12, and 14 tests. The patient suite passed
+22 tests. The Mac run of `./scripts/setup_local.sh db_lab2_test` passed
+392 checks, including 42 staff checks. The supported Fedora run remains open.
+
+The staff checks cover one-time password handoff, first-use sign-in,
+transactional audit rollback, password change and MFA enrollment, target
+unlock and disable, private account search, and a logged Billing refusal.
+
 ## Acceptance by hand
 
-No story is recorded as done yet: each still needs a working page and a hand check.
+No manual story acceptance is recorded yet.
 
 | Date | Story | Check | Result | By |
 |---|---|---|---|---|
