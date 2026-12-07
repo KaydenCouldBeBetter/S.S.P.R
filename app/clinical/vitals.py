@@ -1,0 +1,239 @@
+"""US-11 vitals through the existing role-scoped, audited procedures."""
+
+import re
+from decimal import Context, Decimal
+
+from django.core.exceptions import ImproperlyConfigured
+from django.db import Error, connections
+from django.utils.connection import ConnectionDoesNotExist
+from django.views.decorators.debug import sensitive_variables
+
+from accounts.models import Role, StaffUser
+
+_WRITE_ALIASES = {Role.NURSE: "rt_nurse", Role.MEDICAL_ASSISTANT: "rt_ma"}
+_READ_ALIASES = {Role.PROVIDER: "rt_provider", **_WRITE_ALIASES}
+
+_SAVE_SQL = """
+SET NOCOUNT ON;
+DECLARE @saved_id int;
+EXEC api.usp_Vitals_Save
+    @ActingUserId = %s, @EncounterId = %s, @VitalsId = %s,
+    @SystolicMmHg = %s, @DiastolicMmHg = %s, @PulseBpm = %s,
+    @TempF = %s, @WeightLb = %s, @HeightIn = %s, @SpO2Pct = %s,
+    @ChangeReason = %s, @SavedVitalsId = @saved_id OUTPUT;
+SELECT @saved_id AS SavedVitalsId;
+"""
+_MARK_ERROR_SQL = """
+EXEC api.usp_Vitals_MarkError @ActingUserId = %s, @VitalsId = %s, @Reason = %s;
+"""
+_LIST_SQL = """
+EXEC api.usp_Vitals_List @ActingUserId = %s, @PatientId = %s;
+"""
+_LIST_COLUMNS = (
+    "VitalsId", "EncounterId", "TakenAt", "SystolicMmHg", "DiastolicMmHg", "PulseBpm",
+    "TempF", "WeightLb", "HeightIn", "SpO2Pct", "Status", "ChangeReason",
+    "LastChangedBy", "LastChangedAtUtc",
+)
+
+_DENIED = "You do not have access to this vitals action."
+_INVALID = "Enter valid vitals details."
+_UNAVAILABLE = "Vitals are temporarily unavailable."
+_ODBC_ERROR_NUMBER = re.compile(r"\((-?\d+)\)(?= \(SQL\w+\)|; \[|$)")
+_TENTH = Decimal("0.1")
+
+
+class VitalsDenied(Exception):
+    """The actor cannot use this operation."""
+
+
+class VitalsRoleDenied(VitalsDenied):
+    """An active staff member was refused by the service before SQL."""
+
+
+class VitalsInvalid(Exception):
+    """The submitted data does not fit the SQL contract."""
+
+
+class VitalsNotFound(Exception):
+    """The target record could not be found."""
+
+
+class VitalsConflict(Exception):
+    """The operation is invalid in the record's current state."""
+
+
+class VitalsUnavailable(Exception):
+    """The service could not confirm the procedure result."""
+
+
+def _valid_id(value):
+    return type(value) is int and 0 < value <= 2_147_483_647
+
+
+@sensitive_variables()
+def _role_alias(actor, aliases):
+    if (
+        not isinstance(actor, StaffUser)
+        or not actor.is_authenticated
+        or not actor.is_active
+        or not _valid_id(actor.pk)
+    ):
+        raise VitalsDenied(_DENIED)
+    alias = aliases.get(actor.role_code)
+    if alias is None:
+        raise VitalsRoleDenied(_DENIED)
+    return alias
+
+
+@sensitive_variables()
+def _integer(value, minimum, maximum):
+    if value is not None and (type(value) is not int or not minimum <= value <= maximum):
+        raise VitalsInvalid(_INVALID)
+    return value
+
+
+@sensitive_variables()
+def _decimal(value, minimum, maximum):
+    if value is None:
+        return None
+    if type(value) not in (int, Decimal):
+        raise VitalsInvalid(_INVALID)
+    value = Decimal(value)
+    if not value.is_finite() or not minimum <= value <= maximum:
+        raise VitalsInvalid(_INVALID)
+    # Normalize the bound parameter to SQL's scale and reject silent rounding.
+    normalized = value.quantize(_TENTH, context=Context(prec=5))
+    if value != normalized:
+        raise VitalsInvalid(_INVALID)
+    return normalized
+
+
+@sensitive_variables()
+def _reason(value, *, required):
+    if value is not None:
+        if not isinstance(value, str):
+            raise VitalsInvalid(_INVALID)
+        value = value.strip(" ") or None
+        if value is not None:
+            try:
+                fits = len(value.encode("utf-16-le")) <= 400
+            except UnicodeEncodeError:
+                fits = False
+            if not fits:
+                raise VitalsInvalid(_INVALID)
+    if required and value is None:
+        raise VitalsInvalid("Enter a reason.")
+    return value
+
+
+@sensitive_variables()
+def _database_failure(error):
+    driver_error = error.__cause__ or error
+    number = getattr(driver_error, "native_error", None)
+    if number is None and driver_error.args and isinstance(driver_error.args[-1], str):
+        match = _ODBC_ERROR_NUMBER.search(driver_error.args[-1])
+        if match:
+            number = int(match[1])
+
+    if number in (229, 50001):
+        return VitalsDenied(_DENIED)
+    if number in (547, 50006):
+        return VitalsInvalid(_INVALID)
+    if number == 50003:
+        return VitalsNotFound("The selected record could not be found.")
+    if number == 50005:
+        return VitalsConflict("This action is unavailable in the record's current state.")
+    return VitalsUnavailable(_UNAVAILABLE)
+
+
+@sensitive_variables()
+def _call(alias, sql, params, *, expected_columns=None):
+    result_sets = []
+    try:
+        connection = connections[alias]
+        # SQL owns the transaction, including its audit row.
+        if connection.in_atomic_block or not connection.get_autocommit():
+            raise VitalsUnavailable(_UNAVAILABLE)
+        with connection.cursor() as cursor:
+            cursor.execute(sql, params)
+            while True:
+                if cursor.description:
+                    columns = tuple(column[0] for column in cursor.description)
+                    result_sets.append((columns, cursor.fetchall()))
+                if not cursor.nextset():
+                    break
+    except (ConnectionDoesNotExist, ImproperlyConfigured):
+        failure = VitalsUnavailable(_UNAVAILABLE)
+    except Error as error:
+        failure = _database_failure(error)
+    else:
+        if expected_columns is None and not result_sets:
+            return
+        if len(result_sets) == 1 and result_sets[0][0] == expected_columns:
+            return result_sets[0][1]
+        failure = VitalsUnavailable(_UNAVAILABLE)
+
+    # Raise outside the driver exception handler so diagnostics stay out of the chain.
+    raise failure
+
+
+@sensitive_variables()
+def save_vitals(
+    actor, *, encounter_id, vitals_id=None, systolic_mmhg=None, diastolic_mmhg=None,
+    pulse_bpm=None, temp_f=None, weight_lb=None, height_in=None, spo2_pct=None,
+    change_reason=None,
+):
+    """Create or fully replace a reading's measurements and return its saved ID.
+
+    Measurements use integers or, for the decimal columns, Decimal values.
+    Any omitted measurement is SQL NULL, including when correcting a reading.
+    """
+    alias = _role_alias(actor, _WRITE_ALIASES)
+    if not _valid_id(encounter_id) or (vitals_id is not None and not _valid_id(vitals_id)):
+        raise VitalsInvalid(_INVALID)
+    reason = _reason(change_reason, required=vitals_id is not None)
+    systolic = _integer(systolic_mmhg, 50, 300)
+    diastolic = _integer(diastolic_mmhg, 20, 200)
+    if (systolic is None) != (diastolic is None) or (systolic is not None and systolic <= diastolic):
+        raise VitalsInvalid("Enter both blood pressure values with systolic greater than diastolic.")
+
+    measurements = (
+        systolic, diastolic, _integer(pulse_bpm, 20, 250),
+        _decimal(temp_f, 90, 110), _decimal(weight_lb, 1, 1000), _decimal(height_in, 10, 96),
+        _integer(spo2_pct, 50, 100),
+    )
+    if all(value is None for value in measurements):
+        raise VitalsInvalid("Enter at least one measurement.")
+
+    rows = _call(
+        alias, _SAVE_SQL, (actor.pk, encounter_id, vitals_id, *measurements, reason),
+        expected_columns=("SavedVitalsId",),
+    )
+    if len(rows) != 1 or len(rows[0]) != 1 or not _valid_id(rows[0][0]):
+        raise VitalsUnavailable(_UNAVAILABLE)
+    return rows[0][0]
+
+
+@sensitive_variables()
+def mark_vitals_error(actor, *, vitals_id, reason):
+    """Mark a verified reading in error, including on a signed encounter.
+
+    A web caller must verify that the selected reading belongs to the current
+    patient and encounter. The procedure accepts the reading ID alone.
+    """
+    alias = _role_alias(actor, _WRITE_ALIASES)
+    if not _valid_id(vitals_id):
+        raise VitalsInvalid(_INVALID)
+    _call(alias, _MARK_ERROR_SQL, (actor.pk, vitals_id, _reason(reason, required=True)))
+
+
+@sensitive_variables()
+def list_vitals(actor, *, patient_id):
+    """Return all audited rows for a patient, including entries marked in error."""
+    alias = _role_alias(actor, _READ_ALIASES)
+    if not _valid_id(patient_id):
+        raise VitalsInvalid(_INVALID)
+    rows = _call(alias, _LIST_SQL, (actor.pk, patient_id), expected_columns=_LIST_COLUMNS)
+    if any(len(row) != len(_LIST_COLUMNS) for row in rows):
+        raise VitalsUnavailable(_UNAVAILABLE)
+    return [dict(zip(_LIST_COLUMNS, row)) for row in rows]
