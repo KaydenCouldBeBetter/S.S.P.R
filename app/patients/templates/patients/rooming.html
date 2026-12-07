@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>{% if receipt %}Confirm vitals{% else %}Vitals{% endif %}</title>
+    <style>
+        body { margin: 0; color: #1b1b1b; font: 1rem/1.5 "Public Sans", system-ui, sans-serif; }
+        header, main { padding: 1rem clamp(1rem, 3vw, 2rem); }
+        header { background: #162e51; color: #fff; }
+        header a { color: inherit; margin-left: 1rem; }
+        main { max-width: 64rem; }
+        .patient { padding: .75rem 1rem; background: #d9e8f6; border-bottom: 2px solid #005ea2; }
+        h1, h2 { line-height: 1.3; }
+        .patient h1, .patient p { margin: .25rem 0; }
+        fieldset { margin: 1rem 0; padding: .75rem; border: 1px solid #71767a; }
+        legend, label { font-weight: 600; }
+        label { display: block; }
+        input[type=number], input[type=text], select { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: .5rem; font: inherit; }
+        .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); margin: 1rem 0; }
+        button { padding: .5rem 1rem; min-height: 2.75rem; background: #005ea2; color: white; border: 2px solid #005ea2;
+                 border-radius: .25rem; font: inherit; font-weight: 700; cursor: pointer; }
+        button.secondary { background: white; color: #005ea2; }
+        :focus-visible { outline: 3px solid #2491ff; outline-offset: 3px; }
+        .alert { padding: .5rem .75rem; border-left: .35rem solid; margin: .5rem 0; }
+        .notice { color: #5c3d00; background: #fff4cf; border-color: #e5a000; }
+        .warning { color: #4f2900; background: #ffedc0; border-color: #ae7100; }
+        .severe, .errorlist { color: #8b1418; background: #fff0f0; border-color: #b50909; }
+        .scroll { overflow-x: auto; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border-bottom: 1px solid #a9aeb1; text-align: left; padding: .5rem; vertical-align: top; }
+    </style>
+</head>
+<body>
+    <header><strong>DB Lab 2</strong><a href="{% url 'patients:search' %}">Patient search</a></header>
+    <main>
+        <section class="patient" aria-label="Selected patient">
+            <h1>{{ patient.LastName|upper }}, {{ patient.FirstName }} {{ patient.MiddleName|default_if_none:"" }}</h1>
+            <p>DOB {{ patient.DateOfBirth|date:"m/d/Y" }} ({{ age }} years) · Sex {{ patient.SexAtBirth }} · MRN {{ patient.MRN }}</p>
+        </section>
+        {% for message in messages %}
+            <p role="status" {% if message.tags == "info" %}class="alert notice"{% endif %}>
+                {% if message.tags == "info" %}<span aria-hidden="true">ⓘ</span>{% endif %} {{ message }}
+            </p>
+        {% endfor %}
+        {% if error %}<p role="alert" class="alert warning">{{ error }}</p>{% endif %}
+        {% if receipt %}
+            <h2>Check these readings before saving</h2>
+            <p>Pregnancy context: {{ context_label }}</p>
+            {% for warning in warnings %}
+                <p class="alert {{ warning.severity }}">
+                    <span aria-hidden="true">{% if warning.severity == "severe" %}⛔{% elif warning.severity == "warning" %}⚠{% else %}ⓘ{% endif %}</span>
+                    <strong>{{ warning.label }}</strong>
+                    {% if warning.severity == "severe" %} — follow your practice’s urgent response protocol.{% endif %}
+                </p>
+            {% endfor %}
+            <dl>{% for label, value in reviewed_readings %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+            <form method="post" autocomplete="off">
+                {% csrf_token %}
+                {% for field in form %}{{ field.as_hidden }}{% endfor %}
+                <input type="hidden" name="receipt" value="{{ receipt }}">
+                <button class="secondary" name="action" value="edit">Change values</button>
+                <button name="action" value="confirm">Confirm and save</button>
+            </form>
+        {% else %}
+            {% if can_write %}
+                <h2>Record vitals</h2>
+                {% if open_visits %}
+                    <form method="post" autocomplete="off">
+                        {% csrf_token %}
+                        {{ form.non_field_errors }}
+                        {{ form.encounter_id.as_field_group }}
+                        <div class="grid">
+                            <div>{{ form.systolic_mmhg.as_field_group }}</div>
+                            <div>{{ form.diastolic_mmhg.as_field_group }}</div>
+                            <div>{{ form.pulse_bpm.as_field_group }}</div>
+                            <div>{{ form.temp_f.as_field_group }}</div>
+                            <div>{{ form.weight_lb.as_field_group }}</div>
+                            <div>{{ form.height_in.as_field_group }}</div>
+                            <div>{{ form.spo2_pct.as_field_group }}</div>
+                        </div>
+                        <fieldset>
+                            <legend>Pregnancy</legend>
+                            {{ form.pregnancy_context.as_field_group }}
+                            <p>For pregnancy readings, confirm the measurement conditions to apply the maternal oxygen saturation threshold.</p>
+                            {{ form.room_air_at_sea_level.errors }}
+                            <label>{{ form.room_air_at_sea_level }} {{ form.room_air_at_sea_level.label }}</label>
+                        </fieldset>
+                        <button name="action" value="save">Save vitals</button>
+                    </form>
+                {% else %}
+                    <p>There is no open encounter for this patient.</p>
+                {% endif %}
+            {% endif %}
+            <h2>Vitals history</h2>
+            {% if readings %}
+                <div class="scroll" tabindex="0" aria-label="Vitals history table">
+                    <table>
+                        <thead><tr><th scope="col">Recorded</th><th scope="col">BP (mmHg)</th><th scope="col">Pulse (beats/min)</th>
+                            <th scope="col">Temp (°F)</th><th scope="col">Weight (lb)</th><th scope="col">Height (in)</th>
+                            <th scope="col">SpO₂ (%)</th><th scope="col">Status</th>{% if can_write %}<th scope="col">Action</th>{% endif %}</tr></thead>
+                        <tbody>
+                        {% for reading in readings %}
+                            <tr>
+                                <td>{{ reading.TakenAt|date:"m/d/Y H:i" }} UTC</td>
+                                <td>{% if reading.SystolicMmHg %}{{ reading.SystolicMmHg }}/{{ reading.DiastolicMmHg }}{% else %}—{% endif %}</td>
+                                <td>{{ reading.PulseBpm|default_if_none:"—" }}</td><td>{{ reading.TempF|default_if_none:"—" }}</td>
+                                <td>{{ reading.WeightLb|default_if_none:"—" }}</td><td>{{ reading.HeightIn|default_if_none:"—" }}</td>
+                                <td>{{ reading.SpO2Pct|default_if_none:"—" }}</td>
+                                <td>{% if reading.Status == "EnteredInError" %}Entered in error{% else %}{{ reading.Status }}{% endif %}</td>
+                                {% if can_write %}
+                                    <td>{% if reading.Status == "Active" %}
+                                        <details>
+                                            <summary>Mark in error</summary>
+                                            <form method="post" autocomplete="off">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="vitals_id" value="{{ reading.VitalsId }}">
+                                                <label for="reason-{{ forloop.counter }}">Reason</label>
+                                                <input id="reason-{{ forloop.counter }}" name="reason" type="text" required maxlength="200">
+                                                <button class="secondary" name="action" value="mark_error">Mark in error</button>
+                                            </form>
+                                        </details>
+                                    {% endif %}</td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}<p>No vitals have been recorded.</p>{% endif %}
+        {% endif %}
+    </main>
+</body>
+</html>

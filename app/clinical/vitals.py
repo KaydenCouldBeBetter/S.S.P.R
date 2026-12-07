@@ -250,3 +250,39 @@ def list_vitals(actor, *, patient_id):
     if any(len(row) != len(_LIST_COLUMNS) for row in rows):
         raise VitalsUnavailable(_UNAVAILABLE)
     return [dict(zip(_LIST_COLUMNS, row)) for row in rows]
+
+
+_PATIENT_SQL = """
+EXEC api.usp_Patient_Get @ActingUserId = %s, @PatientId = %s;
+"""
+_PATIENT_COLUMNS = (
+    "PatientId", "MRN", "FirstName", "MiddleName", "LastName", "DateOfBirth", "SexAtBirth",
+    "AddressLine1", "AddressLine2", "City", "StateCode", "PostalCode", "Phone", "IsActive",
+    "InactiveReason", "RowVer",
+)
+_VISITS_SQL = """
+EXEC api.usp_Encounter_List @ActingUserId = %s, @PatientId = %s;
+"""
+_VISIT_COLUMNS = _ENCOUNTER_COLUMNS[:-1]
+
+
+def rooming_patient(actor, *, patient_id):
+    """Read the banner and encounter choices with the clinical role connection."""
+    alias = _role_alias(actor, _READ_ALIASES)
+    if not _valid_id(patient_id):
+        raise VitalsInvalid(_INVALID)
+    rows = _call(alias, _PATIENT_SQL, (actor.pk, patient_id), expected_columns=_PATIENT_COLUMNS)
+    if len(rows) != 1 or len(rows[0]) != len(_PATIENT_COLUMNS) or rows[0][0] != patient_id:
+        raise VitalsUnavailable(_UNAVAILABLE)
+    visits = _call(alias, _VISITS_SQL, (actor.pk, patient_id), expected_columns=_VISIT_COLUMNS)
+    if any(len(row) != len(_VISIT_COLUMNS) or row[1] != patient_id for row in visits):
+        raise VitalsUnavailable(_UNAVAILABLE)
+    return dict(zip(_PATIENT_COLUMNS, rows[0])), [dict(zip(_VISIT_COLUMNS, row)) for row in visits]
+
+
+def audit_rooming_denial(actor):
+    """Record a web-layer role denial without patient or pregnancy details."""
+    _call("default", """
+EXEC audit.usp_LogSecurityEvent @EventType = 'AccessDenied', @Outcome = 'Denied',
+    @StaffUserId = %s, @ObjectType = 'RoomingVitals';
+""", (actor.pk,))

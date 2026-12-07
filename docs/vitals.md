@@ -27,9 +27,8 @@ run `python app/tests/check_vitals.py`. The live check verifies role
 access, result IDs, reassociation denial, history, and minimal ledger
 events with synthetic data.
 
-The numeric validation mirrors the database constraints. Unusual-vitals
-warnings and confirmation belong to the rooming flow and still need
-approved warning rules and manual acceptance.
+The numeric validation mirrors the database constraints. The rooming form
+also flags valid readings using the staff-selected context.
 
 ## High blood pressure warnings
 
@@ -51,3 +50,54 @@ The adult categories require confirmed applicability. The database supplies
 date of birth but no pregnancy context. The rooming form must distinguish
 an unassessed reading from a reading with no high-BP flag. SQL limits for
 acceptable measurement values remain independent of this warning policy.
+
+## Pregnancy section
+
+Staff select the context for the current entry. Currently pregnant applies
+the rules below. The nonpregnant choice applies the adult BP categories when
+the chart shows age 18 or older. Unknown, postpartum and other contexts use
+neither policy. Pregnancy context and measurement conditions are used for
+the warning and confirmation only.
+
+| Reading | Pregnancy warning |
+|---|---|
+| Blood pressure | Amber at systolic ≥140 or diastolic ≥90 mmHg. Red severe-range alert at systolic ≥160 or diastolic ≥110 mmHg. |
+| Low systolic blood pressure | Amber below 90 mmHg. |
+| Pulse | Amber below 50 or above 120 beats/min. |
+| Temperature | Amber at or above 100.4 °F. |
+| SpO₂ | Amber below 95% if measured on room air at sea level. Otherwise the screen says the threshold was not assessed. |
+
+Weight and height use the existing validation limits. The alerts describe
+individual readings. Practice staff follow their escalation protocol and
+can document a reading after acknowledging a warning.
+[ACOG Practice Bulletin No. 222](https://s3.amazonaws.com/cdn.smfm.org/media/4542/ACOG_Gestational_Hypertension_and_Preeclampsia.pdf)
+[AIM Maternal Early Warning resource kit](https://saferbirth.org/wp-content/uploads/2025_mews_implementation_resource_kit.pdf#page=25)
+[National Partnership for Maternal Safety criteria](https://doi.org/10.1097/AOG.0000000000000480)
+[CDC Hear Her warning signs](https://www.cdc.gov/hearher/maternal-warning-signs/index.html)
+
+The confirmation uses the stacked registration receipt helper. Its digest
+binds the action, login session, patient, encounter, normalized readings
+and context. A receipt expires after five minutes and can be used once.
+The patient banner, visit list, and history are audited reads through
+existing clinical-role procedures. An opaque handle ties the workspace to
+the current login session. Wrong-role requests write a minimal
+`AccessDenied / RoomingVitals` event.
+
+**Enke might ask why a confirmation has a receipt.** The receipt prevents
+a different reading, encounter or pregnancy context from being saved under
+a warning staff already reviewed. Only a digest is stored.
+
+## Manual acceptance
+
+1. As a Medical Assistant, open a checked-in synthetic patient from Patient
+   search and select the encounter. Enter BP 150/110 and choose Currently
+   pregnant. **Save vitals** shows a red severe-range alert. Choose
+   **Change values** and verify the inputs are still present.
+2. Submit the same values again and choose **Confirm and save**. History
+   shows exactly one active reading. Mark that reading in error with a
+   synthetic reason. History retains it with the new status. Expect one
+   create and one update in the ledger, plus the audited reads.
+3. Open the patient as a Provider. The history is visible and the entry
+   form is absent. As Billing, verify the search offers no Open vitals
+   action and a direct request to the workspace returns 403 with one
+   `AccessDenied / RoomingVitals` event for the attempt.
