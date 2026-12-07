@@ -75,6 +75,8 @@ if [ "$DB_NAME" = "db_lab2_test" ]; then
   DJANGO_SETTINGS_MODULE=config.settings.validation_local \
     PYTHONDONTWRITEBYTECODE=1 "$PY" "$ROOT/app/tests/check_front_desk.py" | tee -a "$results"
   DJANGO_SETTINGS_MODULE=config.settings.validation_local \
+    PYTHONDONTWRITEBYTECODE=1 "$PY" "$ROOT/app/tests/check_registration.py" | tee -a "$results"
+  DJANGO_SETTINGS_MODULE=config.settings.validation_local \
     PYTHONDONTWRITEBYTECODE=1 "$PY" "$ROOT/app/tests/check_performance.py" | tee -a "$results"
   if grep -q '^FAIL' "$results"; then echo "TESTS FAILED" >&2; exit 1; fi
   echo "TESTS: $(grep -c '^PASS' "$results") passed, 0 failed"

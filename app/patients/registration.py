@@ -169,6 +169,16 @@ def audit_registration_role_denial(actor):
 
 
 @sensitive_variables()
+def require_registration_actor(actor):
+    """Require an authenticated active Front Desk staff member."""
+    if not _is_active_staff(actor):
+        raise PatientRegistrationDenied(_DENIED)
+    if actor.role_code != Role.FRONT_DESK:
+        raise PatientRegistrationRoleDenied(_DENIED)
+    return actor.pk
+
+
+@sensitive_variables()
 def register_patient(
     actor, *, first_name, last_name, date_of_birth, sex_at_birth, address_line1,
     city, state_code, postal_code, phone, middle_name=None, address_line2=None,
@@ -186,10 +196,7 @@ def register_patient(
     An unavailable result can occur after SQL commits, so callers must not
     automatically retry a write that returned an incomplete result.
     """
-    if not _is_active_staff(actor):
-        raise PatientRegistrationDenied(_DENIED)
-    if actor.role_code != Role.FRONT_DESK:
-        raise PatientRegistrationRoleDenied(_DENIED)
+    staff_id = require_registration_actor(actor)
 
     if (
         type(date_of_birth) is not date
@@ -207,7 +214,7 @@ def register_patient(
         raise PatientRegistrationInvalid(_INVALID)
 
     parameters = (
-        actor.pk,
+        staff_id,
         _registration_text(first_name, 50),
         _registration_text(last_name, 60),
         date_of_birth,

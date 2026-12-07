@@ -1,7 +1,10 @@
 """Check US-08 duplicate warnings and fixed override reasons on disposable SQL Server."""
 import os
+import re
 import secrets
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -15,10 +18,17 @@ if os.environ.get("DB_NAME") != "db_lab2_test":
 
 django.setup()
 
+from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa: E402
+from django.contrib.sessions.backends.db import SessionStore  # noqa: E402
+from django.contrib.sessions.models import Session  # noqa: E402
 from django.db import connections  # noqa: E402
 
+from django.test import Client  # noqa: E402
+from django.urls import reverse  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
 from accounts.models import Role, StaffUser  # noqa: E402
-from patients import registration  # noqa: E402
+from patients import registration, registration_confirmation  # noqa: E402
 
 
 def check(condition, description):
@@ -33,9 +43,9 @@ def query(sql, *params):
         return [tuple(row) for row in cursor.fetchall()]
 
 
-def new_staff(role):
+def new_staff(role, password=None):
     return StaffUser.objects.db_manager("deploy").create_user(
-        f"registration_test_{secrets.token_hex(8)}", role_code=role
+        f"registration_test_{secrets.token_hex(8)}", password=password, role_code=role
     )
 
 
@@ -129,3 +139,112 @@ else:
     check(False, "denies a Billing override")
 check(events(billing) == [("AccessDenied", "Denied", "Patient_Register", None, None, None)],
       "denies a Billing override with one patient-free ledger event")
+
+
+def post(client, url, **data):
+    return client.post(url, {**data, "csrfmiddlewaretoken": client.cookies["csrftoken"].value})
+
+
+def sign_in(role):
+    password = secrets.token_urlsafe(24)
+    staff = new_staff(role, password)
+    client = Client(enforce_csrf_checks=True, HTTP_HOST="localhost")
+    login = reverse("account_login")
+    enrollment = reverse("mfa_activate_totp")
+    client.get(login)
+    pending = post(client, login, login=staff.username, password=password)
+    check(pending.status_code == 302 and pending.url == enrollment, f"requires MFA enrollment for {role}")
+    client.get(enrollment)
+    post(client, reverse("account_reauthenticate"), password=password)
+    client.get(enrollment)
+    secret = client.session["mfa.totp.secret"]
+    code = format_hotp_value(hotp_value(secret, int(time.time()) // 30))
+    check(post(client, enrollment, code=code).status_code == 302, f"enrolls MFA for {role}")
+    return staff, client
+
+
+def receipt_from(response):
+    match = re.search(rb'name="confirmation" value="([a-z0-9]{32})"', response.content)
+    check(response.status_code == 200 and match is not None, "issues a receipt after showing duplicate matches")
+    return match[1].decode()
+
+
+url = reverse("patients:register")
+web_clerk, client = sign_in(Role.FRONT_DESK)
+search = client.get(reverse("patients:search"))
+check(search.status_code == 200 and url.encode() in search.content, "offers registration to Front Desk")
+page = client.get(url)
+check(page.status_code == 200 and "no-store" in page["Cache-Control"], "renders a private registration form")
+web_details = {**details, "date_of_birth": unused_birth_date().isoformat(), "phone": unused_phone()}
+check(client.post(url, {**web_details, "action": "review"}).status_code == 403,
+      "requires CSRF before registration")
+response = post(client, url, **web_details, action="review")
+check(response.status_code == 302 and response.url.endswith("/front-desk/") and "?" not in response.url
+      and b"Patient registered." in client.get(response.url).content,
+      "creates a patient and opens the internal-ID workspace")
+same_phone_details = {**web_details, "last_name": "Different", "date_of_birth": unused_birth_date().isoformat()}
+reason_code = registration.RegistrationOverrideReason.SHARED_HOUSEHOLD_PHONE.name
+before = [row for row in events(web_clerk) if row[0] in ("Create", "DuplicateOverride")]
+denied = post(client, url, **same_phone_details, action="confirm", reason=reason_code, confirmation="0" * 32)
+check(denied.status_code == 409, "requires a prior duplicate warning before accepting an override")
+warning = post(client, url, **same_phone_details, action="review")
+token = receipt_from(warning)
+check(web_details["last_name"].encode() in warning.content, "shows the matching record before confirming")
+stored = Session.objects.get(session_key=token)
+receipt = SessionStore().decode(stored.session_data)
+check("_auth_user_id" not in receipt and web_details["phone"] not in str(receipt)
+      and web_details["last_name"] not in str(receipt), "keeps patient details out of the confirmation receipt")
+changed = post(client, url, **{**same_phone_details, "city": "Changed"}, action="confirm",
+               reason=reason_code, confirmation=token)
+check(changed.status_code == 409, "rejects a confirmation for changed registration details")
+wrong_reason = post(client, url, **same_phone_details, action="confirm",
+                    reason="Synthetic free text", confirmation=token)
+check(wrong_reason.status_code == 400 and b"Synthetic free text" not in wrong_reason.content,
+      "rejects a free-text reason without reflecting it")
+
+_, other_clerk = sign_in(Role.FRONT_DESK)
+other_clerk.get(url)
+stolen = post(other_clerk, url, **same_phone_details, action="confirm", reason=reason_code, confirmation=token)
+check(stolen.status_code == 409, "rejects a confirmation belonging to a different staff session")
+expired_token = receipt_from(post(client, url, **same_phone_details, action="review"))
+Session.objects.filter(session_key=expired_token).update(expire_date=timezone.now())
+expired = post(client, url, **same_phone_details, action="confirm", reason=reason_code, confirmation=expired_token)
+check(expired.status_code == 409, "rejects an expired confirmation")
+confirmed = post(client, url, **same_phone_details, action="confirm", reason=reason_code, confirmation=token)
+check(confirmed.status_code == 302 and confirmed.url.endswith("/front-desk/"),
+      "accepts the reviewed details with an approved reason")
+replayed = post(client, url, **same_phone_details, action="confirm", reason=reason_code, confirmation=token)
+check(replayed.status_code == 409, "rejects replay of the same confirmation")
+after = [row for row in events(web_clerk) if row[0] in ("Create", "DuplicateOverride")]
+check(len(after) == len(before) + 2 and after[-2][0] == "DuplicateOverride"
+      and after[-2][-1] == "Shared household phone" and after[-1][0] == "Create",
+      "writes one override and one creation for the accepted HTTP confirmation")
+
+# Exercise the same conditional database claim across simultaneous web workers.
+login_key = client.session.session_key
+parallel_token = registration_confirmation.issue_confirmation(web_clerk.pk, login_key, same_phone_details)
+
+
+def claim():
+    try:
+        return registration_confirmation.claim_confirmation(
+            parallel_token, web_clerk.pk, login_key, same_phone_details,
+        )
+    finally:
+        connections.close_all()
+
+
+with ThreadPoolExecutor(max_workers=2) as pool:
+    first = pool.submit(claim)
+    second = pool.submit(claim)
+    check(sorted((first.result(), second.result())) == [False, True], "lets only one worker claim a receipt")
+
+web_billing, denied_client = sign_in(Role.BILLING)
+search = denied_client.get(reverse("patients:search"))
+check(search.status_code == 200 and url.encode() not in search.content, "hides the registration link from Billing")
+response = denied_client.get(url)
+check(response.status_code == 403 and b"Date of birth" not in response.content,
+      "denies Billing direct access to registration")
+check([row for row in events(web_billing) if row[0] == "AccessDenied"]
+      == [("AccessDenied", "Denied", "Patient_Register", None, None, None)],
+      "logs exactly one minimal denial for the refused registration route")
