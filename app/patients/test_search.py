@@ -35,7 +35,7 @@ class PatientSearchTests(SimpleTestCase):
         response = self.client.get("/", {"phone": "2025550101"})
         self.assertRedirects(response, self.url, fetch_redirect_response=False)
 
-    def test_exception_report_redacts_search_fields_and_render_locals(self):
+    def test_exception_report_redacts_search_fields_render_locals_and_cookies(self):
         self.search.return_value = [{"FirstName": "SyntheticRow"}]
 
         def capture_report(request, template_name, context, **kwargs):
@@ -46,8 +46,12 @@ class PatientSearchTests(SimpleTestCase):
             raise RuntimeError("Synthetic renderer failure")
 
         client = Client(raise_request_exception=False)
+        client.cookies["synthetic_cookie"] = "HiddenCookie"
         with patch("patients.views.render", side_effect=capture_report):
             self.assertEqual(client.post(self.url, {"last_name_prefix": "HiddenCriterion"}).status_code, 500)
+        self.assertIn("********************", self.report)
+        self.assertIn("synthetic_cookie", self.report)
+        self.assertNotIn("HiddenCookie", self.report)
         self.assertNotIn("SyntheticRow", self.report)
         self.assertNotIn("HiddenCriterion", self.report)
 

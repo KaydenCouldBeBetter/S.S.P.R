@@ -18,6 +18,11 @@ from .forms import PatientSearchForm
 
 
 class PatientSearchExceptionFilter(SafeExceptionReporterFilter):
+    def get_safe_cookies(self, request):
+        if request is not None and self.is_active(request):
+            return dict.fromkeys(request.COOKIES, self.cleansed_substitute)
+        return super().get_safe_cookies(request)
+
     def get_traceback_frame_variables(self, request, tb_frame):
         if self.is_active(request):
             # Patient rows can also appear in template and framework stack frames.
