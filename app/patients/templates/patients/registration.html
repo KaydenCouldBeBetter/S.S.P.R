@@ -26,6 +26,7 @@
 <main>
     <nav aria-label="Front Desk"><a href="{% url 'patients:search' %}">Back to patient search</a></nav>
     <h1>Register a patient</h1>
+    <p>Registration checks for matching records before creating a patient.</p>
     <form method="post" action="{% url 'patients:register' %}" autocomplete="off">
         {% csrf_token %}
         <div class="fields">{{ form.as_div }}</div>
@@ -53,7 +54,7 @@
             </section>
         {% endif %}
         <button type="submit" name="action" value="review"{% if confirmation %} formnovalidate{% endif %}>
-            {% if confirmation %}Check for duplicates again{% else %}Continue{% endif %}
+            {% if confirmation %}Check again and register{% else %}Register patient{% endif %}
         </button>
     </form>
 </main>

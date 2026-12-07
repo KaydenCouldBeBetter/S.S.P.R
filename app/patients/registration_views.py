@@ -53,7 +53,7 @@ def patient_registration(request):
                         form.add_error(None, "Choose an approved reason after reviewing the matches.")
                         status = 400
                     elif not claim_confirmation(data.get("confirmation"), staff_id, request.session.session_key, details):
-                        form.add_error(None, "The duplicate confirmation expired or changed. Check for duplicates again.")
+                        form.add_error(None, "The confirmation was already used, expired, or the details changed. Review the record before retrying.")
                         status = 409
                     else:
                         reason = override.cleaned_data["reason"]

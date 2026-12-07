@@ -7,6 +7,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
+from threading import Barrier, Event
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.validation_local")
@@ -19,9 +21,11 @@ if os.environ.get("DB_NAME") != "db_lab2_test":
 django.setup()
 
 from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa: E402
+from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.db import SessionStore  # noqa: E402
 from django.contrib.sessions.models import Session  # noqa: E402
 from django.db import connections  # noqa: E402
+from django.db.models import QuerySet  # noqa: E402
 
 from django.test import Client  # noqa: E402
 from django.urls import reverse  # noqa: E402
@@ -174,7 +178,8 @@ web_clerk, client = sign_in(Role.FRONT_DESK)
 search = client.get(reverse("patients:search"))
 check(search.status_code == 200 and url.encode() in search.content, "offers registration to Front Desk")
 page = client.get(url)
-check(page.status_code == 200 and "no-store" in page["Cache-Control"], "renders a private registration form")
+check(page.status_code == 200 and "no-store" in page["Cache-Control"]
+      and b"Register patient" in page.content, "renders a private form with an explicit registration action")
 web_details = {**details, "date_of_birth": unused_birth_date().isoformat(), "phone": unused_phone()}
 check(client.post(url, {**web_details, "action": "review"}).status_code == 403,
       "requires CSRF before registration")
@@ -189,11 +194,21 @@ denied = post(client, url, **same_phone_details, action="confirm", reason=reason
 check(denied.status_code == 409, "requires a prior duplicate warning before accepting an override")
 warning = post(client, url, **same_phone_details, action="review")
 token = receipt_from(warning)
-check(web_details["last_name"].encode() in warning.content, "shows the matching record before confirming")
+check(web_details["last_name"].encode() in warning.content and b"Check again and register" in warning.content,
+      "shows the matching record and labels the action that can register")
 stored = Session.objects.get(session_key=token)
 receipt = SessionStore().decode(stored.session_data)
 check("_auth_user_id" not in receipt and web_details["phone"] not in str(receipt)
       and web_details["last_name"] not in str(receipt), "keeps patient details out of the confirmation receipt")
+receipt_client = Client(HTTP_HOST="localhost")
+receipt_client.cookies[settings.SESSION_COOKIE_NAME] = token
+check(receipt_client.get(url).status_code == 302
+      and Session.objects.get(session_key=token).expire_date == stored.expire_date,
+      "a receipt cannot sign in or extend its original expiry if resaved as a session")
+real_session = client.session.session_key
+not_a_receipt = post(client, url, **same_phone_details, action="confirm", reason=reason_code, confirmation=real_session)
+check(not_a_receipt.status_code == 409 and Session.objects.filter(session_key=real_session).exists(),
+      "rejects an actual login session key without deleting it")
 changed = post(client, url, **{**same_phone_details, "city": "Changed"}, action="confirm",
                reason=reason_code, confirmation=token)
 check(changed.status_code == 409, "rejects a confirmation for changed registration details")
@@ -223,6 +238,17 @@ check(len(after) == len(before) + 2 and after[-2][0] == "DuplicateOverride"
 # Exercise the same conditional database claim across simultaneous web workers.
 login_key = client.session.session_key
 parallel_token = registration_confirmation.issue_confirmation(web_clerk.pk, login_key, same_phone_details)
+overlapped = Event()
+ready_to_delete = Barrier(2, action=overlapped.set)
+
+
+delete = QuerySet.delete
+
+
+def overlap_deletes(queryset):
+    if queryset.model is Session:
+        ready_to_delete.wait(timeout=10)
+    return delete(queryset)
 
 
 def claim():
@@ -234,10 +260,12 @@ def claim():
         connections.close_all()
 
 
-with ThreadPoolExecutor(max_workers=2) as pool:
-    first = pool.submit(claim)
-    second = pool.submit(claim)
-    check(sorted((first.result(), second.result())) == [False, True], "lets only one worker claim a receipt")
+with patch.object(QuerySet, "delete", overlap_deletes):
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(claim)
+        second = pool.submit(claim)
+        check(sorted((first.result(), second.result())) == [False, True] and overlapped.is_set(),
+              "lets only one worker claim a receipt when both reach the delete concurrently")
 
 web_billing, denied_client = sign_in(Role.BILLING)
 search = denied_client.get(reverse("patients:search"))

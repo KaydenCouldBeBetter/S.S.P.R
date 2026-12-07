@@ -7,6 +7,7 @@ atomically claim the same receipt without storing demographics in web tables.
 
 import json
 import re
+from datetime import timedelta
 
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
@@ -30,7 +31,8 @@ def issue_confirmation(staff_id, login_session_key, details):
         return None
     receipt = SessionStore()
     receipt[_RECEIPT] = _digest(staff_id, login_session_key, details)
-    receipt.set_expiry(300)
+    # Keep the original deadline even if the session middleware resaves this row.
+    receipt.set_expiry(timezone.now() + timedelta(minutes=5))
     receipt.create()
     return receipt.session_key
 

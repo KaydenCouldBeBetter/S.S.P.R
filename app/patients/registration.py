@@ -1,7 +1,7 @@
 """US-08 registration boundary for the Front Desk runtime connection.
 
 The procedure owns duplicate detection and commits its audit before it returns.
-It stores the supplied override reason directly in ledger Detail. A future
+It stores the supplied override reason directly in ledger Detail. The
 override caller must verify that this actor acknowledged the warning for these
 inputs and supply an approved, server-controlled reason free of patient data.
 The procedure rechecks for duplicates but accepts no acknowledged match IDs.
