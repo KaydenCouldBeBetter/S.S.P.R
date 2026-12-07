@@ -64,6 +64,8 @@ if [ "$DB_NAME" = "db_lab2_test" ]; then
     DJANGO_SETTINGS_MODULE=config.settings.local \
       PYTHONDONTWRITEBYTECODE=1 "$PY" "$ROOT/app/tests/check_signin.py"
   ) | tee "$results"
+  DJANGO_SETTINGS_MODULE=config.settings.validation_local \
+    PYTHONDONTWRITEBYTECODE=1 "$PY" "$ROOT/app/tests/check_patient_search.py" | tee -a "$results"
   for file in "$ROOT"/database/tests/t[0-9][0-9]_*.sql; do
     # As sa, because the permission tests impersonate other users.
     out=$(sql sa MSSQL_SA_PASSWORD -d "$DB_NAME" -i "$file") || { printf '%s\n' "$out"; exit 1; }

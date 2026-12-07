@@ -28,9 +28,15 @@ but `IF OBJECT_ID` guards don't change an existing table: after editing a table,
 | `60_seed_reference.sql` | `deploy` | Diagnosis codes, payers, practice settings | Same |
 | `61_seed_synthetic.sql` | `deploy` | 1,000 invented patients, 5,000 encounters; generated | Optional |
 | `tests/t10`–`t40` | server admin | Permissions, integrity, security pattern, history, seed | Local only |
-| `app/tests/check_*.py` | real runtime users | Sign-in, every `api` procedure, timings | Local only |
+| `app/tests/check_*.py` | real runtime users, with deploy reads for fixtures and evidence | Sign-in, MFA-gated patient search, every `api` procedure, timings | Local only |
 
 The exit test is `./scripts/verify_empty_server.sh`; results are in `docs/test-log.md`.
+
+`check_patient_search.py` exercises the staff landing and a CSRF-protected search
+through real MFA sessions. It verifies the rendered response and the committed
+ledger event on `db_lab2_test`. Enke might ask why the test runs with two
+roles. Front Desk proves an allowed search, and Practice Manager proves that an
+authenticated user can still be refused and audited.
 
 ## MFA encryption cutover
 
