@@ -78,5 +78,14 @@ class StaffUser(AbstractUser):
         # Skip AbstractUser.clean(), which normalizes the email address that doesn't exist.
         AbstractBaseUser.clean(self)
 
+
+class StaffLockoutWindow(models.Model):
+    """Short-lived failed password timestamps for a normalized staff username."""
+
+    username = models.CharField(max_length=150, primary_key=True)
+    failures = models.JSONField(default=list)
+    expires_at = models.DateTimeField(db_index=True)
+    locked_until = models.DateTimeField(null=True, blank=True)
+
     def email_user(self, *args, **kwargs):
         raise NotImplementedError("Staff accounts have no email address.")

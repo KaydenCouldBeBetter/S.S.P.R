@@ -23,6 +23,7 @@ django.setup()
 
 from allauth.mfa.models import Authenticator  # noqa: E402
 from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa: E402
+from axes.handlers.proxy import AxesProxyHandler  # noqa: E402
 from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.db import SessionStore  # noqa: E402
 from django.contrib.sessions.models import Session  # noqa: E402
@@ -149,12 +150,18 @@ report(response.status_code == 302 and signed_in(client), "recovery code complet
 recovery.refresh_from_db()
 report(recovery_code not in recovery.wrap().get_unused_codes(), "recovery code is consumed")
 
-with override_settings(AXES_FAILURE_LIMIT=3):
-    lockout_client = Client(REMOTE_ADDR="192.0.2.12")
-    for _ in range(3):
-        lockout_client.post(reverse("account_login"), {"login": username, "password": "invalid"})
+with override_settings(AXES_FAILURE_LIMIT=5, AXES_COOLOFF_TIME=timedelta(minutes=15)):
+    for number in range(1, 5):
+        attempt = Client(REMOTE_ADDR=f"192.0.2.{number}").post(
+            reverse("account_login"), {"login": username, "password": "invalid"}
+        )
+        report(attempt.status_code != 429, f"password failure {number} does not lock the account")
+    lockout_client = Client(REMOTE_ADDR="192.0.2.5")
+    response = lockout_client.post(reverse("account_login"), {"login": username, "password": "invalid"})
+    report(response.status_code == 429, "fifth password failure locks the account across peer addresses")
     response = lockout_client.post(reverse("account_login"), {"login": username, "password": password})
-    report(response.status_code == 429 and not signed_in(lockout_client), "Axes locks repeated failures")
+    report(response.status_code == 429 and not signed_in(lockout_client), "locked account refuses the correct password")
+    AxesProxyHandler.reset_attempts(username=username)
 
 StaffUser.objects.filter(pk=user.pk).update(is_active=False)
 response = client.get(reverse("mfa_index"))
