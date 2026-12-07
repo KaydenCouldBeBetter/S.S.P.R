@@ -2,6 +2,7 @@
 
 The test client uses the normal Django views and runtime connections. The deploy
 connection only reads the seeded fixture and audit evidence.
+Run through scripts/setup_local.sh db_lab2_test.
 """
 import os
 import secrets
@@ -60,6 +61,16 @@ def verify_search(role, expected_status, expected_audit):
     def code():
         return format_hotp_value(hotp_value(secret, int(time.time()) // 30))
 
+    def search_events():
+        with connections["deploy"].cursor() as cursor:
+            cursor.execute(
+                "SELECT EventType, Outcome, ObjectType, Detail, PatientId, ObjectId, ClientIp "
+                "FROM audit.AuditEvent WHERE StaffUserId = %s "
+                "AND EventType IN ('Search', 'AccessDenied')",
+                [actor.pk],
+            )
+            return [tuple(row) for row in cursor.fetchall()]
+
     client.get(login_url)
     post(login_url, login=username, password=password)
     blocked = post(search_url, phone=phone)
@@ -77,6 +88,7 @@ def verify_search(role, expected_status, expected_audit):
     check(pending.status_code == 302 and pending.url == challenge_url, f"requires the authenticator at sign-in for {role}")
     blocked = post(search_url, phone=phone)
     check(blocked.status_code == 302 and blocked.url.startswith(login_url), f"blocks {role} during the MFA challenge")
+    check(not search_events(), f"pre-MFA requests create no search audit events for {role}")
 
     completed = post(challenge_url, code=code())
     check(completed.status_code == 302 and completed.url == "/", f"completes MFA sign-in for {role}")
@@ -86,27 +98,23 @@ def verify_search(role, expected_status, expected_audit):
         f"lands on the search form after MFA for {role}",
     )
 
-    with connections["deploy"].cursor() as cursor:
-        cursor.execute("SELECT ISNULL(MAX(AuditEventId), 0) FROM audit.AuditEvent")
-        audit_mark = cursor.fetchone()[0]
+    rejected = client.post(search_url, {"phone": phone})
+    check(rejected.status_code == 403 and not search_events(), f"refuses search without CSRF and writes no search audit for {role}")
     response = post(search_url, phone=phone)
     check(
         response.status_code == expected_status and "no-store" in response.get("Cache-Control", ""),
         f"returns HTTP {expected_status} with no-store for {role}",
     )
     if expected_status == 200:
-        check(escape(last_name).encode() in response.content, "renders the seeded patient for Front Desk")
+        table_body = response.content.partition(b"<tbody>")[2].partition(b"</tbody>")[0]
+        check(
+            escape(last_name).encode() in table_body and table_body.count(b"<tr>") == match_count,
+            "renders the seeded patient and all returned rows for Front Desk",
+        )
     else:
         check(b"Search results" not in response.content, "renders no patient results for Practice Manager")
 
-    with connections["deploy"].cursor() as cursor:
-        cursor.execute(
-            "SELECT EventType, Outcome, ObjectType, Detail, PatientId, ObjectId, ClientIp "
-            "FROM audit.AuditEvent WHERE StaffUserId = %s AND AuditEventId > %s",
-            [actor.pk, audit_mark],
-        )
-        events = [tuple(row) for row in cursor.fetchall()]
-    check(events == [(*expected_audit, None, None, None)], f"writes exactly one minimal ledger entry for {role}")
+    check(search_events() == [(*expected_audit, None, None, None)], f"writes exactly one minimal ledger entry for {role}")
 
 
 verify_search(Role.FRONT_DESK, 200, ("Search", "Success", "Patient", f"results={match_count}"))
