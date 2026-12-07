@@ -27,11 +27,12 @@ from django.contrib.auth.models import AnonymousUser  # noqa: E402
 from django.core.cache import cache  # noqa: E402
 from django.db import DatabaseError, connection, transaction  # noqa: E402
 from django.db.models import QuerySet  # noqa: E402
-from django.test import RequestFactory, TransactionTestCase  # noqa: E402
+from django.test import RequestFactory, SimpleTestCase, TransactionTestCase  # noqa: E402
 from django.test.runner import DiscoverRunner  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
 from accounts.audit import normalize_attempted_username  # noqa: E402
+from accounts.forms import StaffAccountCreateForm  # noqa: E402
 from accounts.models import Role, StaffLockoutWindow, StaffUser  # noqa: E402
 from accounts.staff_admin import (  # noqa: E402
     StaffAccountNotFound,
@@ -294,6 +295,27 @@ class StaffAdminTests(TransactionTestCase):
             self.assert_unavailable(unlock_staff_account, target_id=self.target.pk)
             generate.assert_not_called()
         self.assertEqual(self.audit_attempts, [])
+
+
+class StaffAccountCreateFormTests(SimpleTestCase):
+    def test_accepts_one_role_and_excludes_caller_supplied_password(self):
+        form = StaffAccountCreateForm({
+            "first_name": "Synthetic", "last_name": "Example", "username": "synthetic_new_staff",
+            "role_code": Role.NURSE, "password": "ignored",
+        })
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data["role_code"], Role.NURSE)
+        self.assertNotIn("password", form.cleaned_data)
+
+    def test_requires_an_explicit_role_from_the_seven_existing_roles(self):
+        for role in ("", "Nurse,Provider", "Administrator"):
+            with self.subTest(role=role):
+                form = StaffAccountCreateForm({
+                    "first_name": "Synthetic", "last_name": "Example",
+                    "username": "synthetic_new_staff", "role_code": role,
+                })
+                self.assertFalse(form.is_valid())
+                self.assertIn("role_code", form.errors)
 
 
 if __name__ == "__main__":
