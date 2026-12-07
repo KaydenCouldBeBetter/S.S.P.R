@@ -26,6 +26,12 @@ SELECT @saved_id AS SavedVitalsId;
 _MARK_ERROR_SQL = """
 EXEC api.usp_Vitals_MarkError @ActingUserId = %s, @VitalsId = %s, @Reason = %s;
 """
+_ENCOUNTER_SQL = """
+EXEC api.usp_Encounter_Get @ActingUserId = %s, @EncounterId = %s;
+"""
+_ENCOUNTER_COLUMNS = (
+    "EncounterId", "PatientId", "CheckInAt", "Status", "ProviderStaffUserId", "ProviderName", "SignedAt", "SignedByName",
+)
 _LIST_SQL = """
 EXEC api.usp_Vitals_List @ActingUserId = %s, @PatientId = %s;
 """
@@ -215,16 +221,23 @@ def save_vitals(
 
 
 @sensitive_variables()
-def mark_vitals_error(actor, *, vitals_id, reason):
-    """Mark a verified reading in error, including on a signed encounter.
-
-    A web caller must verify that the selected reading belongs to the current
-    patient and encounter. The procedure accepts the reading ID alone.
-    """
+def mark_vitals_error(actor, *, encounter_id, vitals_id, reason):
+    """Mark a reading in error after verifying it belongs to the selected encounter."""
     alias = _role_alias(actor, _WRITE_ALIASES)
-    if not _valid_id(vitals_id):
+    if not _valid_id(encounter_id) or not _valid_id(vitals_id):
         raise VitalsInvalid(_INVALID)
-    _call(alias, _MARK_ERROR_SQL, (actor.pk, vitals_id, _reason(reason, required=True)))
+    clean_reason = _reason(reason, required=True)
+    rows = _call(alias, _ENCOUNTER_SQL, (actor.pk, encounter_id), expected_columns=_ENCOUNTER_COLUMNS)
+    if (len(rows) != 1 or len(rows[0]) != len(_ENCOUNTER_COLUMNS)
+            or rows[0][0] != encounter_id or not _valid_id(rows[0][1])):
+        raise VitalsUnavailable(_UNAVAILABLE)
+    patient_id = rows[0][1]
+
+    # Vital readings cannot move between encounters through the runtime procedures.
+    readings = list_vitals(actor, patient_id=patient_id)
+    if not any(row["VitalsId"] == vitals_id and row["EncounterId"] == encounter_id for row in readings):
+        raise VitalsNotFound("The selected reading does not belong to this encounter.")
+    _call(alias, _MARK_ERROR_SQL, (actor.pk, vitals_id, clean_reason))
 
 
 @sensitive_variables()

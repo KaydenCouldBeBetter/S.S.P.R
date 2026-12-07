@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import mssql_python
 import pyodbc
@@ -12,6 +12,7 @@ from django.utils.functional import SimpleLazyObject
 from django.views.debug import ExceptionReporter
 
 from accounts.models import Role, StaffUser
+from clinical import vitals
 from clinical.vitals import (
     VitalsConflict,
     VitalsDenied,
@@ -96,19 +97,26 @@ class VitalsTests(SimpleTestCase):
         self.assertNotIn(reason, sql)
         self.assertEqual(params, (7, 5, 9, None, None, 75, None, None, None, None, reason))
 
-    def test_mark_error_uses_the_reading_id_contract(self):
-        for role, alias in ((Role.NURSE, "rt_nurse"), (Role.MEDICAL_ASSISTANT, "rt_ma")):
-            with self.subTest(role=role):
-                self.actor.role_code = role
-                self.set_results(((), []), ((), []))
-                self.cursor.nextset.reset_mock()
+    def test_mark_error_derives_patient_and_verifies_encounter_before_writing(self):
+        at = datetime(2026, 12, 6)
+        encounter = (5, 8, at, "Signed", 2, "Synthetic Provider", at, "Synthetic Provider")
+        reading = (9, 5, at, None, None, 72, None, None, None, None, "Active", None, "Synthetic Staff", at)
+        with patch.object(vitals, "_call", side_effect=[[encounter], [reading], None]) as execute:
+            mark_vitals_error(self.actor, encounter_id=5, vitals_id=9, reason=" Retaken ")
+        self.assertEqual(execute.call_args_list, [
+            call("rt_ma", vitals._ENCOUNTER_SQL, (7, 5), expected_columns=vitals._ENCOUNTER_COLUMNS),
+            call("rt_ma", vitals._LIST_SQL, (7, 8), expected_columns=_COLUMNS),
+            call("rt_ma", vitals._MARK_ERROR_SQL, (7, 9, "Retaken")),
+        ])
 
-                self.assertIsNone(mark_vitals_error(self.actor, vitals_id=9, reason=" Retaken "))
-                self.connections.__getitem__.assert_called_with(alias)
-                sql, params = self.cursor.execute.call_args.args
-                self.assertIn("EXEC api.usp_Vitals_MarkError", sql)
-                self.assertEqual(params, (7, 9, "Retaken"))
-                self.assertEqual(self.cursor.nextset.call_count, 2)
+    def test_mark_error_refuses_a_reading_bound_to_another_encounter(self):
+        at = datetime(2026, 12, 6)
+        encounter = (5, 8, at, "CheckedIn", 2, "Synthetic Provider", None, None)
+        reading = (9, 4, at, None, None, 72, None, None, None, None, "Active", None, "Synthetic Staff", at)
+        with patch.object(vitals, "_call", side_effect=[[encounter], [reading]]) as execute:
+            with self.assertRaises(VitalsNotFound):
+                mark_vitals_error(self.actor, encounter_id=5, vitals_id=9, reason="Synthetic retake")
+        self.assertEqual(execute.call_count, 2)
 
     def test_list_returns_complete_rows_across_encounters_in_sql_order(self):
         at = datetime(2026, 12, 6, 12, 30)
@@ -146,7 +154,7 @@ class VitalsTests(SimpleTestCase):
                 with self.assertRaises(VitalsRoleDenied):
                     save_vitals(self.actor, encounter_id=5, pulse_bpm=72)
                 with self.assertRaises(VitalsRoleDenied):
-                    mark_vitals_error(self.actor, vitals_id=9, reason="Synthetic retake")
+                    mark_vitals_error(self.actor, encounter_id=5, vitals_id=9, reason="Synthetic retake")
                 if role != Role.PROVIDER:
                     with self.assertRaises(VitalsRoleDenied):
                         list_vitals(self.actor, patient_id=8)
@@ -172,7 +180,7 @@ class VitalsTests(SimpleTestCase):
         with self.assertRaises(VitalsInvalid):
             list_vitals(self.actor, patient_id="8")
         with self.assertRaises(VitalsInvalid):
-            mark_vitals_error(self.actor, vitals_id=0, reason="Synthetic retake")
+            mark_vitals_error(self.actor, encounter_id=5, vitals_id=0, reason="Synthetic retake")
         self.connections.__getitem__.assert_not_called()
 
     def test_reasons_required_and_fit_nvarchar_in_utf16(self):
@@ -182,11 +190,11 @@ class VitalsTests(SimpleTestCase):
                     save_vitals(self.actor, encounter_id=5, vitals_id=9, pulse_bpm=72, change_reason=reason)
                 self.assertIsNone(raised.exception.__context__)
                 with self.assertRaises(VitalsInvalid):
-                    mark_vitals_error(self.actor, vitals_id=9, reason=reason)
+                    mark_vitals_error(self.actor, encounter_id=5, vitals_id=9, reason=reason)
         self.connections.__getitem__.assert_not_called()
 
-        self.set_results(((), []))
-        mark_vitals_error(self.actor, vitals_id=9, reason="𐐀" * 100)
+        self.set_results((_ID_COLUMNS, [(9,)]))
+        save_vitals(self.actor, encounter_id=5, vitals_id=9, pulse_bpm=72, change_reason="𐐀" * 100)
         self.assertEqual(self.cursor.execute.call_args.args[1][-1], "𐐀" * 100)
 
     def test_refuses_transaction_states_without_altering_them(self):
@@ -212,7 +220,7 @@ class VitalsTests(SimpleTestCase):
                     "42000", f"[42000] [SQL Server] synthetic private diagnostic ({number}) (SQLExecDirectW)"
                 )
                 with self.assertRaises(expected) as raised:
-                    mark_vitals_error(self.actor, vitals_id=9, reason="Synthetic retake")
+                    mark_vitals_error(self.actor, encounter_id=5, vitals_id=9, reason="Synthetic retake")
                 self.assertNotIn("private diagnostic", str(raised.exception))
                 self.assertIsNone(raised.exception.__context__)
                 self.assertIsNone(raised.exception.__cause__)
@@ -256,7 +264,7 @@ class VitalsTests(SimpleTestCase):
                     save_vitals(self.actor, encounter_id=5, pulse_bpm=72)
         self.set_results((("Unexpected",), []))
         with self.assertRaises(VitalsUnavailable):
-            mark_vitals_error(self.actor, vitals_id=9, reason="Synthetic retake")
+            mark_vitals_error(self.actor, encounter_id=5, vitals_id=9, reason="Synthetic retake")
         self.set_results(((), []))
         with self.assertRaises(VitalsUnavailable):
             list_vitals(self.actor, patient_id=8)

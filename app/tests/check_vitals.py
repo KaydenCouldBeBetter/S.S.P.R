@@ -111,13 +111,30 @@ check(corrected == record_id
       and query("SELECT PulseBpm FROM history.Vitals WHERE VitalsId = %s", record_id) == [(72,)]
       and events(nurse) == [("Update", "Success", "Vitals", patient_id, record_id, None)],
       "Nurse corrects the same reading, creates temporal history, and audits the correction")
-vitals.mark_vitals_error(nurse, vitals_id=record_id, reason="Synthetic duplicate measurement")
-refused(nurse, vitals.VitalsConflict,
-        lambda: vitals.mark_vitals_error(nurse, vitals_id=record_id, reason="Synthetic duplicate measurement"),
-        "refuses a repeat mark-in-error without an additional audit")
+try:
+    vitals.mark_vitals_error(nurse, encounter_id=other_encounter_id, vitals_id=record_id, reason="Synthetic retake")
+except vitals.VitalsNotFound:
+    check(events(nurse)[-2:] == [
+        ("View", "Success", "Encounter", patient_id, other_encounter_id, None),
+        ("View", "Success", "Vitals", patient_id, None, None),
+    ], "audits both scope reads and refuses a mark-in-error from another encounter")
+else:
+    check(False, "refuses a mark-in-error from another encounter")
+
+vitals.mark_vitals_error(nurse, encounter_id=encounter_id, vitals_id=record_id, reason="Synthetic duplicate measurement")
+try:
+    vitals.mark_vitals_error(
+        nurse, encounter_id=encounter_id, vitals_id=record_id, reason="Synthetic duplicate measurement",
+    )
+except vitals.VitalsConflict:
+    check(len([event for event in events(nurse) if event[0] == "Update"]) == 2,
+          "refuses a repeat mark-in-error without an additional change audit")
+else:
+    check(False, "refuses a repeat mark-in-error")
 marked = vitals.list_vitals(medical_assistant, patient_id=patient_id)
 check(len(marked) == 1 and marked[0]["VitalsId"] == record_id and marked[0]["Status"] == "EnteredInError"
-      and events(nurse)[-1] == ("Update", "Success", "Vitals", patient_id, record_id, None),
+      and [event for event in events(nurse) if event[0] == "Update"][-1]
+      == ("Update", "Success", "Vitals", patient_id, record_id, None),
       "mark-in-error preserves the original row and records the update")
 
 # A stale role in memory can dispatch to a runtime alias, but the SQL actor check still refuses it.
