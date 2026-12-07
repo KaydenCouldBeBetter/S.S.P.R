@@ -57,19 +57,11 @@ def _single_line(value):
         raise ValidationError("Remove line breaks and control characters.", code="control_characters")
 
 
-def _ascii_only(value):
-    # varchar columns would silently turn other characters into "?".
-    if not value.isascii():
-        raise ValidationError("Use letters, numbers and standard punctuation only.", code="not_ascii")
-
-
 class _TextField(forms.CharField):
     """Optional text becomes None (SQL NULL); the limit is the column width in SQL units."""
 
-    def __init__(self, *, limit, ascii_only=False, required=True, **kwargs):
+    def __init__(self, *, limit, required=True, **kwargs):
         validators = [_MaxUnits(limit), _single_line]
-        if ascii_only:
-            validators.append(_ascii_only)
         kwargs.setdefault("empty_value", None if not required else "")
         self.limit = limit
         super().__init__(required=required, validators=validators, **kwargs)
@@ -158,8 +150,9 @@ class FrontDeskInsuranceForm(forms.Form):
 
     insurance_id = _IdField(required=False, widget=forms.HiddenInput)
     payer_id = _IdField(label="Payer")
-    member_id = _TextField(limit=30, ascii_only=True, label="Member ID")
-    group_number = _TextField(limit=30, ascii_only=True, label="Group number", required=False)
+    # The service checks whether these fit varchar(30) in the database's encoding.
+    member_id = _TextField(limit=30, label="Member ID")
+    group_number = _TextField(limit=30, label="Group number", required=False)
     subscriber_relationship = forms.ChoiceField(
         label="Relationship to subscriber", choices=[(c, c) for c in SUBSCRIBER_RELATIONSHIPS]
     )

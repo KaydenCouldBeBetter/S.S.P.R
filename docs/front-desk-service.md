@@ -46,10 +46,10 @@ an otherwise valid later edit can overwrite an earlier one.
 - Isolated Django tests cover role and transaction refusal, bound arguments,
   result shape and draining, error mapping, and validation of the procedure
   input widths and formats.
-- The disposable SQL check should call these wrappers through the runtime driver,
-  inspect their exact ledger rows, verify temporal contact and insurance
-  history, and confirm stale contact, wrong-patient insurance, duplicate
-  check-in, inactive patient, invalid provider and actor denial outcomes.
+- `./scripts/setup_local.sh db_lab2_test` runs `app/tests/check_front_desk.py`
+  through the real runtime driver. It checks both output IDs, exact ledger
+  rows, temporal history, stale contact, wrong-patient insurance, duplicate
+  check-in, invalid provider, and role denial.
 - Once the UI is wired, Kayden can sign in as Front Desk, select a synthetic
   patient, edit contact and insurance, and check in with an active provider.
   Verify the encounter is CheckedIn and clinical content is unavailable. Sign in

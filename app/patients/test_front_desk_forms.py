@@ -231,12 +231,12 @@ class InsuranceFormTests(SimpleTestCase):
             with self.subTest(bad=bad):
                 self.assertIn("coverage_rank", self.errors(coverage_rank=bad))
 
-    def test_varchar_widths_and_ascii_only(self):
+    def test_identifier_widths_and_control_characters(self):
         for name in ("member_id", "group_number"):
             with self.subTest(name=name):
                 self.assertTrue(FrontDeskInsuranceForm(insurance(**{name: "A" * 30})).is_valid())
                 self.assertIn(name, self.errors(**{name: "A" * 31}))
-                self.assertIn(name, self.errors(**{name: "Aé1"}))
+                self.assertTrue(FrontDeskInsuranceForm(insurance(**{name: "Aé1"})).is_valid())
                 self.assertIn(name, self.errors(**{name: "A\x00B"}))
         self.assertTrue(FrontDeskInsuranceForm(insurance(change_reason="x" * 200)).is_valid())
         self.assertIn("change_reason", self.errors(change_reason="x" * 201))
