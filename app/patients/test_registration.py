@@ -19,9 +19,11 @@ from patients.registration import (
     PatientRegistrationUnavailable,
     RegisteredPatient,
     RegistrationMatches,
+    RegistrationOverrideReason,
     audit_registration_role_denial,
     register_patient,
 )
+from patients.registration_forms import RegistrationOverrideForm
 
 MATCH_COLUMNS = ("PatientId", "FirstName", "MiddleName", "LastName", "DateOfBirth", "Phone")
 OUTPUT_COLUMNS = ("NewPatientId",)
@@ -77,11 +79,11 @@ class RegistrationTests(SimpleTestCase):
         self.connections.__getitem__.assert_called_once_with("rt_frontdesk")
         sql, parameters = self.cursor.execute.call_args.args
         self.assertIn("EXEC api.usp_Patient_Register", sql)
-        self.assertIn("@OverrideReason = NULL", sql)
+        self.assertIn("@OverrideReason = %s", sql)
         self.assertIn("@NewPatientId = @patient_id OUTPUT", sql)
         self.assertNotIn(DETAILS["last_name"], sql)
-        self.assertEqual(sql.count("%s"), 12)
-        self.assertEqual(parameters, (7, *DETAILS.values(), "𐐀" * 25, None))
+        self.assertEqual(sql.count("%s"), 13)
+        self.assertEqual(parameters, (7, *DETAILS.values(), "𐐀" * 25, None, None))
         self.assertEqual(self.cursor.nextset.call_count, 4)
         self.cursor.close.assert_called_once_with()
 
@@ -97,9 +99,23 @@ class RegistrationTests(SimpleTestCase):
         self.assertNotIn(MATCH[-1], repr(result.matches[0]))
 
     def test_rejects_untrusted_override_reason_at_the_public_boundary(self):
-        with self.assertRaises(TypeError):
-            register_patient(self.actor, **DETAILS, override_reason="Example")
+        for value in ("Example", "Shared household phone", "", 1):
+            with self.subTest(value=value):
+                with self.assertRaises(PatientRegistrationInvalid):
+                    register_patient(self.actor, **DETAILS, override_reason=value)
         self.connections.__getitem__.assert_not_called()
+
+    def test_binds_only_approved_override_reasons(self):
+        for reason, expected in (
+            (RegistrationOverrideReason.SHARED_HOUSEHOLD_PHONE, "Shared household phone"),
+            (RegistrationOverrideReason.VERIFIED_DISTINCT_PATIENT, "Verified distinct patient"),
+        ):
+            with self.subTest(reason=reason):
+                self.set_results((MATCH_COLUMNS, []), (OUTPUT_COLUMNS, [(37,)]))
+                self.assertEqual(register_patient(self.actor, **DETAILS, override_reason=reason), RegisteredPatient(37))
+                sql, parameters = self.cursor.execute.call_args.args
+                self.assertNotIn(expected, sql)
+                self.assertEqual(parameters[-1], expected)
 
     def test_rejects_ambiguous_or_malformed_results_after_draining(self):
         empty_matches = (MATCH_COLUMNS, [])
@@ -257,3 +273,24 @@ class RegistrationTests(SimpleTestCase):
             register_patient(self.actor, **DETAILS)
         self.assertNotIn("private diagnostic", str(raised.exception))
         self.assertIsNone(raised.exception.__context__)
+
+
+class RegistrationOverrideFormTests(SimpleTestCase):
+    def test_codes_become_approved_ledger_reasons(self):
+        for reason in RegistrationOverrideReason:
+            with self.subTest(reason=reason):
+                form = RegistrationOverrideForm({"reason": reason.name})
+                self.assertTrue(form.is_valid())
+                self.assertIs(form.cleaned_data["reason"], reason)
+
+    def test_rejects_free_text_without_echoing_it(self):
+        submitted_text = "Example patient identifier"
+        form = RegistrationOverrideForm({"reason": submitted_text})
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors["reason"], ["Choose an approved override reason."])
+
+
+    def test_requires_an_explicit_selection(self):
+        form = RegistrationOverrideForm({"reason": ""})
+        self.assertEqual(form.fields["reason"].choices[0][0], "")
+        self.assertFalse(form.is_valid())

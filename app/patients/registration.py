@@ -5,11 +5,15 @@ It stores the supplied override reason directly in ledger Detail. A future
 override caller must verify that this actor acknowledged the warning for these
 inputs and supply an approved, server-controlled reason free of patient data.
 The procedure rechecks for duplicates but accepts no acknowledged match IDs.
+
+Enke might ask whether a reason can carry patient identifiers. The app sends
+only the approved enum label and rejects submitted free text before calling SQL.
 """
 
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from enum import Enum
 
 from django.core.exceptions import ImproperlyConfigured
 from django.db import Error, connections
@@ -25,7 +29,7 @@ EXEC api.usp_Patient_Register
     @ActingUserId = %s, @FirstName = %s, @LastName = %s, @DateOfBirth = %s,
     @SexAtBirth = %s, @AddressLine1 = %s, @City = %s, @StateCode = %s,
     @PostalCode = %s, @Phone = %s, @MiddleName = %s, @AddressLine2 = %s,
-    @OverrideReason = NULL, @NewPatientId = @patient_id OUTPUT;
+    @OverrideReason = %s, @NewPatientId = @patient_id OUTPUT;
 SELECT @patient_id AS NewPatientId;
 """
 _AUDIT_DENIAL_SQL = """
@@ -38,6 +42,13 @@ _ODBC_ERROR_NUMBER = re.compile(r"\((-?\d+)\)(?= \(SQL\w+\)|; \[|$)")
 _DENIED = "You do not have access to patient registration."
 _INVALID = "Check the registration fields."
 _UNAVAILABLE = "Patient registration is temporarily unavailable."
+
+
+class RegistrationOverrideReason(Enum):
+    """Server-controlled reasons that can be written to the audit ledger."""
+
+    SHARED_HOUSEHOLD_PHONE = "Shared household phone"
+    VERIFIED_DISTINCT_PATIENT = "Verified distinct patient"
 
 
 class PatientRegistrationDenied(Exception):
@@ -161,8 +172,14 @@ def audit_registration_role_denial(actor):
 def register_patient(
     actor, *, first_name, last_name, date_of_birth, sex_at_birth, address_line1,
     city, state_code, postal_code, phone, middle_name=None, address_line2=None,
+    override_reason: RegistrationOverrideReason | None = None,
 ) -> RegisteredPatient | RegistrationMatches:
     """Submit registration with duplicate protection and return the audited outcome.
+
+    On the first submission, leave override_reason unset. A caller may supply
+    an approved reason only after verifying this actor acknowledged a warning
+    for these same inputs. The caller must prevent duplicate confirmation
+    submissions.
 
     Local role refusals must be audited by the caller. SQL actor refusals
     (50001) already leave an AccessDenied row through app.usp_RequireActor.
@@ -185,6 +202,7 @@ def register_patient(
         or not re.fullmatch(r"[0-9]{5}(?:-[0-9]{4})?", postal_code)
         or not isinstance(phone, str)
         or not re.fullmatch(r"[0-9]{10}", phone)
+        or (override_reason is not None and not isinstance(override_reason, RegistrationOverrideReason))
     ):
         raise PatientRegistrationInvalid(_INVALID)
 
@@ -201,6 +219,7 @@ def register_patient(
         phone,
         _registration_text(middle_name, 50, optional=True),
         _registration_text(address_line2, 100, optional=True),
+        override_reason.value if override_reason is not None else None,
     )
 
     try:
