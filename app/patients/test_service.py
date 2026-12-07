@@ -13,6 +13,7 @@ from accounts.models import Role, StaffUser
 from patients.service import (
     PatientSearchDenied,
     PatientSearchInvalid,
+    PatientSearchRoleDenied,
     PatientSearchUnavailable,
     search_patients,
 )
@@ -81,16 +82,17 @@ class PatientSearchTests(SimpleTestCase):
                 self.assertEqual(self.cursor.execute.call_args.args[1], (7, None, None, "2025550101"))
 
     def test_denies_ineligible_actors_before_database_access(self):
-        for actor in (
-            AnonymousUser(),
-            StaffUser(role_code=Role.PROVIDER),
-            StaffUser(pk=7, role_code=Role.PROVIDER, is_active=False),
-            StaffUser(pk=7, role_code=Role.PRACTICE_MANAGER),
-            StaffUser(pk=7, role_code=Role.SYSTEM_ADMIN),
+        for actor, expected in (
+            (AnonymousUser(), PatientSearchDenied),
+            (StaffUser(role_code=Role.PROVIDER), PatientSearchDenied),
+            (StaffUser(pk=7, role_code=Role.PROVIDER, is_active=False), PatientSearchDenied),
+            (StaffUser(pk=7, role_code=Role.PRACTICE_MANAGER), PatientSearchRoleDenied),
+            (StaffUser(pk=7, role_code=Role.SYSTEM_ADMIN), PatientSearchRoleDenied),
         ):
             with self.subTest(actor=type(actor).__name__, role=getattr(actor, "role_code", None)):
-                with self.assertRaises(PatientSearchDenied):
+                with self.assertRaises(expected) as raised:
                     search_patients(actor, last_name_prefix="Sa")
+                self.assertIs(type(raised.exception), expected)
         self.connections.__getitem__.assert_not_called()
 
     def test_refuses_transactions_without_altering_them(self):

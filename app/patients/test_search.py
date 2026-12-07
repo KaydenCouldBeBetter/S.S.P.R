@@ -159,7 +159,7 @@ class PatientSearchTests(SimpleTestCase):
                 self.search.reset_mock()
 
     def test_service_errors_use_fixed_messages(self):
-        self.actor.role_code = Role.PRACTICE_MANAGER
+        audit = self.enterContext(patch.object(service, "audit_web_role_denial"))
         cases = (
             (service.PatientSearchDenied, 403, "You do not have access to patient search."),
             (service.PatientSearchInvalid, 400, "Check the search fields and try again."),
@@ -176,6 +176,7 @@ class PatientSearchTests(SimpleTestCase):
                 self.assertIn("no-store", response["Cache-Control"])
                 self.assertNotIn("Private backend detail", "\n".join(logs.output))
                 self.assertNotIn("SyntheticPrefix", "\n".join(logs.output))
+        audit.assert_not_called()
 
     def test_other_http_methods_are_rejected(self):
         response = self.client.put(self.url, {"last_name_prefix": "Ex"})
