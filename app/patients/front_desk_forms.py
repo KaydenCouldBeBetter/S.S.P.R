@@ -2,9 +2,8 @@
 
 What it does: checks typed input for contact updates, insurance saves and check-in against the widths
 and CHECK constraints in database/11_clinical_tables.sql and the parameters of api.usp_Patient_UpdateContact,
-api.usp_Insurance_Save and api.usp_Encounter_CheckIn. Cleaned keys are snake_case versions of the
-procedure parameters. Names are not here: the contact procedure also needs them, and the service layer
-supplies them from the audited record.
+api.usp_Insurance_Save and api.usp_Encounter_CheckIn. The contact form captures address and phone.
+Its caller supplies the patient's full existing name from the audited record when saving.
 
 Why this approach: plain Django forms with no database or service calls, so they run in isolation. SQL stays
 the authority for anything that needs a lookup (payer exists, provider is active, rank conflict, duplicate

@@ -21,9 +21,10 @@ _PATIENT_COLUMNS = (
 _VERSION = b"\x00\x01\x02\x03\x00\x05\x06\x07"
 _CONTACT = {
     "patient_id": 19,
-    "rowver": _VERSION,
+    "row_version": _VERSION,
     "first_name": "Example",
     "last_name": "Sample",
+    "middle_name": None,
     "address_line1": "4 Example Road",
     "city": "Testville",
     "state_code": "NY",
@@ -188,6 +189,24 @@ class FrontDeskTests(SimpleTestCase):
                     self.assertIs(type(caught.exception), expected)
         self.connections.__getitem__.assert_not_called()
 
+    def test_web_denial_audit_uses_default_alias_and_a_fixed_operation(self):
+        actor = StaffUser(pk=7, role_code=Role.BILLING)
+        self.set_results((None, []), (None, []))
+        desk.audit_web_role_denial(actor, desk.FrontDeskOperation.CHECK_IN)
+        self.connections.__getitem__.assert_called_once_with("default")
+        sql, args = self.cursor.execute.call_args.args
+        self.assertIn("EXEC audit.usp_LogSecurityEvent", sql)
+        self.assertEqual(args, ("AccessDenied", "Denied", 7, "FrontDesk_CheckIn"))
+        self.assertEqual(self.cursor.nextset.call_count, 2)
+
+    def test_web_denial_audit_failure_does_not_expose_the_driver_error(self):
+        actor = StaffUser(pk=7, role_code=Role.BILLING)
+        self.cursor.execute.side_effect = self.sql_error(229)
+        with self.assertRaises(desk.FrontDeskUnavailable) as caught:
+            desk.audit_web_role_denial(actor, desk.FrontDeskOperation.CHECK_IN)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertNotIn("private diagnostic", str(caught.exception))
+
     def test_refuses_caller_transactions_before_opening_a_cursor(self):
         for in_atomic, autocommit in ((True, True), (False, False)):
             with self.subTest(in_atomic=in_atomic, autocommit=autocommit):
@@ -202,7 +221,7 @@ class FrontDeskTests(SimpleTestCase):
 
     def test_rejects_bad_ids_contact_and_coverage_before_opening_database(self):
         for field, value in (
-            ("patient_id", 2_147_483_648), ("rowver", bytes(7)), ("rowver", "00000000"),
+            ("patient_id", 2_147_483_648), ("row_version", bytes(7)), ("row_version", "00000000"),
             ("first_name", "𐐀" * 26), ("last_name", "\ud800"), ("address_line1", " "),
             ("address_line2", "a" * 101), ("city", ""), ("state_code", "ny"),
             ("postal_code", "00000-000"), ("phone", "２０２５５５０１０１"), ("change_reason", "a" * 201),
@@ -213,7 +232,8 @@ class FrontDeskTests(SimpleTestCase):
         for field, value in (
             ("patient_id", False), ("payer_id", 0), ("insurance_id", "31"),
             ("member_id", ""), ("member_id", "x" * 31), ("group_number", "x\0"),
-            ("subscriber_relationship", "OtherPatient"), ("coverage_rank", True),
+            ("subscriber_relationship", "OtherPatient"), ("subscriber_relationship", "self"),
+            ("subscriber_relationship", "Self "), ("coverage_rank", True),
             ("coverage_rank", 3), ("effective_date", datetime(2026, 1, 1)),
             ("end_date", date(2025, 12, 31)), ("is_active", 1),
         ):

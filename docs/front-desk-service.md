@@ -21,12 +21,19 @@ procedures commit audited reads before sending results. For writes, data and the
 success audit commit together. The service drains all results and only returns
 success after the last set, including for OUTPUT batches and contact updates.
 The two OUTPUT batches emit one named, one-column result set after EXEC.
+When saving contact details, the caller passes the patient's existing first,
+middle and last names from the audited read alongside the submitted row
+version, because the procedure writes all three names.
 Insurance validates member and group identifiers against the database's
 varchar code page and byte limit before passing them to the procedure.
 
-Local role denials stop before any SQL connection is selected. The caller can distinguish a valid
-staff account with the wrong role for the future view's denial audit. At the
-database, the actor check records `AccessDenied` before raising 50001. Error 229
+Local role denials stop before any clinical SQL connection is selected. When a
+view refuses an authenticated staff member for their role, it calls
+`audit_web_role_denial` with a fixed `FrontDeskOperation` label before returning
+the denial. The audit call uses `web_app`, sends no patient data, and raises
+`FrontDeskUnavailable` if it cannot write. A refusal already logged by the
+procedure needs no second audit call. At the database, the actor check records
+`AccessDenied` before raising 50001. Error 229
 also maps to access denied and can arise at the grant check before the procedure
 runs. Error 50003 is a missing record, 50004 an out-of-date contact edit, 50005
 a state conflict, and 50006 invalid input. For check-in, 50005 covers both an

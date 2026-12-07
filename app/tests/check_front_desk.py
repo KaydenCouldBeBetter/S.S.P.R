@@ -47,10 +47,10 @@ def actor(role):
 
 def patient(staff, *, active=True):
     return query(
-        "INSERT clinical.Patient (FirstName, LastName, DateOfBirth, SexAtBirth, AddressLine1, "
+        "INSERT clinical.Patient (FirstName, MiddleName, LastName, DateOfBirth, SexAtBirth, AddressLine1, "
         "City, StateCode, PostalCode, Phone, ModifiedByStaffUserId, IsActive) OUTPUT inserted.PatientId "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-        "Test", "Synthetic", date(1990, 1, 2), "U", "1 Example Road",
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        "Test", "Fixture", "Synthetic", date(1990, 1, 2), "U", "1 Example Road",
         "Testville", "NY", "00000", "0000000000", staff.pk, active,
     )[0][0]
 
@@ -88,16 +88,15 @@ contact = FrontDeskContactForm({
 })
 check(contact.is_valid(), "validates contact input")
 contact_fields = {**contact.cleaned_data}
-contact_fields["rowver"] = contact_fields.pop("row_version")
 contact_fields.update(first_name=record["FirstName"], last_name=record["LastName"], middle_name=record["MiddleName"])
 desk.update_contact(clerk, patient_id=patient_id, **contact_fields)
 refused(clerk, desk.FrontDeskStale, lambda: desk.update_contact(clerk, patient_id=patient_id, **contact_fields),
         "rejects the stale contact form without another ledger event")
 check(
     query("SELECT AddressLine1 FROM history.Patient WHERE PatientId = %s", patient_id) == [("1 Example Road",)]
-    and query("SELECT AddressLine1, ModifiedByStaffUserId FROM clinical.Patient WHERE PatientId = %s",
-              patient_id) == [("2 Example Road", clerk.pk)],
-    "keeps the previous address and attributes the change",
+    and query("SELECT AddressLine1, MiddleName, ModifiedByStaffUserId FROM clinical.Patient WHERE PatientId = %s",
+              patient_id) == [("2 Example Road", "Fixture", clerk.pk)],
+    "keeps the previous address, preserves the middle name, and attributes the change",
 )
 
 payer_id = desk.list_payers(clerk)[0]["PayerId"]
@@ -115,7 +114,15 @@ refused(clerk, desk.FrontDeskConflict,
 refused(clerk, desk.FrontDeskInvalid,
         lambda: desk.save_insurance(clerk, patient_id=patient_id, **{**insurance_fields, "member_id": "🙂" * 10}),
         "refuses a lossy or oversized varchar identifier without a ledger event")
-updated_plan = {**insurance_fields, "insurance_id": insurance_id, "member_id": "SYN-B"}
+refused(clerk, desk.FrontDeskInvalid,
+        lambda: desk.save_insurance(clerk, patient_id=patient_id, **{**insurance_fields, "group_number": "🙂" * 10}),
+        "refuses a lossy or oversized varchar group number without a ledger event")
+
+# Use an accented identifier when the validation database's collation supports it.
+member_id = "SYN-Bé"
+if query("SELECT CONVERT(nvarchar(30), CONVERT(varchar(30), %s))", member_id) != [(member_id,)]:
+    member_id = "SYN-B"
+updated_plan = {**insurance_fields, "insurance_id": insurance_id, "member_id": member_id}
 refused(clerk, desk.FrontDeskNotFound,
         lambda: desk.save_insurance(clerk, patient_id=other_patient_id, **updated_plan),
         "rejects a policy ID for another patient")
@@ -123,9 +130,9 @@ check(desk.save_insurance(clerk, patient_id=patient_id, **updated_plan) == insur
       "returns the existing policy ID on update")
 plan = desk.list_insurance(clerk, patient_id=patient_id)
 check(
-    len(plan) == 1 and plan[0]["InsuranceId"] == insurance_id and plan[0]["MemberId"] == "SYN-B"
+    len(plan) == 1 and plan[0]["InsuranceId"] == insurance_id and plan[0]["MemberId"] == member_id
     and query("SELECT MemberId FROM history.PatientInsurance WHERE InsuranceId = %s", insurance_id) == [("SYN-A",)],
-    "returns the updated policy and keeps its previous version",
+    "returns the updated policy identifier unchanged and keeps its previous version",
 )
 
 check_in = FrontDeskCheckInForm({"provider_id": desk.list_providers(clerk)[0]["StaffUserId"]})
@@ -134,6 +141,9 @@ provider_id = check_in.cleaned_data["provider_id"]
 refused(billing, desk.FrontDeskRoleDenied,
         lambda: desk.check_in(billing, patient_id=patient_id, provider_staff_user_id=provider_id),
         "denies a Billing actor before calling the check-in procedure")
+desk.audit_web_role_denial(billing, desk.FrontDeskOperation.CHECK_IN)
+web_denial = ("AccessDenied", "Denied", "FrontDesk_CheckIn", None, None, None, None)
+check(events(billing) == [web_denial], "logs a Django role refusal without patient data")
 refused(clerk, desk.FrontDeskInvalid,
         lambda: desk.check_in(clerk, patient_id=patient_id, provider_staff_user_id=billing.pk),
         "rejects a non-provider without a ledger event")
@@ -172,7 +182,7 @@ try:
     desk.check_in(billing, patient_id=patient_id, provider_staff_user_id=provider_id)
 except desk.FrontDeskDenied:
     check(
-        events(billing) == [("AccessDenied", "Denied", "Encounter_CheckIn", None, None, None, None)],
+        events(billing) == [web_denial, ("AccessDenied", "Denied", "Encounter_CheckIn", None, None, None, None)],
         "the SQL actor guard denies and logs a stale role",
     )
 else:

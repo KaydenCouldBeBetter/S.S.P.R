@@ -2,6 +2,7 @@
 
 import re
 from datetime import date
+from enum import StrEnum
 
 from django.core.exceptions import ImproperlyConfigured
 from django.db import Error, connections
@@ -21,6 +22,9 @@ _INVALID_PROVIDER = "Choose an active provider."
 _CHECK_IN_CONFLICT = "This patient is inactive or already has an open encounter today."
 _INSURANCE_CONFLICT = "There is already an active plan with that coverage rank."
 
+_WEB_DENIAL_SQL = """
+EXEC audit.usp_LogSecurityEvent @EventType = %s, @Outcome = %s, @StaffUserId = %s, @ObjectType = %s;
+"""
 _PATIENT_SQL = "EXEC api.usp_Patient_Get @ActingUserId = %s, @PatientId = %s;"
 _PATIENT_COLUMNS = (
     "PatientId", "MRN", "FirstName", "MiddleName", "LastName", "DateOfBirth",
@@ -78,6 +82,14 @@ SELECT @new AS NewEncounterId;
 """
 
 
+class FrontDeskOperation(StrEnum):
+    """Fixed audit labels for Django's Front Desk operations."""
+
+    CONTACT = "FrontDesk_Contact"
+    INSURANCE = "FrontDesk_Insurance"
+    CHECK_IN = "FrontDesk_CheckIn"
+
+
 class FrontDeskError(Exception):
     """A Front Desk operation failed with a message safe to show to staff."""
 
@@ -115,7 +127,7 @@ def _is_id(value):
 
 
 @sensitive_variables()
-def _actor_id(actor):
+def _active_staff_id(actor):
     if (
         not isinstance(actor, StaffUser)
         or not actor.is_authenticated
@@ -123,9 +135,15 @@ def _actor_id(actor):
         or not _is_id(actor.pk)
     ):
         raise FrontDeskDenied(_DENIED)
+    return actor.pk
+
+
+@sensitive_variables()
+def _actor_id(actor):
+    staff_id = _active_staff_id(actor)
     if actor.role_code != Role.FRONT_DESK:
         raise FrontDeskRoleDenied(_DENIED)
-    return actor.pk
+    return staff_id
 
 
 @sensitive_variables()
@@ -163,10 +181,10 @@ def _failure(error, invalid, conflict):
 
 
 @sensitive_variables()
-def _execute(sql, params, *, columns=(), invalid=None, conflict=None):
+def _execute(sql, params, *, columns=(), invalid=None, conflict=None, alias="rt_frontdesk"):
     sets = []
     try:
-        connection = connections["rt_frontdesk"]
+        connection = connections[alias]
         # Audit and data must commit under the procedure's own transaction.
         if connection.in_atomic_block or not connection.get_autocommit():
             raise FrontDeskUnavailable(_UNAVAILABLE)
@@ -182,7 +200,9 @@ def _execute(sql, params, *, columns=(), invalid=None, conflict=None):
     except (ConnectionDoesNotExist, ImproperlyConfigured):
         failure = FrontDeskUnavailable(_UNAVAILABLE)
     except Error as error:
-        failure = _failure(error, invalid, conflict)
+        failure = (
+            _failure(error, invalid, conflict) if alias == "rt_frontdesk" else FrontDeskUnavailable(_UNAVAILABLE)
+        )
     else:
         if not columns and not sets:
             return None
@@ -194,6 +214,15 @@ def _execute(sql, params, *, columns=(), invalid=None, conflict=None):
 
     # Raising outside the handler discards the raw driver exception and its locals.
     raise failure
+
+
+@sensitive_variables()
+def audit_web_role_denial(actor, operation):
+    """Record a Django wrong-role refusal using a fixed label and no patient data."""
+    staff_id = _active_staff_id(actor)
+    if not isinstance(operation, FrontDeskOperation):
+        raise ValueError("Choose a Front Desk audit operation.")
+    _execute(_WEB_DENIAL_SQL, ("AccessDenied", "Denied", staff_id, operation.value), alias="default")
 
 
 @sensitive_variables()
@@ -221,14 +250,14 @@ def get_patient(actor, *, patient_id):
 
 @sensitive_variables()
 def update_contact(
-    actor, *, patient_id, rowver, first_name, last_name, address_line1, city,
-    state_code, postal_code, phone, middle_name=None, address_line2=None, change_reason=None,
+    actor, *, patient_id, row_version, first_name, last_name, middle_name,
+    address_line1, city, state_code, postal_code, phone, address_line2=None, change_reason=None,
 ):
     """Save contact information against the binary RowVer from get_patient."""
     actor_id = _actor_id(actor)
     if not _is_id(patient_id):
         raise FrontDeskInvalid("Choose a valid patient.")
-    if not isinstance(rowver, bytes) or len(rowver) != 8:
+    if not isinstance(row_version, bytes) or len(row_version) != 8:
         raise FrontDeskInvalid("Reload the contact information before saving.")
     if not (
         _valid_text(first_name, 50)
@@ -246,7 +275,7 @@ def update_contact(
 
     _execute(
         _UPDATE_CONTACT_SQL,
-        (actor_id, patient_id, rowver, first_name, last_name, address_line1, city, state_code,
+        (actor_id, patient_id, row_version, first_name, last_name, address_line1, city, state_code,
          postal_code, phone, middle_name, address_line2, change_reason),
         invalid=_INVALID_CONTACT,
     )
@@ -280,10 +309,7 @@ def save_insurance(
         and (insurance_id is None or _is_id(insurance_id))
         and _valid_text(member_id, 30)
         and _valid_text(group_number, 30, optional=True)
-        and isinstance(subscriber_relationship, str)
-        and subscriber_relationship.isascii()
-        and len(subscriber_relationship) <= 10
-        and subscriber_relationship.rstrip(" ").lower() in ("self", "spouse", "child", "other")
+        and subscriber_relationship in ("Self", "Spouse", "Child", "Other")
         and type(coverage_rank) is int and coverage_rank in (1, 2)
         and type(effective_date) is date
         and (end_date is None or (type(end_date) is date and end_date >= effective_date))
