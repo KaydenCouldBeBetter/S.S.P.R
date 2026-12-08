@@ -4,7 +4,7 @@ from django import forms
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
-from .list_forms import ClinicalText, OptionalDate, RowVersion
+from .list_forms import ClinicalText, NoFutureDate, RowVersion
 
 
 class DiagnosisSearchForm(forms.Form):
@@ -15,7 +15,7 @@ class DiagnosisSearchForm(forms.Form):
 
 
 class ProblemDetails(forms.Form):
-    onset_date = OptionalDate(label="Since")
+    onset_date = NoFutureDate(label="Since")
     comment = ClinicalText(max_length=200, required=False)
 
 
@@ -40,7 +40,7 @@ class EditProblemForm(ProblemDetails):
 
 class ResolveProblemForm(forms.Form):
     row_version = RowVersion()
-    resolved_date = OptionalDate(label="Resolved on")
+    resolved_date = NoFutureDate(label="Resolved on")
     change_reason = ClinicalText(max_length=200, required=False, label="Reason")
 
     def __init__(self, *args, onset_date=None, **kwargs):

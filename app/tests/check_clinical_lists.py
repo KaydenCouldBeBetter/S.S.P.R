@@ -1,6 +1,9 @@
 """Verify US-14/15/18 via MFA, CSRF, runtime aliases and committed ledger rows."""
 
 import re
+from datetime import timedelta
+
+from django.utils import timezone
 
 from clinical_fixtures import Role, check, encounter, events, finish, open_list, patient, post, query, sign_in, staff
 
@@ -64,6 +67,28 @@ check(post(provider_client, other_meds, action="history", record_id=medication_i
           ("AccessDenied", "Denied", "Medication", None, None, None),
       ], "cross-patient history stops before the history procedure and records a minimal denial")
 
+def check_wrong_patient(client, actor, url, object_type, data):
+    for action in ("save", "edit", "confirm"):
+        before = events(actor)
+        response = post(client, url, action=action, **data)
+        check(response.status_code == 404
+              and events(actor)[len(before):] == [
+                  ("View", "Success", object_type, other_id, None, None),
+                  ("AccessDenied", "Denied", object_type, None, None, None),
+              ], f"{action} refuses a {object_type} ID from another patient's chart")
+
+
+check_wrong_patient(provider_client, provider, other_meds, "Medication", change)
+readback = nurse_client.get(medications)
+check(b"Synthetic dose adjustment" in readback.content and b"Synthetic Provider" in readback.content,
+      "medication list shows the latest reason and actor")
+future = (timezone.localdate() + timedelta(days=7)).isoformat()
+discontinue = {**change, "start_date": future, "status": "Discontinued"}
+discontinue_response = post(nurse_client, medications, action="save", **discontinue)
+check(discontinue_response.status_code == 400 and b"earlier date" in discontinue_response.content
+      and future.encode() in discontinue_response.content,
+      "future medication start displays a field error on discontinue")
+
 allergies = open_list(nurse_client, patient_id, "allergies")
 allergy = {"allergen": "Synthetic allergen", "allergen_type": "Other", "reaction": "Synthetic reaction", "severity": "Severe"}
 check(post(nurse_client, allergies, action="save", **{**allergy, "reaction": ""}).status_code == 400,
@@ -74,14 +99,34 @@ check(post(nurse_client, allergies, action="save", **allergy).status_code == 302
 allergy_id, allergy_version = query(
     "SELECT AllergyId, RowVer FROM clinical.Allergy WHERE PatientId = %s", patient_id,
 )[0]
+duplicate = post(nurse_client, allergies, action="save", **allergy)
+check(duplicate.status_code == 409 and b"That allergy is already on the active list" in duplicate.content
+      and b"Synthetic reaction" in duplicate.content,
+      "duplicate allergy returns a conflict and keeps the entered values")
+check(post(nurse_client, allergies, action="save", onset_date=future, **allergy).status_code == 400,
+      "allergy onset cannot be in the future")
+allergy_edit = {
+    **allergy, "record_id": allergy_id, "row_version": allergy_version.hex(),
+    "status": "Active", "change_reason": "Synthetic allergy clarification",
+}
+check(post(nurse_client, allergies, action="save", **allergy_edit).status_code == 302,
+      "Nurse updates the allergy with a reason")
+check(post(nurse_client, allergies, action="save", **allergy_edit).status_code == 409,
+      "stale allergy edit is refused")
+check(b"Synthetic allergy clarification" in nurse_client.get(allergies).content,
+      "allergy list displays the last change reason")
+other_allergies = open_list(provider_client, other_id, "allergies")
+check_wrong_patient(provider_client, provider, other_allergies, "Allergy", allergy_edit)
+allergy_version, = query("SELECT RowVer FROM clinical.Allergy WHERE AllergyId = %s", allergy_id)[0]
 wrong = {
     **allergy, "record_id": allergy_id, "row_version": allergy_version.hex(),
     "status": "EnteredInError", "change_reason": "Synthetic duplicate entry",
 }
+before = events(nurse).count(("Update", "Success", "Allergy", patient_id, allergy_id, None))
 review = post(nurse_client, allergies, action="save", **wrong)
 receipt = re.search(rb'name="receipt" value="([a-z0-9]{32})"', review.content)
 check(review.status_code == 200 and receipt is not None
-      and not any(row[0] == "Update" and row[2] == "Allergy" for row in events(nurse)),
+      and events(nurse).count(("Update", "Success", "Allergy", patient_id, allergy_id, None)) == before == 1,
       "marking an allergy in error requires review before writing")
 if receipt is not None:
     token = receipt[1].decode()
@@ -90,9 +135,14 @@ if receipt is not None:
           "confirmation refuses a changed reason")
     check(post(nurse_client, allergies, action="confirm", receipt=token, **wrong).status_code == 302,
           "confirmation updates the exact allergy version")
+    before = events(nurse).count(("Update", "Success", "Allergy", patient_id, allergy_id, None))
     check(post(nurse_client, allergies, action="confirm", receipt=token, **wrong).status_code == 409
-          and events(nurse).count(("Update", "Success", "Allergy", patient_id, allergy_id, None)) == 1,
+          and events(nurse).count(("Update", "Success", "Allergy", patient_id, allergy_id, None)) == before == 2,
           "confirmation receipt is single-use and the allergy update is audited once")
+    before = events(nurse)
+    check(post(nurse_client, allergies, action="edit", record_id=allergy_id).status_code == 409
+          and events(nurse)[len(before):] == [("View", "Success", "Allergy", patient_id, None, None)],
+          "editing an entered-in-error record is a conflict without an access denial")
 check(post(nurse_client, allergies, action="review").status_code == 302
       and ("Create", "Success", "AllergyReview") in [event[:3] for event in events(nurse)]
       and b"Last reviewed with the patient" in nurse_client.get(allergies).content,

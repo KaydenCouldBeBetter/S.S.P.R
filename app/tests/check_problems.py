@@ -1,5 +1,9 @@
 """Verify US-19 with real MFA sessions, CSRF, and ledger evidence."""
 
+from datetime import timedelta
+
+from django.utils import timezone
+
 from clinical_fixtures import Role, check, events, finish, open_list, patient, post, query, sign_in, staff
 
 clerk = staff(Role.FRONT_DESK)
@@ -18,6 +22,13 @@ check(("Search", "Success", "DiagnosisCode", None, None, None) in events(provide
       "diagnosis search audit contains no search text or patient data")
 
 new_problem = {"action": "add", "diagnosis_code": "I10", "onset_date": "2025-01-01", "comment": "Synthetic problem"}
+missing = post(provider_client, url, **{**new_problem, "diagnosis_code": "", "lookup_term": "I10"})
+check(missing.status_code == 400 and b"This field is required" in missing.content
+      and b"Synthetic problem" in missing.content and b"2025-01-01" in missing.content and b"I10" in missing.content,
+      "missing diagnosis returns a field error and preserves the problem inputs and lookup results")
+future = (timezone.localdate() + timedelta(days=7)).isoformat()
+check(post(provider_client, url, **{**new_problem, "onset_date": future}).status_code == 400,
+      "problem onset cannot be in the future")
 check(post(provider_client, url, **{**new_problem, "diagnosis_code": "Z9999999"}).status_code == 400,
       "unknown diagnosis code is refused")
 check(post(provider_client, url, **new_problem).status_code == 302, "Provider adds a problem with an onset date")
@@ -39,6 +50,13 @@ check(post(provider_client, url, **resolve).status_code == 409, "stale resolutio
 version, = query("SELECT RowVer FROM clinical.Problem WHERE ProblemId = %s", problem_id)[0]
 check(post(provider_client, url, **{**resolve, "row_version": version.hex(), "resolved_date": "2024-01-01"}).status_code == 400,
       "resolution before onset is refused")
+check(post(provider_client, url, **{**resolve, "row_version": version.hex(), "resolved_date": future}).status_code == 400,
+      "problem resolution cannot be in the future")
+nurse_url = open_list(nurse_client, patient_id, "problems")
+before = events(nurse)
+check(post(nurse_client, nurse_url, **{**resolve, "row_version": version.hex()}).status_code == 403
+      and events(nurse)[len(before):] == [("AccessDenied", "Denied", "Problem", None, None, None)],
+      "Nurse resolution is refused and audited before the Provider resolves the problem")
 check(post(provider_client, url, **{**resolve, "row_version": version.hex()}).status_code == 302,
       "Provider resolves the current version with a valid date")
 

@@ -35,6 +35,7 @@
         {% if add_form %}
             <form method="post" class="clinical-form">
                 {% csrf_token %}
+                <input type="hidden" name="lookup_term" value="{{ search_form.term.value|default_if_none:'' }}">
                 {{ add_form.as_div }}
                 <button class="clinical-button" name="action" value="add">Add problem</button>
             </form>

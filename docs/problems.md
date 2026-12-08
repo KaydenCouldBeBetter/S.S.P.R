@@ -15,6 +15,7 @@ refused writes without placing patient fields or search terms in the event.
 **Enke might ask how a resolved diagnosis stays on record.** Resolution sets
 the status and date on the original row. The active section omits it, the
 history section shows it and SQL Server preserves the earlier temporal version.
+Onset and comment edits send no change reason because US-19 does not require one.
 
 ## Manual acceptance
 

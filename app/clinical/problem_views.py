@@ -52,12 +52,14 @@ def _workspace(request, handle, patient_id, action):
         context["searched"] = True
     elif action == "add":
         selection = DiagnosisSelection(request.POST)
-        if not selection.is_valid():
-            raise VitalsInvalid
-        code = selection.cleaned_data["diagnosis_code"]
-        diagnoses = [row for row in problems.search_diagnoses(actor, code) if row["Code"] == code]
-        if not diagnoses:
-            raise VitalsInvalid
+        if selection.is_valid():
+            code = selection.cleaned_data["diagnosis_code"]
+            diagnoses = [row for row in problems.search_diagnoses(actor, code) if row["Code"] == code]
+        else:
+            search = DiagnosisSearchForm({"term": request.POST.get("lookup_term")})
+            diagnoses = problems.search_diagnoses(actor, search.cleaned_data["term"]) if search.is_valid() else []
+            if search.is_valid():
+                context["search_form"] = search
         form = AddProblemForm(request.POST, diagnoses=diagnoses)
         if form.is_valid():
             problems.save_problem(actor, patient_id, form)

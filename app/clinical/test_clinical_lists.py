@@ -5,7 +5,7 @@ from django.test import RequestFactory, SimpleTestCase
 
 from accounts.models import Role, StaffUser
 
-from . import clinical_lists, list_views, patient_workspace, vitals
+from . import chart_actions, clinical_lists, list_views, patient_workspace, vitals
 from .list_forms import AllergyForm, MedicationForm
 
 
@@ -44,6 +44,14 @@ class ListContracts(SimpleTestCase):
 
     def test_sql_stale_code_is_a_conflict(self):
         self.assertIsInstance(vitals._database_failure(Error("42000", "failure (50004)")), vitals.VitalsConflict)
+
+    def test_unique_index_race_is_a_conflict(self):
+        self.assertIsInstance(vitals._database_failure(Error("42000", "failure (2601)")), vitals.VitalsConflict)
+
+    def test_audit_write_error_fails_closed(self):
+        actor = StaffUser(pk=4, role_code=Role.MEDICAL_ASSISTANT)
+        with patch.object(chart_actions, "_call", side_effect=vitals.VitalsInvalid):
+            self.assertEqual(chart_actions.refuse(actor, "Medication").status_code, 503)
 
     def test_history_does_not_read_another_patients_record(self):
         ma = StaffUser(pk=4, role_code=Role.MEDICAL_ASSISTANT)

@@ -147,7 +147,7 @@ def _database_failure(error):
         return VitalsInvalid(_INVALID)
     if number == 50003:
         return VitalsNotFound("The selected record could not be found.")
-    if number in (50004, 50005):
+    if number in (2601, 50004, 50005):
         return VitalsConflict("This action is unavailable in the record's current state.")
     return VitalsUnavailable(_UNAVAILABLE)
 
