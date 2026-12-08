@@ -1,0 +1,47 @@
+{% extends "reports/base.html" %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block main %}
+<p class="no-print"><a href="{% url 'reports:index' %}">Back to reports</a></p>
+<h1>{{ report.title }}</h1>
+{% include "reports/_filters.html" %}
+{% if ran %}
+    {% include "reports/_print_meta.html" %}
+    <div class="result-heading">
+        <h2>{{ rows|length }} encounter{{ rows|length|pluralize }} {% if filters.from_date and filters.to_date %}{% if filters.from_date == filters.to_date %}on {{ filters.from_date|date:"m/d/Y" }}{% else %}from {{ filters.from_date|date:"m/d/Y" }} to {{ filters.to_date|date:"m/d/Y" }}{% endif %}{% elif filters.from_date %}from {{ filters.from_date|date:"m/d/Y" }}{% else %}today{% endif %}</h2>
+        {% if rows %}
+            <form method="post" action="{{ request.path }}">
+                {% csrf_token %}
+                {% for field in form %}<input type="hidden" name="{{ field.html_name }}" value="{{ field.value|default_if_none:''|stringformat:'s' }}">{% endfor %}
+                <button class="button secondary" type="submit" name="action" value="csv">Download CSV</button>
+            </form>
+        {% endif %}
+    </div>
+    {% if rows %}
+        <p class="muted">Oldest first. No notes or vitals. The CSV is a new run of these filters and is recorded like this one.</p>
+        <div class="table">
+            <table>
+                <thead><tr>
+                    <th scope="col">Date</th><th scope="col">Patient</th><th scope="col">DOB</th>
+                    <th scope="col">Insurance on visit date</th><th scope="col">Provider</th>
+                    <th scope="col">Codes</th><th scope="col">Signed</th>
+                </tr></thead>
+                <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <td>{{ row.VisitDate|date:"m/d/Y" }}</td>
+                        <td>{{ row.LastName }}, {{ row.FirstName }}</td>
+                        <td>{{ row.DateOfBirth|date:"m/d/Y" }}</td>
+                        <td>{% if row.PrimaryPayer %}{{ row.PrimaryPayer }} · {{ row.PrimaryMemberId }}{% if row.PrimaryGroup %} · group {{ row.PrimaryGroup }}{% endif %}{% if row.SecondaryPayer %}<br>Secondary: {{ row.SecondaryPayer }} · {{ row.SecondaryMemberId }}{% endif %}{% else %}No coverage on file{% endif %}</td>
+                        <td>{{ row.Provider }}</td>
+                        <td>{{ row.DiagnosisCodes|default:"—" }}</td>
+                        <td>{{ row.IsSigned|yesno:"Yes,No" }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty"><p>No encounters match these filters. Try a wider date range or All providers.</p></div>
+    {% endif %}
+{% endif %}
+{% endblock %}

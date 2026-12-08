@@ -1,4 +1,4 @@
-<!doctype html>
+{% load reports_nav %}<!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
@@ -8,6 +8,7 @@
 <body>
     <main>
         <h1>Patient search</h1>
+        {% if request.user|has_reports %}<p><a href="{% url 'reports:index' %}">Reports</a></p>{% endif %}
         {% if can_open_front_desk %}<p><a href="{% url 'patients:register' %}">Register a patient</a></p>{% endif %}
         <p>Enter at least two characters of the last name, a date of birth, or a phone number.</p>
         <form method="post" action="{% url 'patients:search' %}" autocomplete="off">

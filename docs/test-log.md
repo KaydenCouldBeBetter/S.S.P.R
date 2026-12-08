@@ -76,6 +76,15 @@ The staff checks cover one-time password handoff, first-use sign-in,
 transactional audit rollback, password change and MFA enrollment, target
 unlock and disable, private account search, and a logged Billing refusal.
 
+## Sprint 2 reports: billing and security events, Tue Dec 8, 2026
+
+On Apple Silicon macOS with Docker SQL Server 2025 and ODBC Driver 18, on the disposable
+`db_lab2_rpt` database: `manage.py test patients clinical reports` passed 140 tests and
+`app/tests/check_reports.py` passed 39 checks (RPT-3 and RPT-8 under 0.3 s each). Copies of the
+patient search, staff admin, vitals, front desk, registration and sign-in checks also passed against
+that database. The CSV is audited as RPT-3 `ReportRun`, not `Export` (see `docs/reports.md`).
+Fedora/Podman and a manual browser walkthrough have not been run.
+
 ## Acceptance by hand
 
 No manual story acceptance is recorded yet.

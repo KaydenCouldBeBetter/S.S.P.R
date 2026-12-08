@@ -1,0 +1,13 @@
+{% extends "reports/base.html" %}
+{% block main %}
+<h1>Reports</h1>
+<p class="intro">Reports you can run. Each run is recorded with its filters.</p>
+<ul class="report-list">
+    {% for report in reports %}
+        <li>
+            <a href="{% url report.url_name %}">{{ report.title }}</a>
+            <p>{{ report.summary }}</p>
+        </li>
+    {% endfor %}
+</ul>
+{% endblock %}

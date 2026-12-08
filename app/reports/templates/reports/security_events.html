@@ -1,0 +1,42 @@
+{% extends "reports/base.html" %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block main %}
+{% if not is_admin %}<p class="no-print"><a href="{% url 'reports:index' %}">Back to reports</a></p>{% endif %}
+<h1>{{ report.title }}</h1>
+{% include "reports/_filters.html" %}
+{% if ran %}
+    {% include "reports/_print_meta.html" %}
+    <div class="result-heading">
+        <h2>{{ rows|length }} event{{ rows|length|pluralize }} {% if filters.from_date and filters.to_date %}from {{ filters.from_date|date:"m/d/Y" }} to {{ filters.to_date|date:"m/d/Y" }}{% elif filters.from_date or filters.to_date %}in the chosen dates{% else %}in the last 30 days{% endif %}</h2>
+    </div>
+    {% if rows %}
+        <p class="muted">Newest first: failed sign-ins, lockouts, account changes, denials and emergency access.{% if is_admin %} Patient identifiers, reasons and record IDs are hidden for System Admin.{% endif %}</p>
+        <div class="table">
+            <table>
+                <thead><tr>
+                    <th scope="col">Date and time</th><th scope="col">Event</th><th scope="col">User</th>
+                    <th scope="col">Outcome</th><th scope="col">Details</th>
+                </tr></thead>
+                <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <td>{{ row.OccurredAtLocal|date:"m/d/Y g:i A" }}</td>
+                        <td>{{ row.EventLabel }}</td>
+                        <td>{{ row.Username|default:"Unknown" }}{% if row.RoleLabel %}<br><span class="muted">{{ row.RoleLabel }}</span>{% endif %}</td>
+                        <td>{{ row.Outcome }}</td>
+                        <td>
+                            {% if row.ObjectType %}{{ row.ObjectType }}{% if row.ObjectId %} {{ row.ObjectId }}{% endif %}{% endif %}
+                            {% if is_admin %}{% if row.EventType == "BreakGlass" %}<br>Patient details hidden for your role{% endif %}
+                            {% else %}{% if row.PatientName %}<br>Patient {{ row.PatientName }}{% endif %}{% if row.BreakGlassReason %}<br>Reason: “{{ row.BreakGlassReason }}”{% endif %}{% endif %}
+                            {% if row.ClientIp %}<br><span class="muted">From {{ row.ClientIp }}</span>{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty"><p>No security events match these filters. Try a wider date range or All events.</p></div>
+    {% endif %}
+{% endif %}
+{% endblock %}

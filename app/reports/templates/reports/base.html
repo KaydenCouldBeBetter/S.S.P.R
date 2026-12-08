@@ -1,0 +1,34 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>{% block title %}Reports{% endblock %} – DB Lab 2</title>
+    <link rel="stylesheet" href="{% static 'reports/reports.css' %}">
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+        <strong>DB Lab 2</strong>
+        <nav aria-label="Main">
+            {% if request.user.role_code == "SystemAdmin" %}
+                <a href="{% url 'staff_admin_accounts' %}">Accounts</a>
+                <a href="{% url 'reports:security_events' %}"{% if nav == "security" %} aria-current="page"{% endif %}>Security events</a>
+            {% else %}
+                <a href="{% url 'reports:index' %}"{% if nav == "reports" %} aria-current="page"{% endif %}>Reports</a>
+                {% if request.user.role_code != "PracticeManager" %}<a href="{% url 'patients:search' %}">Patient search</a>{% endif %}
+            {% endif %}
+        </nav>
+        <div class="staff">
+            <span>{{ request.user.username }} · {{ request.user.get_role_code_display }}</span>
+            <a href="{% url 'account_change_password' %}">Change password</a>
+            <form method="post" action="{% url 'account_logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
+        </div>
+    </header>
+    <main id="main" tabindex="-1">
+        {% block main %}{% endblock %}
+    </main>
+</body>
+</html>
