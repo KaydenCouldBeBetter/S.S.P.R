@@ -25,6 +25,7 @@ WRITE_ROLES = (Role.MEDICAL_ASSISTANT, Role.NURSE)
 _UNAVAILABLE = "Vitals are temporarily unavailable. Check the history before trying to save again."
 _DENIED = "You do not have access to this vitals action."
 _MISSING = "The selected patient, encounter or reading is unavailable."
+_INTAKE_SELECTION = "rooming_intake_encounter"
 
 
 def _failure(message, status):
@@ -69,8 +70,9 @@ def open_rooming(request):
 def rooming_workspace(request, handle):
     request.exception_reporter_filter = PatientSearchExceptionFilter()
     action = request.POST.get("action") if request.method == "POST" else None
-    if action == "save_intake":
-        patient_id, denial = chart_actions.selected(request, handle, WRITE_ROLES, "Encounter")
+    if action in ("select_intake", "save_intake"):
+        roles = READ_ROLES if action == "select_intake" else WRITE_ROLES
+        patient_id, denial = chart_actions.selected(request, handle, roles, "Encounter")
         if denial is not None:
             return denial
     else:
@@ -115,21 +117,29 @@ def _workspace(request, handle, patient_id, action):
     status = 200
 
     intake_form = None
-    if action == "save_intake":
+    if action == "select_intake":
+        try:
+            encounter_id = forms.IntegerField(min_value=1, max_value=2_147_483_647).clean(request.POST.get("encounter_id"))
+        except forms.ValidationError:
+            return _failure(_MISSING, 400)
+        if not any(visit["EncounterId"] == encounter_id for visit in visits):
+            return chart_actions.refuse(request.user, "Encounter", status=404, message=_MISSING)
+        request.session[_INTAKE_SELECTION] = {"handle": handle, "encounter_id": encounter_id}
+        return redirect("patients:rooming", handle=handle)
+    elif action == "save_intake":
         intake_form = IntakeForm(request.POST)
         if intake_form.is_valid():
             encounter_id = intake_form.cleaned_data["encounter_id"]
             if not any(visit["EncounterId"] == encounter_id for visit in visits):
                 return chart_actions.refuse(request.user, "Encounter", status=404, message=_MISSING)
+            request.session[_INTAKE_SELECTION] = {"handle": handle, "encounter_id": encounter_id}
             try:
                 intake.save_intake(request.user, **intake_form.cleaned_data)
             except vitals.VitalsConflict:
-                intake_form.add_error(None, "Intake changed or rooming closed. Reload the encounter and try again.")
                 status = 409
             else:
                 messages.success(request, "Intake saved.")
-                rooming_url = reverse("patients:rooming", kwargs={"handle": handle})
-                return redirect(f"{rooming_url}?encounter={encounter_id}")
+                return redirect("patients:rooming", handle=handle)
         else:
             status = 400
     elif action in ("save", "edit", "confirm"):
@@ -157,19 +167,24 @@ def _workspace(request, handle, patient_id, action):
         context["readings"] = vitals.list_vitals(request.user, patient_id=patient_id)
         context["open_flags"] = flags.list_flags(request.user, patient_id=patient_id)
         context["can_resolve_flags"] = request.user.role_code in flags.RESOLVE_ROLES
-        context.update(_intake_context(request, patient_id, visits, intake_form))
+        context.update(_intake_context(
+            request, handle, patient_id, visits, intake_form, conflict=action == "save_intake" and status == 409,
+        ))
     return render(request, "patients/rooming.html", context, status=status)
 
 
 @sensitive_variables()
-def _intake_context(request, patient_id, visits, submitted):
+def _intake_context(request, handle, patient_id, visits, submitted, *, conflict):
     """Verify the encounter is in this patient's audited list before reading its intake."""
     if not visits:
         return {}
 
     selected = next((visit for visit in visits if visit["Status"] in intake.ROOMING_STATUSES), visits[0])
-    requested = request.GET.get("encounter") if submitted is None else submitted["encounter_id"].value()
-    if requested is not None:
+    saved_selection = request.session.get(_INTAKE_SELECTION)
+    if saved_selection and saved_selection["handle"] == handle:
+        selected = next((visit for visit in visits if visit["EncounterId"] == saved_selection["encounter_id"]), selected)
+    if submitted is not None:
+        requested = submitted["encounter_id"].value()
         try:
             encounter_id = forms.IntegerField(min_value=1, max_value=2_147_483_647).clean(requested)
         except forms.ValidationError:
@@ -181,14 +196,18 @@ def _intake_context(request, patient_id, visits, submitted):
     record = intake.get_intake(request.user, patient_id=patient_id, encounter_id=selected["EncounterId"])
     can_edit = request.user.role_code in WRITE_ROLES and record["Status"] in intake.ROOMING_STATUSES
     form = submitted
-    if form is None and can_edit:
+    draft = None
+    if conflict:
+        draft = {"ChiefComplaint": submitted["chief_complaint"].value(), "IntakeNotes": submitted["intake_notes"].value()}
+    if can_edit and (form is None or conflict):
+        displayed = draft if conflict else record
         form = IntakeForm(initial={
             "encounter_id": record["EncounterId"], "row_version": record["RowVersion"],
-            "chief_complaint": record["ChiefComplaint"], "intake_notes": record["IntakeNotes"],
+            "chief_complaint": displayed["ChiefComplaint"], "intake_notes": displayed["IntakeNotes"],
         })
     return {
         "intake": record, "intake_form": form, "intake_visits": visits, "intake_visit": selected,
-        "can_edit_intake": can_edit,
+        "can_edit_intake": can_edit, "intake_conflict": conflict, "intake_draft": draft,
     }
 
 

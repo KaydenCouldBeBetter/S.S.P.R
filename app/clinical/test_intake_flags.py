@@ -122,10 +122,10 @@ class ClinicalWorkspaceViewTests(SimpleTestCase):
     def set_up_rooming(self):
         visits = [{"EncounterId": 5, "PatientId": 13, "Status": "CheckedIn", "CheckInAt": _STAMP,
                    "ProviderName": "Synthetic provider"}]
-        self.enterContext(patch.object(vitals, "rooming_patient", return_value=(_PATIENT, visits)))
+        self.rooming_patient = self.enterContext(patch.object(vitals, "rooming_patient", return_value=(_PATIENT, visits)))
         self.enterContext(patch.object(vitals, "list_vitals", return_value=[]))
         self.enterContext(patch.object(flags, "list_flags", return_value=[]))
-        self.enterContext(patch.object(intake, "get_intake", return_value=_RECORD))
+        self.read_intake = self.enterContext(patch.object(intake, "get_intake", return_value=_RECORD))
 
     def test_provider_can_read_intake_and_cannot_post_even_with_a_valid_handle(self):
         self.set_up_rooming()
@@ -143,7 +143,11 @@ class ClinicalWorkspaceViewTests(SimpleTestCase):
 
     def test_rooming_refuses_a_different_encounter_and_an_old_version(self):
         self.set_up_rooming()
-        values = {"action": "save_intake", "row_version": _TOKEN, "chief_complaint": "Synthetic complaint"}
+        self.read_intake.return_value = _RECORD | {"RowVersion": "2026-12-08T16:24:01.007"}
+        values = {
+            "action": "save_intake", "row_version": _TOKEN,
+            "chief_complaint": "My synthetic draft", "intake_notes": "My unsaved notes",
+        }
         request, handle = self.make_request("post", Role.NURSE, values | {"encounter_id": 6})
         with patch("clinical.chart_actions._call") as audit, patch.object(intake, "save_intake") as save:
             denied = rooming_views.rooming_workspace(request, handle)
@@ -154,7 +158,50 @@ class ClinicalWorkspaceViewTests(SimpleTestCase):
         request, handle = self.make_request("post", Role.NURSE, values | {"encounter_id": 5})
         with patch.object(intake, "save_intake", side_effect=vitals.VitalsConflict):
             response = rooming_views.rooming_workspace(request, handle)
-        self.assertContains(response, "Intake changed or rooming closed", status_code=409)
+        for content in ("Intake changed or rooming closed", "Currently saved", "Synthetic complaint",
+                        "Synthetic answers", "My synthetic draft", "My unsaved notes", "Save my changes",
+                        'name="row_version" value="2026-12-08T16:24:01.007"'):
+            self.assertContains(response, content, status_code=409)
+        self.assertNotContains(response, "?encounter=", status_code=409)
+
+    def test_rooming_selection_stays_in_session_and_in_the_selected_chart(self):
+        self.set_up_rooming()
+        _, visits = self.rooming_patient.return_value
+        visits.append(visits[0] | {"EncounterId": 6, "Status": "Signed"})
+        self.read_intake.return_value = _RECORD | {"EncounterId": 6, "Status": "Signed", "ChiefComplaint": "Signed intake"}
+        request, handle = self.make_request("post", Role.PROVIDER, {"action": "select_intake", "encounter_id": 6})
+        response = rooming_views.rooming_workspace(request, handle)
+        room_url = reverse("patients:rooming", args=[handle])
+        self.assertRedirects(response, room_url, fetch_redirect_response=False)
+        self.read_intake.assert_not_called()
+        reload = RequestFactory().get(room_url)
+        reload.session = request.session
+        reload.user = request.user
+        response = rooming_views.rooming_workspace(reload, handle)
+        self.read_intake.assert_called_once_with(request.user, patient_id=13, encounter_id=6)
+        self.assertContains(response, "Signed intake")
+        self.assertContains(response, 'name="action" value="select_intake"')
+        self.assertNotContains(response, "?encounter=")
+
+        next_handle = patient_workspace.select_patient(reload.session, 13)
+        reload.user = request.user
+        self.read_intake.return_value = _RECORD
+        rooming_views.rooming_workspace(reload, next_handle)
+        self.read_intake.assert_called_with(request.user, patient_id=13, encounter_id=5)
+
+    def test_conflict_after_rooming_closes_preserves_draft_without_a_save_button(self):
+        self.set_up_rooming()
+        self.read_intake.return_value = _RECORD | {"Status": "Signed"}
+        request, handle = self.make_request("post", Role.NURSE, {
+            "action": "save_intake", "row_version": _TOKEN, "encounter_id": 5,
+            "chief_complaint": "<script>unsaved</script>", "intake_notes": "Unsaved notes",
+        })
+        with patch.object(intake, "save_intake", side_effect=vitals.VitalsConflict):
+            response = rooming_views.rooming_workspace(request, handle)
+        self.assertContains(response, "Synthetic answers", status_code=409)
+        self.assertContains(response, "&lt;script&gt;unsaved&lt;/script&gt;", status_code=409)
+        self.assertContains(response, "Unsaved notes", status_code=409)
+        self.assertNotContains(response, 'value="save_intake"', status_code=409)
 
     def test_summary_escapes_the_flag_and_shows_resolve_only_to_eligible_roles(self):
         flag = {"FlagId": 23, "FlagType": "Medication", "Note": "<script>synthetic</script>",

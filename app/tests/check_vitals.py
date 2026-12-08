@@ -309,8 +309,15 @@ check(billing_client.get(chart_url).status_code == 403
 # --- US-12 and US-13 through the normal MFA-gated workspace routes -----------------------------
 # Enke might ask whether an MA's flag updates the chart lists. The form writes
 # its own ledger object and the nurse can resolve it independently.
+def select_intake(client, room_url):
+    selection = post(client, room_url, action="select_intake", encounter_id=encounter_id)
+    check(selection.status_code == 302 and selection.url == room_url,
+          "selects intake through a POST and redirects to the opaque rooming URL")
+    return client.get(room_url)
+
+
 def intake_values(client, room_url):
-    response = client.get(room_url, {"encounter": encounter_id})
+    response = select_intake(client, room_url)
     version = re.search(rb'name="row_version" value="([0-9T:.-]+)"', response.content)
     check(response.status_code == 200 and version is not None, "rooming form carries the exact intake token")
     return {"action": "save_intake", "encounter_id": encounter_id, "row_version": version[1].decode()}
@@ -319,12 +326,17 @@ def intake_values(client, room_url):
 submitted = {**intake_values(ma_client, room), "chief_complaint": "Synthetic intake complaint",
              "intake_notes": "Synthetic intake answers"}
 before = events(web_ma)
-check(post(ma_client, room, **submitted).status_code == 302, "MA saves intake from rooming")
-check(post(ma_client, room, **submitted).status_code == 409
+saved = post(ma_client, room, **submitted)
+check(saved.status_code == 302 and saved.url == room, "MA saves intake and returns to the opaque rooming URL")
+stale = post(ma_client, room, **(submitted | {"intake_notes": "Synthetic stale edits"}))
+check(stale.status_code == 409
+      and all(text in stale.content for text in (b"Currently saved", b"Synthetic intake answers",
+                                                b"Your draft", b"Synthetic stale edits", b"Save my changes"))
+      and b"?encounter=" not in stale.content
       and [row for row in events(web_ma)[len(before):] if row[0] == "Update"] ==
       [("Update", "Success", "Encounter", patient_id, encounter_id, None)],
-      "reusing the rooming token produces a conflict and no second write")
-provider_intake = provider_client.get(provider_room, {"encounter": encounter_id})
+      "stale intake shows saved and typed values without another write or an encounter query parameter")
+provider_intake = select_intake(provider_client, provider_room)
 check(b"Synthetic intake complaint" in provider_intake.content and b"Synthetic intake answers" in provider_intake.content
       and b"Save intake" not in provider_intake.content, "Provider sees both saved intake fields in read-only rooming")
 visit_list = reverse("patients:visits", args=[provider_handle])
