@@ -15,7 +15,7 @@
         <li><span>After hours</span><strong>{{ summary.after_hours }}</strong></li>
     </ul>
     {% if rows %}
-        <p class="muted">Per patient: emergency access first, then after-hours activity, then most actions. After hours means outside office hours or on a weekend. Select a name to see every event for that patient.</p>
+        <p class="muted">Per patient: emergency access first, then after-hours activity, then most actions. After hours means outside office hours or on a weekend. Select a name to see every event for that patient.{% if unlinked %} Only the first {{ linked }} names link; run RPT-6 for the rest.{% endif %}</p>
         <div class="table">
             <table>
                 <thead><tr>
@@ -26,11 +26,13 @@
                 {% for row in rows %}
                     <tr>
                         <td>
-                            <form method="post" action="{% url 'reports:access_by_patient' %}">
-                                {% csrf_token %}
-                                <input type="hidden" name="action" value="choose">
-                                <button class="link-button" name="offer" value="{{ row.offer }}">{{ row.LastName }}, {{ row.FirstName }}</button>
-                            </form>
+                            {% if row.offer %}
+                                <form method="post" action="{% url 'reports:access_by_patient' %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="choose">
+                                    <button class="link-button" name="offer" value="{{ row.offer }}">{{ row.LastName }}, {{ row.FirstName }}</button>
+                                </form>
+                            {% else %}{{ row.LastName }}, {{ row.FirstName }}{% endif %}
                         </td>
                         <td>{{ row.DateOfBirth|date:"m/d/Y" }}</td>
                         <td class="number">{{ row.Views }}</td><td class="number">{{ row.Changes }}</td><td class="number">{{ row.Denied }}</td>

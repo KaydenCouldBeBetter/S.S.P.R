@@ -1,9 +1,9 @@
 import re
+import time
 from datetime import date, datetime
 from unittest.mock import patch
 
 from django.contrib.sessions.backends.cache import SessionStore
-from django.core import signing
 from django.test import Client, RequestFactory, SimpleTestCase, override_settings
 from django.urls import reverse
 
@@ -17,8 +17,12 @@ _PATIENT = {"PatientId": 8, "FirstName": "Example", "MiddleName": None, "LastNam
             "DateOfBirth": date(1958, 11, 2)}
 
 
+def offers_of(response):
+    return re.findall(r'name="offer" value="([^"]*)"', response.content.decode())
+
+
 def offer_of(response):
-    return re.search(r'name="offer" value="([^"]+)"', response.content.decode())[1]
+    return offers_of(response)[0]
 
 
 def export_record(patient_id=8):
@@ -191,9 +195,22 @@ class ReportPageTests(SimpleTestCase):
         chosen = self.client.post(reverse("reports:access_by_patient"),
                                   {"action": "choose", "offer": offer_of(response)})
         self.assertEqual(chosen.status_code, 302)
+        self.assertContains(self.client.get(chosen.url), "Sample, Example · 11/02/1958")
         response = self.client.post(reverse("reports:access_by_user"), {"staff_user_id": "SyntheticEcho"})
         self.assertContains(response, "Choose a staff member from the list.", status_code=400)
         self.assertNotContains(response, "SyntheticEcho", status_code=400)
+
+    def test_access_by_user_names_past_the_offer_cap_are_plain_text(self):
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        row = {"Actions": 1, "Views": 1, "Changes": 0, "Denied": 0, "BreakGlassUses": 0, "AfterHoursActions": 0,
+               "FirstAtLocal": _AT, "LastAtLocal": _AT}
+        patients = [{**_PATIENT, **row}, {**_PATIENT, **row, "PatientId": 9, "LastName": "Sampleton"}]
+        self.patch_service("access_by_user", return_value=(patients, []))
+        self.enterContext(patch.object(selection, "MAX_LIVE_OFFERS", 1))
+        response = self.client.post(reverse("reports:access_by_user"), {"staff_user_id": "12"})
+        self.assertEqual(len(offers_of(response)), 1)
+        self.assertContains(response, "Only the first 1 names link; run RPT-6 for the rest.")
+        self.assertContains(response, "Sampleton, Example")
 
     def test_export_confirms_then_renders_a_printable_record(self):
         find = self.patch_service("find_patients", return_value=[_PATIENT])
@@ -273,8 +290,10 @@ class ReportPageTests(SimpleTestCase):
         changed = self.client.post(url, {"action": "change", "handle": handle})
         self.assertEqual((changed.status_code, changed.url), (302, url))
         self.assertEqual(self.client.get(chosen.url).status_code, 404)
-        again = self.client.post(url, {"action": "choose", "offer": offer})
-        self.assertEqual(again.status_code, 302, "replaying the offer in the same session re-selects the same patient")
+        self.assertEqual(self.client.post(url, {"action": "choose", "offer": offer}).status_code, 400,
+                         "an offer works once")
+        again = self.client.post(url, {"action": "choose", "offer": offer_of(self.client.post(url, search))})
+        self.assertEqual(again.status_code, 302)
         self.assertNotEqual(again.url, chosen.url)
         self.assertContains(self.client.get(again.url), "Sample, Example · 11/02/1958")
 
@@ -301,12 +320,50 @@ class ReportPageTests(SimpleTestCase):
         self.client.get(reverse("reports:access_by_patient"))
         self.assertNotIn("report_patient_choices", self.client.session)
 
-    def test_results_are_not_stored_in_the_session(self):
+    def test_offers_on_the_page_are_random_ids_and_the_label_stays_server_side(self):
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        second = {**_PATIENT, "PatientId": 9, "FirstName": "Other", "MiddleName": "Middle", "LastName": "Sampleton"}
+        self.patch_service("find_patients", return_value=[_PATIENT, second])
+        url = reverse("reports:access_by_patient")
+        found = self.client.post(url, {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"})
+        offers = offers_of(found)
+        self.assertEqual(len(offers), 2)
+        for offer in offers:
+            # 18 random bytes: nothing else fits, and nothing in it can be decoded back to the patient.
+            self.assertRegex(offer, r"^[-\w]{24}$")
+            for value in ("Sample", "Example", "Other", "Middle", "1958"):
+                self.assertNotIn(value, offer)
+        stored = self.client.session["report_offers"]
+        self.assertEqual(set(stored), set(offers))
+        self.assertEqual(stored[offers[1]]["label"], "Sampleton, Other Middle · 11/02/1958")
+
+    def test_an_offer_works_once_and_only_in_the_session_that_received_it(self):
         self.actor.role_code = Role.PRACTICE_MANAGER
         self.patch_service("find_patients", return_value=[_PATIENT])
         url = reverse("reports:access_by_patient")
-        self.client.post(url, {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"})
-        self.assertNotIn("Sample", str(dict(self.client.session)))
+        search = {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"}
+        offer = offer_of(self.client.post(url, search))
+        other = Client()
+        refused = other.post(url, {"action": "choose", "offer": offer})
+        self.assertContains(refused, "Choose a patient from the latest search results.", status_code=400)
+        chosen = self.client.post(url, {"action": "choose", "offer": offer})
+        self.assertEqual(chosen.status_code, 302, "another session's attempt does not use up the offer")
+        replay = self.client.post(url, {"action": "choose", "offer": offer})
+        self.assertContains(replay, "Choose a patient from the latest search results.", status_code=400)
+        self.assertNotContains(replay, "Sample", status_code=400)
+        self.assertNotIn("report_offers", self.client.session)
+
+    def test_an_expired_offer_is_refused_and_pruned_by_the_next_report_request(self):
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        self.patch_service("find_patients", return_value=[_PATIENT])
+        url = reverse("reports:access_by_patient")
+        search = {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"}
+        offer = offer_of(self.client.post(url, search))
+        later = time.time() + selection.OFFER_MAX_AGE + 1
+        with patch("reports.selection.time.time", return_value=later):
+            self.client.get(url)
+            self.assertNotIn("report_offers", self.client.session)
+            self.assertEqual(self.client.post(url, {"action": "choose", "offer": offer}).status_code, 400)
 
     def test_role_refusals_name_the_report(self):
         for role, name, code in ((Role.NURSE, "reports:missing_codes", "RPT-4"),
@@ -326,8 +383,11 @@ class ReportPageTests(SimpleTestCase):
         self.deny.assert_called_once_with(self.actor, "RPT-9", "127.0.0.1")
 
 
-@override_settings(SESSION_ENGINE="django.contrib.sessions.backends.cache")
+@override_settings(SESSION_ENGINE="django.contrib.sessions.backends.cache",
+                   SESSION_SERIALIZER="django.contrib.sessions.serializers.JSONSerializer")
 class SelectionTests(SimpleTestCase):
+    _LABEL = "Sample, Example · 11/02/1958"
+
     def request(self, staff_id=7, session=None):
         request = RequestFactory().post("/")
         request.user = StaffUser(pk=staff_id, role_code=Role.PRACTICE_MANAGER)
@@ -337,50 +397,105 @@ class SelectionTests(SimpleTestCase):
         request.session = session
         return request
 
-    def test_offer_payload_has_exactly_the_documented_fields(self):
-        request = self.request()
-        payload = signing.loads(selection.offer_token(request, "RPT-9", _PATIENT), salt="reports.patient-offer.RPT-9")
-        self.assertEqual(set(payload), {"staff", "session", "report", "patient", "label"})
-        self.assertEqual((payload["staff"], payload["report"], payload["patient"], payload["label"]),
-                         (7, "RPT-9", 8, "Sample, Example · 11/02/1958"))
+    def offer(self, request, report_code="RPT-6", patient=_PATIENT):
+        row = dict(patient)
+        selection.offer_tokens(request, report_code, [row])
+        return row["offer"]
 
-    def test_a_valid_offer_selects_its_patient_and_can_be_replayed_in_the_same_session(self):
+    def test_an_offer_is_a_random_id_and_the_session_keeps_exactly_the_documented_fields(self):
         request = self.request()
-        token = selection.offer_token(request, "RPT-6", _PATIENT)
-        self.assertEqual(selection.read_offer(request, "RPT-6", token), (8, "Sample, Example · 11/02/1958"))
-        self.assertEqual(selection.read_offer(request, "RPT-6", token), (8, "Sample, Example · 11/02/1958"))
-        self.assertNotIn(request.session.session_key, signing.loads(
-            token, salt="reports.patient-offer.RPT-6")["session"])
+        offer = self.offer(request, "RPT-9")
+        self.assertRegex(offer, r"^[-\w]{24}$")
+        self.assertNotEqual(offer, self.offer(request, "RPT-9"))
+        stored = request.session["report_offers"][offer]
+        self.assertEqual(set(stored), {"staff", "report", "patient", "label", "expires"})
+        self.assertEqual((stored["staff"], stored["report"], stored["patient"], stored["label"]),
+                         (7, "RPT-9", 8, self._LABEL))
+        self.assertAlmostEqual(stored["expires"], time.time() + selection.OFFER_MAX_AGE, delta=5)
 
-    def test_tampered_expired_and_misdirected_offers_are_refused(self):
+    def test_a_valid_offer_works_once(self):
         request = self.request()
-        token = selection.offer_token(request, "RPT-6", _PATIENT)
-        payload = signing.loads(token, salt="reports.patient-offer.RPT-6")
-        forged = signing.dumps({**payload, "patient": 9}, salt="reports.patient-offer.RPT-6", key="x" * 50)
+        offer = self.offer(request)
+        self.assertEqual(selection.read_offer(request, "RPT-6", offer), (8, self._LABEL))
+        self.assertIsNone(selection.read_offer(request, "RPT-6", offer), "replay")
+        self.assertNotIn("report_offers", request.session)
+
+    def test_unknown_expired_and_misdirected_offers_get_the_same_refusal(self):
+        request = self.request()
         cases = {
-            "tampered": (request, "RPT-6", token[:-2] + ("aa" if not token.endswith("aa") else "bb")),
-            "wrong key": (request, "RPT-6", forged),
-            "other session": (self.request(), "RPT-6", token),
-            "other user": (self.request(staff_id=8, session=request.session), "RPT-6", token),
-            "other report": (request, "RPT-9", token),
-            "missing": (request, "RPT-6", None),
+            "unknown": lambda: (request, "RPT-6", "x" * 24),
+            "altered": lambda: (request, "RPT-6", self.offer(request)[:-1] + "!"),
+            "other session": lambda: (self.request(), "RPT-6", self.offer(request)),
+            "other user": lambda: (self.request(staff_id=8, session=request.session), "RPT-6", self.offer(request)),
+            "other report": lambda: (request, "RPT-9", self.offer(request)),
+            "missing": lambda: (request, "RPT-6", None),
+            "not text": lambda: (request, "RPT-6", ["x"]),
         }
-        for name, (req, code, value) in cases.items():
+        for name, case in cases.items():
             with self.subTest(name):
-                self.assertIsNone(selection.read_offer(req, code, value))
-        cross = selection.offer_token(request, "RPT-9", _PATIENT)
-        self.assertIsNone(selection.read_offer(request, "RPT-6", cross))
-        with patch("django.core.signing.time.time", return_value=__import__("time").time() + 301):
-            self.assertIsNone(selection.read_offer(request, "RPT-6", token), "expired")
+                self.assertIsNone(selection.read_offer(*case()))
+        offer = self.offer(request)
+        with patch("reports.selection.time.time", return_value=time.time() + selection.OFFER_MAX_AGE + 1):
+            self.assertIsNone(selection.read_offer(request, "RPT-6", offer), "expired")
+
+    def test_a_misdirected_attempt_in_this_session_uses_up_the_offer(self):
+        request = self.request()
+        offer = self.offer(request)
+        self.assertIsNone(selection.read_offer(self.request(staff_id=8, session=request.session), "RPT-6", offer))
+        self.assertIsNone(selection.read_offer(request, "RPT-6", offer))
+        offer = self.offer(request)
+        self.assertIsNone(selection.read_offer(request, "RPT-9", offer))
+        self.assertIsNone(selection.read_offer(request, "RPT-6", offer))
+
+    def test_live_offers_are_capped_and_expired_ones_pruned(self):
+        request = self.request()
+        start = time.time()
+        with patch("reports.selection.time.time", return_value=start):
+            first = self.offer(request)
+            rows = [dict(_PATIENT, PatientId=n) for n in range(selection.MAX_LIVE_OFFERS + 5)]
+            selection.offer_tokens(request, "RPT-6", rows)
+        self.assertEqual(len(request.session["report_offers"]), selection.MAX_LIVE_OFFERS)
+        self.assertEqual([row["offer"] is None for row in rows].count(True), 5, "rows past the cap get no offer")
+        self.assertNotIn(first, request.session["report_offers"], "the oldest offer makes room")
+        self.assertEqual(selection.read_offer(request, "RPT-6", rows[0]["offer"]), (0, self._LABEL))
+        with patch("reports.selection.time.time", return_value=start + 10):
+            self.offer(request)
+            newest = self.offer(request)
+        self.assertEqual(len(request.session["report_offers"]), selection.MAX_LIVE_OFFERS)
+        self.assertNotIn(rows[1]["offer"], request.session["report_offers"])
+        self.assertIn(rows[2]["offer"], request.session["report_offers"])
+        with patch("reports.selection.time.time", return_value=start + selection.OFFER_MAX_AGE + 1):
+            selection.tidy(request.session)
+            self.assertEqual(len(request.session["report_offers"]), 2)
+            self.assertEqual(selection.read_offer(request, "RPT-6", newest), (8, self._LABEL))
+        with patch("reports.selection.time.time", return_value=start + selection.OFFER_MAX_AGE + 11):
+            selection.tidy(request.session)
+            self.assertNotIn("report_offers", request.session)
+
+    def test_tidy_removes_legacy_and_malformed_offer_data(self):
+        session = SessionStore()
+        session["report_patient_choices"] = {"report": "RPT-6", "patients": {"8": self._LABEL}}
+        session["report_offers"] = "signed-token-from-an-older-version"
+        selection.tidy(session)
+        self.assertNotIn("report_patient_choices", session)
+        self.assertNotIn("report_offers", session)
+        later = time.time() + 60
+        session["report_offers"] = {
+            "a" * 24: {"staff": 7, "report": "RPT-6", "patient": 8, "label": self._LABEL},
+            "b" * 24: [7, "RPT-6", 8, self._LABEL, later],
+            "c" * 24: {"staff": 7, "report": "RPT-6", "patient": 8, "label": self._LABEL, "expires": later},
+        }
+        selection.tidy(session)
+        self.assertEqual(list(session["report_offers"]), ["c" * 24])
 
     def test_handles_are_per_report_and_can_be_retired(self):
         session = SessionStore()
-        handle = selection.select(session, "RPT-6", 8, "Sample, Example · 11/02/1958")
+        handle = selection.select(session, "RPT-6", 8, self._LABEL)
         self.assertTrue(re.fullmatch(r"[-\w]{24}", handle))
-        self.assertEqual(selection.selected_patient(session, "RPT-6", handle), (8, "Sample, Example · 11/02/1958"))
+        self.assertEqual(selection.selected_patient(session, "RPT-6", handle), (8, self._LABEL))
         self.assertIsNone(selection.selected_patient(session, "RPT-9", handle))
         self.assertIsNone(selection.selected_patient(session, "RPT-6", "x" * 24))
-        newer = selection.select(session, "RPT-6", 8, "Sample, Example · 11/02/1958")
+        newer = selection.select(session, "RPT-6", 8, self._LABEL)
         self.assertIsNone(selection.selected_patient(session, "RPT-6", handle))
         selection.forget(session, "RPT-6", handle)
         self.assertEqual(selection.selected_patient(session, "RPT-6", newer)[0], 8, "a stale handle clears nothing")
