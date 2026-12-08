@@ -19,17 +19,38 @@ def patient_label(row):
 
 
 def offer(session, report_code, rows):
-    """Allow the next choice for this report to be any patient in these rows."""
+    """Allow one choice for this report from these rows. The page must send back the returned nonce,
+    so a form from an earlier search or another tab cannot choose."""
+    nonce = token_urlsafe(18)
     session[_CHOICES] = {
         "report": report_code,
+        "nonce": nonce,
         "patients": {str(row["PatientId"]): patient_label(row) for row in rows},
     }
+    return nonce
 
 
-def choose(session, report_code, patient_id):
-    """Return a new handle for an offered patient, or None."""
+def clear_offer(session):
+    session.pop(_CHOICES, None)
+
+
+def forget(session, report_code):
+    """Drop this report's chosen patient, so its old handle stops working."""
+    selected = dict(session.get(_SELECTED) or {})
+    if selected.pop(report_code, None) is not None:
+        session[_SELECTED] = selected
+
+
+def choose(session, report_code, patient_id, nonce):
+    """Return a new handle for a patient in the offer this page displayed, or None."""
     offered = session.get(_CHOICES) or {}
-    label = (offered.get("patients") or {}).get(str(patient_id)) if offered.get("report") == report_code else None
+    if (
+        offered.get("report") != report_code
+        or not isinstance(nonce, str)
+        or not constant_time_compare(nonce, offered.get("nonce", ""))
+    ):
+        return None
+    label = (offered.get("patients") or {}).get(str(patient_id))
     if label is None:
         return None
     handle = token_urlsafe(18)

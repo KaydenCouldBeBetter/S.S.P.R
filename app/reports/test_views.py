@@ -186,6 +186,7 @@ class ReportViewTests(SimpleTestCase):
                                  (403, b"You do not have access to this report."))
                 self.deny.assert_called_once_with(self.actor, "RPT-3", "127.0.0.1")
         self.deny.reset_mock()
+        self.actor.role_code = Role.FRONT_DESK
         response = strict.post(self.index, {})
         self.assertEqual(response.status_code, 403)
         self.deny.assert_called_once_with(self.actor, "Reports", "127.0.0.1")

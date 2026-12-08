@@ -16,6 +16,10 @@ _PATIENT = {"PatientId": 8, "FirstName": "Example", "MiddleName": None, "LastNam
             "DateOfBirth": date(1958, 11, 2)}
 
 
+def offer_of(response):
+    return re.search(r'name="offer" value="([-\w]+)"', response.content.decode())[1]
+
+
 def export_record(patient_id=8):
     return {
         "patient": [{"PatientId": patient_id, "MRN": "SYN8", "FirstName": "Example", "MiddleName": None,
@@ -150,8 +154,10 @@ class ReportPageTests(SimpleTestCase):
         find.assert_called_once_with(self.actor, last_name_prefix="Sa", date_of_birth=date(1958, 11, 2),
                                      client_ip="127.0.0.1")
         self.assertContains(response, "Sample, Example")
-        self.assertEqual(self.client.post(url, {"action": "choose", "patient_id": "9"}).status_code, 400)
-        chosen = self.client.post(url, {"action": "choose", "patient_id": "8"})
+        offer = offer_of(response)
+        self.assertEqual(self.client.post(url, {"action": "choose", "patient_id": "9", "offer": offer}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"action": "choose", "patient_id": "8"}).status_code, 400)
+        chosen = self.client.post(url, {"action": "choose", "patient_id": "8", "offer": offer})
         self.assertEqual(chosen.status_code, 302)
         self.assertRegex(chosen.url, r"^/reports/access-by-patient/[-\w]{24}/$")
         self.assertNotIn("8", chosen.url.rsplit("/", 2)[0])
@@ -181,37 +187,90 @@ class ReportPageTests(SimpleTestCase):
         self.assertContains(response, "Lee, Jordan – Nurse opened 1 patient record in the last 30 days")
         self.assertContains(response, "<span>Emergency access</span><strong>1</strong>", html=True)
         self.assertContains(response, f'action="{reverse("reports:access_by_patient")}"')
-        chosen = self.client.post(reverse("reports:access_by_patient"), {"action": "choose", "patient_id": "8"})
+        chosen = self.client.post(reverse("reports:access_by_patient"),
+                                  {"action": "choose", "patient_id": "8", "offer": offer_of(response)})
         self.assertEqual(chosen.status_code, 302)
-        self.assertEqual(self.client.post(reverse("reports:access_by_user"), {}).status_code, 400)
+        response = self.client.post(reverse("reports:access_by_user"), {"staff_user_id": "SyntheticEcho"})
+        self.assertContains(response, "Choose a staff member from the list.", status_code=400)
+        self.assertNotContains(response, "SyntheticEcho", status_code=400)
 
     def test_export_confirms_then_renders_a_printable_record(self):
         find = self.patch_service("find_patients", return_value=[_PATIENT])
         url = reverse("reports:patient_export")
-        self.client.post(url, {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"})
+        found = self.client.post(url, {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"})
         find.assert_called_once()
-        chosen = self.client.post(url, {"action": "choose", "patient_id": "8"})
+        chosen = self.client.post(url, {"action": "choose", "patient_id": "8", "offer": offer_of(found)})
         confirm = self.client.get(chosen.url)
         self.assertContains(confirm, "Create printable record")
         self.assertContains(confirm, "Insurance")
         export = self.patch_service("patient_export", return_value=export_record())
         self.assertEqual(self.client.post(chosen.url, {"action": "other"}).status_code, 400)
+        for received in ("9999-12-31", "1999-12-31"):
+            response = self.client.post(chosen.url, {"action": "create", "request_received": received})
+            self.assertContains(response, "Enter a date from 2000 to 2099.", status_code=400)
         export.assert_not_called()
         record = self.client.post(chosen.url, {"action": "create", "request_received": "2026-12-01"})
         export.assert_called_once_with(self.actor, patient_id=8, client_ip="127.0.0.1")
-        for text in ("Print or save as PDF", "MRN SYN8", "respond by 12/31/2026", "Entered in error: Synthetic wrong chart",
+        for text in ("Print or save as PDF", "MRN SYN8", "respond by 12/31/2026", "Entered in error</span>: Synthetic wrong chart", "(Active)",
                      "Synthetic note", "Synthetic addendum", "J20.9", "Synthetic amendment", "Synthetic dose change"):
             self.assertContains(record, text)
         self.assertNotContains(record, "site-header")
         self.assertIn("no-store", record["Cache-Control"])
 
+    def test_printed_history_uses_each_snapshot_drug_name(self):
+        record = export_record()
+        record["medications"][0]["DrugName"] = "Metformin"
+        record["medication_history"] = [
+            {**record["medication_history"][0], "DrugName": "Metfornin", "ChangeReason": None, "ChangedAtUtc": _AT},
+            {**record["medication_history"][0], "DrugName": "Metformin", "ChangeReason": "Synthetic name corrected"},
+        ]
+        record["allergies"] = [{"Allergen": "Synthetic pollen", "AllergenType": "Environmental", "Reaction": "Rash",
+                                "Severity": "Mild", "OnsetDate": date(2020, 4, 5), "Status": "Active",
+                                "ChangeReason": None}]
+        self.patch_service("find_patients", return_value=[_PATIENT])
+        self.patch_service("patient_export", return_value=record)
+        url = reverse("reports:patient_export")
+        found = self.client.post(url, {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"})
+        chosen = self.client.post(url, {"action": "choose", "patient_id": "8", "offer": offer_of(found)})
+        page = self.client.post(chosen.url, {"action": "create"}).content.decode()
+        history = page.partition("<ul>")[2].partition("</ul>")[0]
+        self.assertIn("UTC: Metfornin 10 mg", history)
+        self.assertIn("UTC: Metformin 10 mg", history)
+        self.assertIn("Synthetic name corrected", history)
+        self.assertIn("04/05/2020", page)
+        self.assertIn("Recorded 12/06/2026 19:42 UTC", page)
+
     def test_rpt6_and_rpt9_choices_do_not_cross(self):
         self.actor.role_code = Role.PRACTICE_MANAGER
         self.patch_service("find_patients", return_value=[_PATIENT])
-        self.client.post(reverse("reports:patient_export"),
-                         {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"})
-        refused = self.client.post(reverse("reports:access_by_patient"), {"action": "choose", "patient_id": "8"})
+        found = self.client.post(reverse("reports:patient_export"),
+                                 {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"})
+        refused = self.client.post(reverse("reports:access_by_patient"),
+                                   {"action": "choose", "patient_id": "8", "offer": offer_of(found)})
         self.assertEqual(refused.status_code, 400)
+
+    def test_an_old_tab_cannot_replay_an_offer_or_handle(self):
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        self.patch_service("find_patients", return_value=[_PATIENT])
+        url = reverse("reports:access_by_patient")
+        search = {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"}
+        old_tab = offer_of(self.client.post(url, search))
+        new_tab = offer_of(self.client.post(url, search))
+        self.assertEqual(self.client.post(url, {"action": "choose", "patient_id": "8", "offer": old_tab}).status_code, 400)
+        self.client.post(url, {"action": "find", "last_name_prefix": "S"})
+        self.assertEqual(self.client.post(url, {"action": "choose", "patient_id": "8", "offer": new_tab}).status_code, 400,
+                         "an invalid search clears the earlier offer")
+        current = offer_of(self.client.post(url, search))
+        chosen = self.client.post(url, {"action": "choose", "patient_id": "8", "offer": current})
+        self.assertEqual(self.client.post(url, {"action": "choose", "patient_id": "8", "offer": current}).status_code, 400,
+                         "an offer is used once")
+        self.assertEqual(self.client.get(chosen.url).status_code, 200)
+        self.client.get(url)  # Change patient
+        self.assertEqual(self.client.get(chosen.url).status_code, 404)
+        second = offer_of(self.client.post(url, search))
+        replacement = self.client.post(url, {"action": "choose", "patient_id": "8", "offer": second})
+        self.assertNotEqual(replacement.url, chosen.url)
+        self.assertEqual(self.client.get(chosen.url).status_code, 404)
 
     def test_role_refusals_name_the_report(self):
         for role, name, code in ((Role.NURSE, "reports:missing_codes", "RPT-4"),
@@ -232,14 +291,18 @@ class ReportPageTests(SimpleTestCase):
 
 
 class SelectionTests(SimpleTestCase):
-    def test_only_offered_patients_can_be_chosen_per_report(self):
+    def test_only_the_displayed_offer_can_choose_once_per_report(self):
         session = SessionStore()
-        self.assertIsNone(selection.choose(session, "RPT-6", 8))
-        selection.offer(session, "RPT-6", [_PATIENT])
-        self.assertIsNone(selection.choose(session, "RPT-9", 8))
-        handle = selection.choose(session, "RPT-6", 8)
+        self.assertIsNone(selection.choose(session, "RPT-6", 8, "x" * 24))
+        nonce = selection.offer(session, "RPT-6", [_PATIENT])
+        self.assertIsNone(selection.choose(session, "RPT-9", 8, nonce))
+        self.assertIsNone(selection.choose(session, "RPT-6", 8, None))
+        self.assertIsNone(selection.choose(session, "RPT-6", 8, "x" * 24))
+        handle = selection.choose(session, "RPT-6", 8, nonce)
         self.assertTrue(re.fullmatch(r"[-\w]{24}", handle))
         self.assertEqual(selection.selected_patient(session, "RPT-6", handle), (8, "Sample, Example · 11/02/1958"))
         self.assertIsNone(selection.selected_patient(session, "RPT-9", handle))
         self.assertIsNone(selection.selected_patient(session, "RPT-6", "x" * 24))
-        self.assertIsNone(selection.choose(session, "RPT-6", 8), "an offer is used once")
+        self.assertIsNone(selection.choose(session, "RPT-6", 8, nonce), "an offer is used once")
+        selection.forget(session, "RPT-6")
+        self.assertIsNone(selection.selected_patient(session, "RPT-6", handle))

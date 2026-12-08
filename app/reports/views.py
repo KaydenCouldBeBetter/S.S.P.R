@@ -277,22 +277,26 @@ def _patient_picker(request, report):
             patient_id = forms.IntegerField(min_value=1, max_value=2_147_483_647).clean(request.POST.get("patient_id"))
         except forms.ValidationError:
             return _response("Choose a patient.", 400)
-        handle = selection.choose(request.session, report.code, patient_id)
+        handle = selection.choose(request.session, report.code, patient_id, request.POST.get("offer"))
         if handle is None:
-            return _response("Choose a patient from the search results.", 400)
+            return _response("Choose a patient from the latest search results.", 400)
         return redirect(f"{report.url_name}_selected", handle=handle)
     if action not in (None, "find"):
         return _response("Choose a report action.", 400)
+    # Opening the page (Change patient) or searching again retires the earlier choice and offer.
+    selection.clear_offer(request.session)
+    if action is None:
+        selection.forget(request.session, report.code)
     form = PatientLookupForm(request.POST if action == "find" else None)
-    results, status = None, 200
+    results, offer, status = None, None, 200
     if action == "find":
         if form.is_valid():
             results = service.find_patients(request.user, **form.cleaned_data, client_ip=client_ip(request))
-            selection.offer(request.session, report.code, results)
+            offer = selection.offer(request.session, report.code, results)
         else:
             status = 400
     return render(request, "reports/patient_picker.html", _context(
-        request, report, form=form, results=results,
+        request, report, form=form, results=results, offer=offer,
     ), status=status)
 
 
@@ -337,7 +341,7 @@ def access_by_user(request):
         return render(request, "reports/access_by_user.html", _context(request, report, form=form), status=400)
     patients, totals = service.access_by_user(request.user, **form.cleaned_data, client_ip=client_ip(request))
     # A patient name in these rows can open RPT-6 for that patient without a second lookup.
-    selection.offer(request.session, service.ACCESS_BY_PATIENT.code, patients)
+    offer = selection.offer(request.session, service.ACCESS_BY_PATIENT.code, patients)
     summary = {
         "views": sum(row["Actions"] for row in totals if row["EventType"] == "View"),
         "changes": sum(row["Actions"] for row in totals if row["EventType"] in ("Create", "Update")),
@@ -348,7 +352,7 @@ def access_by_user(request):
     staff_name = dict(form.fields["staff_user_id"].choices).get(form.cleaned_data["staff_user_id"], "")
     return render(request, "reports/access_by_user.html", _context(
         request, report, form=form, rows=patients, totals=totals, summary=summary, ran=True,
-        filters=form.cleaned_data, staff_name=staff_name,
+        filters=form.cleaned_data, staff_name=staff_name, offer=offer,
     ))
 
 
@@ -367,8 +371,10 @@ def patient_export_selected(request, handle):
         return render(request, "reports/patient_export.html", context)
     if request.POST.get("action") != "create" or not form.is_valid():
         return render(request, "reports/patient_export.html", context, status=400)
-    record = service.patient_export(request.user, patient_id=patient_id, client_ip=client_ip(request))
+    # Work out everything shown with the record before SQL writes the Export row.
     received = form.cleaned_data["request_received"]
+    respond_by = received + timedelta(days=30) if received else None
+    record = service.patient_export(request.user, patient_id=patient_id, client_ip=client_ip(request))
     return render(request, "reports/patient_record.html", {
         "report": report,
         "record": record,
@@ -376,7 +382,7 @@ def patient_export_selected(request, handle):
         "encounters": _encounters(record),
         "medications": _medications(record),
         "received": received,
-        "respond_by": received + timedelta(days=30) if received else None,
+        "respond_by": respond_by,
         "exported_at": datetime.now(timezone.utc),
     })
 

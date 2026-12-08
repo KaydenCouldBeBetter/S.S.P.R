@@ -6,6 +6,7 @@ config.settings.validation_local, or against another disposable db_lab2_<suffix>
 """
 
 import csv
+import html
 import io
 import os
 import re
@@ -88,6 +89,10 @@ class Session:
         visited.append(url)
         if response.has_header("Location"):
             visited.append(response["Location"])
+        if response.get("Content-Type", "").startswith("text/html"):
+            # Every link and form target the page offers, not only the URLs this test followed.
+            visited.extend(html.unescape(target) for target in
+                           re.findall(r'(?:href|action|src)="([^"]*)"', response.content.decode()))
         return response
 
     def get(self, url):
@@ -101,6 +106,10 @@ class Session:
         started = time.monotonic()
         response = self.post(url, **data)
         return response, time.monotonic() - started
+
+
+def offer_of(response):
+    return re.search(r'name="offer" value="([-\w]+)"', response.content.decode())[1]
 
 
 def denied(session, url, code, description):
@@ -319,9 +328,15 @@ found = manager.post(access_url, action="find", last_name_prefix=last_name, date
 check(found.status_code == 200 and last_name.encode() in found.content
       and new_events(manager.actor, before) == [("Search", "Success", "PatientLookup", None, None, "results=1")],
       "the Practice Manager finds the patient by name and birth date through the audited lookup")
-check(manager.post(access_url, action="choose", patient_id=follow_up_id).status_code == 400,
+offer = offer_of(found)
+check(manager.post(access_url, action="choose", patient_id=follow_up_id, offer=offer).status_code == 400,
       "a patient outside the lookup results cannot be chosen")
-chosen = manager.post(access_url, action="choose", patient_id=patient_id)
+old_tab = offer
+found = manager.post(access_url, action="find", last_name_prefix=last_name, date_of_birth=birth_date.isoformat())
+check(manager.post(access_url, action="choose", patient_id=patient_id, offer=old_tab).status_code == 400,
+      "a choice from an earlier search's tab is refused")
+offer = offer_of(found)
+chosen = manager.post(access_url, action="choose", patient_id=patient_id, offer=offer)
 check(chosen.status_code == 302 and re.fullmatch(r"/reports/access-by-patient/[-\w]{24}/", chosen.url),
       "the chosen patient travels as an opaque session handle")
 before = events(manager.actor)
@@ -332,6 +347,23 @@ check(result.status_code == 200 and b"Synthetic unresponsive patient reason" in 
 check(len(logged) == 1 and logged[0][:4] == ("ReportRun", "Success", "RPT-6", patient_id),
       "RPT-6 records the review with the patient")
 check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-6 page under five seconds ({elapsed:.3f} s)")
+check(manager.post(access_url, action="choose", patient_id=patient_id, offer=offer).status_code == 400,
+      "a used offer cannot be replayed")
+
+# A second authorized session cannot reuse the first session's handle or offer.
+other_manager = Session(Role.PRACTICE_MANAGER)
+other_manager.get(index)
+before = events(other_manager.actor)
+check(other_manager.get(chosen.url).status_code == 404
+      and other_manager.post(chosen.url, action="run").status_code == 404
+      and new_events(other_manager.actor, before) == [],
+      "another Practice Manager session cannot use this session's patient handle, and nothing is run")
+replayed_offer = offer_of(manager.post(access_url, action="find", last_name_prefix=last_name,
+                                       date_of_birth=birth_date.isoformat()))
+check(other_manager.post(access_url, action="choose", patient_id=patient_id, offer=replayed_offer).status_code == 400,
+      "another session cannot choose with this session's offer")
+manager.get(access_url)  # Change patient
+check(manager.get(chosen.url).status_code == 404, "Change patient retires the old handle")
 
 before = events(manager.actor)
 result, elapsed = manager.timed_post(reverse("reports:access_by_user"), action="run", staff_user_id=breakglass_nurse.pk)
@@ -342,15 +374,15 @@ check(result.status_code == 200 and last_name.encode() in result.content
 check(len(logged) == 1 and logged[0][:5] == ("ReportRun", "Success", "RPT-7", None, breakglass_nurse.pk),
       "RPT-7 records the run with the staff member reviewed")
 check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-7 page under five seconds ({elapsed:.3f} s)")
-linked = manager.post(access_url, action="choose", patient_id=patient_id)
+linked = manager.post(access_url, action="choose", patient_id=patient_id, offer=offer_of(result))
 check(linked.status_code == 302 and linked.url.startswith("/reports/access-by-patient/"),
       "a patient name on RPT-7 opens RPT-6 for that patient")
 
 
 def export_record(session, description):
     export_url = reverse("reports:patient_export")
-    session.post(export_url, action="find", last_name_prefix=last_name, date_of_birth=birth_date.isoformat())
-    selected = session.post(export_url, action="choose", patient_id=patient_id)
+    found = session.post(export_url, action="find", last_name_prefix=last_name, date_of_birth=birth_date.isoformat())
+    selected = session.post(export_url, action="choose", patient_id=patient_id, offer=offer_of(found))
     confirm = session.get(selected.url)
     before = events(session.actor)
     record, elapsed = session.timed_post(selected.url, action="create", request_received=date.today().isoformat())
@@ -369,5 +401,7 @@ export_record(doctor, "the Provider")
 check(any(row[:3] == ("Search", "Success", "Patient") for row in events(doctor.actor)),
       "the Provider chose the patient through the audited patient search")
 
-check(visited and not any(value in url for url in visited for value in (*private_values, str(patient_id))),
-      f"no patient name, birth date or ID appears in any of {len(visited)} URLs")
+patient_ids = re.compile(rf"(?<![-\w])({patient_id}|{follow_up_id})(?![-\w])")
+check(visited and not any(value in url for url in visited for value in private_values)
+      and not any(patient_ids.search(url) for url in visited),
+      f"no patient name, birth date or ID appears in any of {len(visited)} visited, link or form URLs")

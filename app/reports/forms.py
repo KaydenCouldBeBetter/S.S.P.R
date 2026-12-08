@@ -150,6 +150,7 @@ class MissingCodesForm(ProviderFilterMixin, DateRangeForm):
 class MonthField(forms.DateField):
     input_formats = ["%Y-%m"]
     widget = forms.DateInput(format="%Y-%m", attrs={"type": "month"})
+    default_validators = [date_bounds]
 
 
 class VisitVolumeForm(ProviderFilterMixin, forms.Form):
@@ -173,7 +174,8 @@ class AccessByUserForm(DateRangeForm):
         self.fields = {
             "staff_user_id": forms.TypedChoiceField(
                 label="Staff member", coerce=int, choices=staff_choices(),
-                error_messages={"required": "Choose a staff member."},
+                error_messages={"required": "Choose a staff member.",
+                                "invalid_choice": "Choose a staff member from the list."},
             ),
             **self.fields,
         }
@@ -204,4 +206,5 @@ class ExportForm(forms.Form):
         label="Request received (optional)", required=False, input_formats=["%Y-%m-%d"],
         widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
         help_text="Shows the 30-day response deadline on the record. It is not saved.",
+        validators=[date_bounds],
     )

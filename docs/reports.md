@@ -77,7 +77,10 @@ Staff enter a last name and a date of birth, both required. The Practice Manager
 through `api.usp_Patient_Lookup`, their only patient procedure. A Provider's runs through the existing
 patient search. Both write a `Search` ledger row. Only a patient from those results can be chosen.
 The choice, with the name and birth date shown on the page, is stored in the encrypted session
-under an opaque handle, as the chart does. The URL holds only the handle. On RPT-7, a patient name opens RPT-6 for that patient. It reuses the rows of the
+under an opaque handle, as the chart does. The URL holds only the handle. Each results page carries a
+one-time token. A choice from an older search, another tab or another session is refused. A new
+search, valid or not, retires the earlier results. Opening the page again (**Change patient**)
+retires the old handle. On RPT-7, a patient name opens RPT-6 for that patient, using the rows of the
 RPT-7 run that was just audited.
 
 RPT-6 writes `ReportRun` with the patient's ID, so reviewing a record's access log is itself on that
@@ -85,10 +88,12 @@ record's log.
 
 ## Printable record (RPT-9)
 
-After choosing the patient, staff can enter the date the request arrived. It only shows the 30-day
-deadline and isn't saved. **Create printable record** runs `rpt.usp_PatientExport`, which writes one
-`Export` row naming the patient. The page has no navigation, includes entries marked in error with
-their labels, and leaves out insurance. **Print or save as PDF** opens the browser's print dialog.
+After choosing the patient, staff can enter the date the request arrived (2000–2099). It only
+shows the 30-day deadline and isn't saved. The deadline is worked out before SQL runs, so a bad date
+can't fail the page after the `Export` row exists. **Create printable record** runs `rpt.usp_PatientExport`, which writes one
+`Export` row naming the patient. The page has no navigation and prints every field the procedure returns except
+internal IDs. Medication history shows each version's own drug name and dose, entries marked in
+error are labelled with their reason, and insurance is left out. **Print or save as PDF** opens the browser's print dialog.
 The PDF is made by the browser, so Django never stores a file.
 
 ## Home and navigation

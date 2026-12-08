@@ -238,6 +238,7 @@ class ReportServiceTests(SimpleTestCase):
             (Role.PROVIDER, service.blood_pressure_above_goal, {"goal_diastolic": "90"}),
             (Role.PROVIDER, service.missing_codes, {"from_date": date(2020, 1, 1), "to_date": date(2026, 1, 1)}),
             (Role.PRACTICE_MANAGER, service.visit_volume, {"from_month": date(2023, 1, 1), "to_month": date(2026, 1, 1)}),
+            (Role.PRACTICE_MANAGER, service.visit_volume, {"to_month": date(9999, 12, 1)}),
             (Role.PRACTICE_MANAGER, service.access_by_patient, {"patient_id": "8"}),
             (Role.PRACTICE_MANAGER, service.access_by_user, {"staff_user_id": 0}),
             (Role.PRACTICE_MANAGER, service.patient_export, {"patient_id": None}),
