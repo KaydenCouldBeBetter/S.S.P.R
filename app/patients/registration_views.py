@@ -11,7 +11,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from . import registration
+from . import front_desk_selection, registration
 from .registration_confirmation import claim_confirmation, issue_confirmation
 from .registration_forms import RegistrationForm, RegistrationOverrideForm
 from .views import PatientSearchExceptionFilter
@@ -62,7 +62,8 @@ def patient_registration(request):
                     result = registration.register_patient(request.user, **details, override_reason=reason)
                     if isinstance(result, registration.RegisteredPatient):
                         messages.success(request, "Patient registered.")
-                        return redirect("patients:front_desk", patient_id=result.patient_id)
+                        handle = front_desk_selection.select_patient(request.session, result.patient_id)
+                        return redirect("patients:front_desk", handle=handle)
                     matches = result.matches
                     token = issue_confirmation(staff_id, request.session.session_key, details)
                     if token is None:

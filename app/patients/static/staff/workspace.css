@@ -1,0 +1,48 @@
+:root {
+    color: #1b1b1b;
+    background: #fff;
+    font: 17px/1.5 "Public Sans", system-ui, sans-serif;
+    --primary: #005ea2;
+    --border: #dfe1e2;
+    --muted: #565c65;
+}
+body { margin: 0; }
+a { color: var(--primary); text-underline-offset: .16em; }
+:focus-visible { outline: 3px solid #2491ff; outline-offset: 3px; }
+.skip { position: absolute; top: -8rem; background: white; padding: .5rem 1rem; }
+.skip:focus { top: .5rem; }
+.app-bar, .patient-banner { display: flex; align-items: baseline; flex-wrap: wrap; gap: .6rem 1.5rem; padding: .9rem clamp(1rem, 3vw, 2rem); }
+.app-bar { background: #162c4c; color: #fff; }
+.app-bar nav, .account { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.app-bar a { color: inherit; }
+.app-bar [aria-current] { font-weight: 700; }
+.account { margin-left: auto; font-size: .88rem; }
+.patient-banner { background: #d9e8f6; border-bottom: 2px solid #2378c3; }
+.patient-banner strong { font-size: 1.2rem; }
+main { max-width: 55rem; padding: 2rem clamp(1rem, 3vw, 2rem) 3rem; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.35rem); line-height: 1.2; margin: 1rem 0; }
+h2 { font-size: 1.4rem; line-height: 1.3; }
+form > div, form > fieldset { margin: 0 0 1rem; }
+form label, legend { display: block; font-weight: 600; }
+fieldset { border: 0; padding: 0; min-width: 0; }
+legend { margin-bottom: .35rem; padding: 0; }
+fieldset label { font-weight: normal; }
+input:not([type=radio], [type=hidden]), select {
+    display: block; width: min(100%, 21rem); min-height: 2.6rem; box-sizing: border-box;
+    padding: .35rem .5rem; border: 1px solid #71767a; background: #fff; color: inherit; font: inherit;
+}
+input[type=radio] { accent-color: var(--primary); width: 1.15rem; height: 1.15rem; margin: .35rem .5rem .35rem 0; vertical-align: middle; }
+button {
+    background: var(--primary); color: white; border: 0; border-radius: .24rem;
+    font: inherit; font-weight: 700; padding: .65rem 1rem; cursor: pointer;
+}
+button.danger { background: #b50909; }
+.actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1rem; }
+.summary { margin: 1.5rem 0; }
+.summary div { display: flex; flex-wrap: wrap; gap: .1rem 1rem; border-bottom: 1px solid var(--border); padding: .65rem 0; }
+.summary dt { width: min(100%, 13rem); font-weight: 600; }
+.summary dd { margin: 0; }
+.helptext { color: var(--muted); display: block; font-size: .88rem; }
+.errorlist { color: #8b1414; }
+.notice { border-left: .25rem solid #008817; background: #ecf3ec; padding: .6rem .85rem; }
+@media (max-width: 40rem) { .account { margin-left: 0; } }

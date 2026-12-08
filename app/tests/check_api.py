@@ -198,6 +198,48 @@ fails("a stale save is rejected", 50004, desk, "usp_Patient_UpdateContact", RowV
 report(query("SELECT COUNT(*) AS n FROM clinical.Patient FOR SYSTEM_TIME ALL WHERE PatientId = %s",
              [patient])[0]["n"] == 2, "the old address is in history")
 
+# Front Desk corrections have independent grants and use the existing history tables.
+denied_roles = (doctor, nurse, ma, billing, manager, ("rt_sysadmin", staff("itcontract")), ("default", desk[1]))
+correction_proc = "usp_Patient_CorrectIdentity"
+corrected_dob = date(2001, 2, 3)
+current_version = bytes(query("SELECT RowVer FROM clinical.Patient WHERE PatientId = %s", [patient])[0]["RowVer"])
+identity = dict(PatientId=patient, RowVer=current_version, DateOfBirth=corrected_dob, ChangeReason="PhotoId")
+for role in denied_roles:
+    fails(f"{role[0]} cannot correct identity", 229, role, correction_proc, **identity)
+denied_and_logged("the identity guard refuses an actor with a different role",
+                  (desk[0], billing[1]), correction_proc, **identity)
+mark = audit_mark()
+fails("an out-of-date identity version is refused", 50004, desk, correction_proc, **(identity | {"RowVer": version}))
+fails("a future birth date is refused", 50006, desk, correction_proc, **(identity | {"DateOfBirth": date(9999, 1, 1)}))
+fails("an unsupported sex is refused", 50006, desk, correction_proc, **identity, SexAtBirth="Z")
+fails("a free-text identity reason is refused", 50006, desk, correction_proc, **(identity | {"ChangeReason": "Free text"}))
+fails("a missing identity reason is refused", 50006, desk, correction_proc, **(identity | {"ChangeReason": ""}))
+report(not audit_since(mark), "refused identity corrections commit no ledger rows")
+mark = audit_mark()
+succeeds("Front Desk corrects only the birth date", desk, correction_proc, **identity)
+fails("the submitted identity version cannot be reused", 50004, desk, correction_proc, **identity)
+rows = audit_since(mark)
+report(len(rows) == 1 and all(rows[0][key] == value for key, value in {
+    "StaffUserId": desk[1], "RoleCode": "FrontDesk", "EventType": "Update", "Outcome": "Success",
+    "PatientId": patient, "ObjectType": "Patient", "ObjectId": patient, "Detail": None, "ClientIp": None,
+}.items()), "identity correction writes one minimal ledger row")
+record = query("SELECT DateOfBirth, SexAtBirth, ChangeReason, ModifiedByStaffUserId, RowVer "
+               "FROM clinical.Patient WHERE PatientId = %s", [patient])[0]
+report((record["DateOfBirth"], record["SexAtBirth"], record["ChangeReason"], record["ModifiedByStaffUserId"])
+       == (corrected_dob, "F", "PhotoId", desk[1]), "birth-date-only correction preserves sex and records the reason")
+report(born in {r["DateOfBirth"] for r in query(
+    "SELECT DateOfBirth FROM history.Patient WHERE PatientId = %s", [patient])}, "identity history keeps the old date")
+succeeds("Front Desk corrects only sex", desk, correction_proc, PatientId=patient,
+         RowVer=bytes(record["RowVer"]), SexAtBirth="X", ChangeReason="PatientStatement")
+report(query("SELECT DateOfBirth, SexAtBirth FROM clinical.Patient WHERE PatientId = %s", [patient])
+       == [{"DateOfBirth": corrected_dob, "SexAtBirth": "X"}], "sex-only correction preserves the birth date")
+inactive = query("INSERT clinical.Patient (FirstName, LastName, DateOfBirth, SexAtBirth, IsActive, "
+                 "AddressLine1, City, StateCode, PostalCode, Phone, ModifiedByStaffUserId) "
+                 "OUTPUT inserted.PatientId, inserted.RowVer VALUES "
+                 "(N'Test', N'Inactive', '19900101', 'U', 0, N'1 Example Road', N'Testville', 'NY', '00000', '0000000000', %s)", [desk[1]])[0]
+fails("an inactive identity cannot be corrected", 50005, desk, correction_proc,
+      **(identity | {"PatientId": inactive["PatientId"], "RowVer": bytes(inactive["RowVer"])}))
+
 sets, _ = succeeds("Front Desk lists payers", desk, "usp_Payer_List")
 payer = sets[0][0]["PayerId"]
 plan = dict(PatientId=patient, PayerId=payer, MemberId="SYN000001", SubscriberRelationship="Self",
@@ -225,6 +267,41 @@ succeeds("Billing reads an encounter header", billing, "usp_Encounter_Get", Enco
 denied_and_logged("an MA cannot start the provider's part of the visit", ma, "usp_Encounter_SetStatus",
                   EncounterId=encounter, NewStatus="InProgress")
 succeeds("an MA marks the patient roomed", ma, "usp_Encounter_SetStatus", EncounterId=encounter, NewStatus="Roomed")
+
+cancel_proc = "usp_Encounter_CancelCheckIn"
+_, cancellable = succeeds("Front Desk creates a separate check-in to cancel", desk, "usp_Encounter_CheckIn",
+                          ("NewEncounterId", "int"), PatientId=other, ProviderStaffUserId=doctor[1])
+cancel = dict(PatientId=other, EncounterId=cancellable, ChangeReason="PatientLeft")
+for role in denied_roles:
+    fails(f"{role[0]} cannot cancel a Front Desk check-in", 229, role, cancel_proc, **cancel)
+denied_and_logged("the cancellation guard refuses an actor with a different role",
+                  (desk[0], billing[1]), cancel_proc, **cancel)
+mark = audit_mark()
+fails("a check-in from a different patient cannot be cancelled", 50003, desk, cancel_proc, **(cancel | {"PatientId": patient}))
+fails("a roomed encounter cannot be cancelled by Front Desk", 50005, desk, cancel_proc,
+      **(cancel | {"PatientId": patient, "EncounterId": encounter}))
+fails("a free-text cancellation reason is refused", 50006, desk, cancel_proc, **(cancel | {"ChangeReason": "Free text"}))
+fails("a missing cancellation reason is refused", 50006, desk, cancel_proc, **(cancel | {"ChangeReason": ""}))
+report(not audit_since(mark), "refused cancellations commit no ledger rows")
+succeeds("Front Desk cancels the separate check-in", desk, cancel_proc, **cancel)
+fails("a repeated cancellation is refused", 50005, desk, cancel_proc, **cancel)
+rows = audit_since(mark)
+report(len(rows) == 1 and all(rows[0][key] == value for key, value in {
+    "StaffUserId": desk[1], "RoleCode": "FrontDesk", "EventType": "Update", "Outcome": "Success",
+    "PatientId": other, "ObjectType": "Encounter", "ObjectId": cancellable, "Detail": None, "ClientIp": None,
+}.items()), "check-in cancellation writes one minimal ledger row")
+report(query("SELECT Status, ChangeReason, ModifiedByStaffUserId FROM clinical.Encounter WHERE EncounterId = %s",
+             [cancellable]) == [{"Status": "Cancelled", "ChangeReason": "PatientLeft", "ModifiedByStaffUserId": desk[1]}]
+       and query("SELECT Status FROM history.Encounter WHERE EncounterId = %s", [cancellable]) == [{"Status": "CheckedIn"}],
+       "cancellation keeps the checked-in version and records the reason")
+for status in ("InProgress", "Signed"):
+    blocked = query("INSERT clinical.Encounter (PatientId, ProviderStaffUserId, CheckedInByStaffUserId, Status, "
+                    "SignedAt, SignedByStaffUserId, ModifiedByStaffUserId) OUTPUT inserted.EncounterId "
+                    "VALUES (%s, %s, %s, %s, CASE WHEN %s = 'Signed' THEN SYSUTCDATETIME() END, "
+                    "CASE WHEN %s = 'Signed' THEN %s END, %s)",
+                    [other, doctor[1], desk[1], status, status, status, doctor[1], desk[1]])[0]["EncounterId"]
+    fails(f"an encounter in {status} cannot be cancelled by Front Desk", 50005, desk, cancel_proc,
+          **(cancel | {"EncounterId": blocked}))
 
 _, vitals = succeeds("an MA records vitals", ma, "usp_Vitals_Save", ("SavedVitalsId", "int"),
                      EncounterId=encounter, SystolicMmHg=128, DiastolicMmHg=82, PulseBpm=72,

@@ -14,10 +14,14 @@ the procedures re-check everything and own the access rules.
 """
 
 import re
+from datetime import date
 
 from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
+from django.utils import timezone
+
+from .front_desk import CANCELLATION_REASONS, IDENTITY_REASONS, SEX_CHOICES
 
 _INT_MAX = 2**31 - 1  # SQL int
 _ASCII_DIGITS = re.compile(r"[0-9]+", re.ASCII)
@@ -190,3 +194,34 @@ class FrontDeskCheckInForm(forms.Form):
     """Typed provider ID for api.usp_Encounter_CheckIn. SQL checks the provider exists and is active."""
 
     provider_id = _IdField(label="Provider ID")
+
+
+class IdentityCorrectionForm(forms.Form):
+    row_version = RowVersionField(widget=forms.HiddenInput)
+    date_of_birth = forms.DateField(
+        label="Correct date of birth", required=False, widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    sex_at_birth = forms.ChoiceField(
+        label="Correct sex assigned at birth", required=False, widget=forms.RadioSelect,
+        choices=[("", "Keep current value"), *SEX_CHOICES],
+    )
+    change_reason = forms.ChoiceField(
+        label="How did you confirm it?", choices=IDENTITY_REASONS, widget=forms.RadioSelect,
+    )
+
+    def clean(self):
+        data = super().clean()
+        dob = data.get("date_of_birth")
+        data["sex_at_birth"] = data.get("sex_at_birth") or None
+        if dob and not date(1900, 1, 1) <= dob <= timezone.now().date():
+            self.add_error("date_of_birth", "Enter a date of birth between 1900 and today.")
+        if not self.errors and not dob and not data["sex_at_birth"]:
+            raise ValidationError("Enter a date of birth or choose a sex.")
+        return data
+
+
+class CancelCheckInForm(forms.Form):
+    encounter_id = _IdField(label="Check-in", widget=forms.Select)
+    change_reason = forms.ChoiceField(
+        label="Why are you cancelling?", choices=CANCELLATION_REASONS, widget=forms.RadioSelect,
+    )

@@ -51,7 +51,12 @@
                                 <td>{{ patient.DateOfBirth|date:"Y-m-d" }}</td>
                                 <td>{{ patient.Phone }}</td>
                                 {% if can_open_front_desk %}
-                                    <td><a href="{% url 'patients:front_desk' patient.PatientId %}">Open check-in</a></td>
+                                    <td>
+                                        <form method="post" action="{% url 'patients:open_front_desk' %}">
+                                            {% csrf_token %}
+                                            <button name="patient_id" value="{{ patient.PatientId }}">Open check-in</button>
+                                        </form>
+                                    </td>
                                 {% endif %}
                             </tr>
                         {% endfor %}

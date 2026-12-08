@@ -54,6 +54,13 @@ EXEC #as N'a call inside a caller''s transaction is refused', N'rt_frontdesk',
 EXEC #as N'INSERT ... EXEC is refused as a transaction', N'rt_frontdesk',
     N'DECLARE @a int = (SELECT Desk FROM #t); CREATE TABLE #x (PayerId int, PayerName nvarchar(100), PayerType varchar(12)); INSERT #x EXEC api.usp_Payer_List @ActingUserId = @a;', 50002;
 GO
+EXEC #as N'identity correction refuses a caller transaction', N'rt_frontdesk',
+    N'DECLARE @a int = (SELECT Desk FROM #t); BEGIN TRANSACTION;
+      EXEC api.usp_Patient_CorrectIdentity @ActingUserId = @a, @PatientId = -1, @RowVer = 0x00, @ChangeReason = N''PhotoId'';', 50002;
+EXEC #as N'check-in cancellation refuses a caller transaction', N'rt_frontdesk',
+    N'DECLARE @a int = (SELECT Desk FROM #t); BEGIN TRANSACTION;
+      EXEC api.usp_Encounter_CancelCheckIn @ActingUserId = @a, @PatientId = -1, @EncounterId = -1, @ChangeReason = N''PatientLeft'';', 50002;
+GO
 -- The implicit-transaction case is tested through a real sign-in in app/tests/check_api.py.
 -- Internal procedures and tables are out of reach ------------------------------------------------
 EXEC #as N'a runtime user cannot write audit rows through the internal procedure', N'rt_nurse',
