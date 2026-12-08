@@ -176,7 +176,7 @@ BEGIN
     COMMIT TRANSACTION;
 END;
 GO
--- Front Desk can undo check-in before another role starts rooming.
+-- Front Desk can undo a check-in until care is recorded: no active vitals, note or diagnosis yet.
 CREATE OR ALTER PROCEDURE api.usp_Encounter_CancelCheckIn
     @ActingUserId int,
     @PatientId    int,

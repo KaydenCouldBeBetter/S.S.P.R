@@ -18,10 +18,13 @@ the temporal record. SQL checks cancellation eligibility under an update lock.
 Search and registration open the workspace with an opaque, session-bound
 handle. A new selection replaces the previous Front Desk selection. The
 cancellation control lists only checked-in encounters for the selected patient.
+SQL can still refuse one once vitals, a note or a diagnosis exist; Front Desk then sees a plain
+"can no longer be cancelled" page.
 
-**Enke might ask:** What happens if rooming and cancellation race? They both
-lock the encounter before changing its status, so the second operation sees
-the first committed state.
+**Enke might ask:** What happens if charting and cancellation race? Cancellation and
+every charting write lock the encounter row first, so the second operation sees the
+first committed state: either the cancel wins and charting is refused, or care is
+recorded and the cancel is refused.
 
 ## Acceptance
 
