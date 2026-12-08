@@ -24,12 +24,12 @@ refused. The application audits role and workspace refusals. SQL audits
 ownership refusals with the procedure's existing event fields.
 
 The separate review page shows the saved note, assessment, plan and active
-diagnosis codes. Its expiring receipt binds the login, visit and reviewed
+diagnosis codes. Its five-minute receipt binds the login, visit and reviewed
 note version. SQL locks that note version when signing. Diagnosis
 corrections have their own history and audit, and the signature procedure
 does not version the diagnosis list. Marking a diagnosis in error also
 uses a single-use receipt tied to the exact correction reason. The addendum
-form claims its own receipt before appending, so repeated submissions
+form claims its own 30-minute receipt before appending, so repeated submissions
 from the same form produce one addendum.
 
 The Wave C pages use the chart's Visits list to select an encounter. The
@@ -48,6 +48,9 @@ its own transaction before it commits a write.
 - The procedure for adding or moving a post-sign diagnosis accepts an optional reason.
 - Marking a diagnosis in error has no separate cancelled-encounter check inside its existing procedure.
 - Clinical-list future-date validation uses the server's UTC date. It does not use the clinic time zone.
+- A lookup POST from a Provider without code edit controls still runs the reference search. The page hides its results.
+- The allergy duplicate-key error path (SQL Server 2601) is covered by a unit test with a simulated driver error. The live check covers SQL's duplicate-allergen conflict.
+- Unused receipts remain in `django_session` after expiry until Django's `clearsessions` command removes them.
 
 ## Verify
 

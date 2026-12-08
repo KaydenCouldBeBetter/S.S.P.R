@@ -1,5 +1,6 @@
 """Open a scoped encounter and render or submit the visit-note workflow."""
 
+from datetime import timedelta
 from secrets import token_urlsafe
 
 from django.shortcuts import redirect, render
@@ -23,6 +24,7 @@ from .vitals import VitalsConflict, VitalsInvalid, VitalsUnavailable
 
 _SESSION_VISIT = "visit_note_encounters"
 _MAX_VISITS = 5
+_ADDENDUM_RECEIPT_TTL = timedelta(minutes=30)
 _OBJECT = "VisitNote"
 _LOCKED = {"Signed", "Cancelled"}
 _DETAIL_WRITES = {
@@ -143,6 +145,7 @@ def _detail(request, target, patient_id, encounter_id):
     action = request.POST.get("action")
     search = DiagnosisSearchForm()
     results = submitted = None
+    receipt_claimed = False
     status = 200
     if request.method == "POST":
         if action == "lookup":
@@ -152,7 +155,7 @@ def _detail(request, target, patient_id, encounter_id):
             else:
                 status = 400
         elif action in _DETAIL_WRITES:
-            submitted, status = _submit_detail(request, patient_id, encounter_id, action)
+            submitted, status, receipt_claimed = _submit_detail(request, patient_id, encounter_id, action)
             if status == 200:
                 return redirect("patients:visit_review" if action == "save_review" else "patients:visit_note", **target)
         else:
@@ -170,11 +173,15 @@ def _detail(request, target, patient_id, encounter_id):
 
     if action == "add_addendum" and submitted is not None:
         context["addendum_form"] = submitted
-        if status == 400 and context["can_append"]:
-            context["addendum_receipt"] = request.POST.get("receipt")
-    elif context["can_append"] and request.method != "HEAD":
+    elif context["can_append"]:
         context["addendum_form"] = AddendumForm()
-        context["addendum_receipt"] = _issue(request, _receipt_details("visit_addendum", patient_id, encounter_id))
+
+    if context["can_append"] and request.method != "HEAD" and (action != "add_addendum" or status == 400):
+        if action == "add_addendum" and not receipt_claimed:
+            context["addendum_receipt"] = request.POST.get("receipt")
+        else:
+            details = _receipt_details("visit_addendum", patient_id, encounter_id)
+            context["addendum_receipt"] = _issue(request, details, ttl=_ADDENDUM_RECEIPT_TTL)
 
     taken_positions = {row["Sequence"] for row in context["diagnoses"]}
     return render(request, "patients/chart/visit_note.html", {
@@ -190,22 +197,24 @@ def _detail(request, target, patient_id, encounter_id):
 def _submit_detail(request, patient_id, encounter_id, action):
     form_type, write = _DETAIL_WRITES[action]
     form = form_type(request.POST)
+    claimed = False
     if not form.is_valid():
-        return form, 400
+        return form, 400, claimed
+    if action == "add_addendum":
+        details = _receipt_details("visit_addendum", patient_id, encounter_id)
+        claimed = _has_claim(request, details)
+        if not claimed:
+            form.add_error(None, "This addendum may already have been added. Check the Addenda list before entering it again.")
+            return form, 409, claimed
     try:
-        if action == "add_addendum":
-            details = _receipt_details("visit_addendum", patient_id, encounter_id)
-            if not _has_claim(request, details):
-                form.add_error(None, "This addendum form is no longer available. Reload the visit before submitting again.")
-                return form, 409
         write(request.user, encounter_id, form)
     except VitalsInvalid:
         form.add_error(None, "Check the submitted fields and try again.")
-        return form, 400
+        return form, 400, claimed
     except VitalsConflict:
         form.add_error(None, "The visit changed or this action is no longer available. Reload and try again.")
-        return form, 409
-    return form, 200
+        return form, 409, claimed
+    return form, 200, claimed
 
 
 @sensitive_variables()
@@ -271,8 +280,8 @@ def _receipt_details(action, patient_id, encounter_id, **fields):
 
 
 @sensitive_variables()
-def _issue(request, details):
-    receipt = issue_confirmation(request.user.pk, request.session.session_key, details)
+def _issue(request, details, **options):
+    receipt = issue_confirmation(request.user.pk, request.session.session_key, details, **options)
     if receipt is None:
         raise VitalsUnavailable
     return receipt

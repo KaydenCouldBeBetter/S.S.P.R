@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import RequestFactory, SimpleTestCase
@@ -42,6 +43,31 @@ class VisitNoteContractTests(SimpleTestCase):
     def test_addendum_length_matches_sql_utf16_limit(self):
         form = AddendumForm({"text": "😀" * 2001})
         self.assertFalse(form.is_valid())
+
+    def test_addendum_invalid_after_claim_gets_a_fresh_receipt(self):
+        actor = StaffUser(pk=7, role_code=Role.PROVIDER)
+        request = RequestFactory().post("/", {
+            "action": "add_addendum", "text": "Synthetic addendum", "receipt": "used-receipt",
+        })
+        request.user = actor
+        write = self.enterContext(patch.object(visit_notes, "add_addendum", side_effect=vitals.VitalsInvalid))
+        self.enterContext(patch.dict(
+            visit_views._DETAIL_WRITES, {"add_addendum": (AddendumForm, write)},
+        ))
+        self.enterContext(patch.object(visit_views, "_has_claim", return_value=True))
+        self.enterContext(patch.object(visit_views, "_visit_context", return_value={
+            "visit_note": {}, "diagnoses": [], "can_edit_note": False, "can_append": True,
+        }))
+        issue = self.enterContext(patch.object(visit_views, "_issue", return_value="fresh-receipt"))
+        render = self.enterContext(patch.object(visit_views, "render"))
+
+        visit_views._detail(request, {"handle": "patient-handle", "visit": "visit-handle"}, 3, 5)
+
+        context = render.call_args.args[2]
+        self.assertEqual(render.call_args.kwargs["status"], 400)
+        self.assertEqual(context["addendum_form"]["text"].value(), "Synthetic addendum")
+        self.assertEqual(context["addendum_receipt"], "fresh-receipt")
+        self.assertEqual(issue.call_args.kwargs["ttl"], timedelta(minutes=30))
 
     def test_takeover_reason_requires_ten_characters(self):
         self.assertFalse(TakeoverForm({"reason": "  Short  "}).is_valid())

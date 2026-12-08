@@ -8,6 +8,7 @@ from clinical_fixtures import Role, check, encounter, events, finish, patient, p
 from django.contrib.sessions.models import Session
 from django.urls import resolve, reverse
 from django.utils import timezone
+from patients.registration_confirmation import issue_confirmation
 
 
 def visits(client, patient_id):
@@ -39,6 +40,11 @@ def receipt(response):
     if response.status_code != 200 or not match:
         sys.exit("FAIL confirmation page contains a receipt")
     return match[1].decode()
+
+
+def has_receipt_lifetime(token, minutes):
+    remaining = Session.objects.get(session_key=token).expire_date - timezone.now()
+    return timedelta(minutes=minutes - 1) < remaining <= timedelta(minutes=minutes)
 
 
 def error(response, status, content):
@@ -96,10 +102,15 @@ check(nurse_draft.status_code == 200 and b"Synthetic private note" in nurse_draf
       and b"Save draft" not in nurse_draft.content and b"Find diagnosis" not in nurse_draft.content,
       "Nurse can read an unsigned draft without write controls")
 early_text = "Synthetic addendum on an unsigned visit"
-early = post(owner_client, owner_url, action="add_addendum", text=early_text)
-check(error(early, 409, early_text.encode())
+early_token = issue_confirmation(owner.pk, owner_client.session.session_key, {
+    "action": "visit_addendum", "patient_id": patient_id, "encounter_id": encounter_id,
+})
+early = post(owner_client, owner_url, action="add_addendum", text=early_text, receipt=early_token)
+check(error(early, 409, b"The visit changed or this action is no longer available.")
+      and early_text.encode() in early.content
+      and not Session.objects.filter(session_key=early_token).exists()
       and query("SELECT COUNT(*) FROM clinical.EncounterAddendum WHERE EncounterId = %s", encounter_id) == [(0,)],
-      "unsigned addendum is refused with a private bound form and no write")
+      "SQL rejects an unsigned addendum after its valid receipt is consumed and no addendum is stored")
 readonly = cover_client.get(cover_url)
 check(readonly.status_code == 200 and b"Synthetic private note" in readonly.content
       and b"Take over this visit" in readonly.content and b"Save draft" not in readonly.content
@@ -162,6 +173,7 @@ check(error(stale_draft, 409, b"Synthetic unsaved stale draft"), "stale draft co
 reviewed_version = version(encounter_id)
 review = cover_client.get(review_url)
 old_receipt = receipt(review)
+check(has_receipt_lifetime(old_receipt, 5), "sign review receipt keeps its five-minute lifetime")
 check(b"Synthetic covering note" in review.content and b"Synthetic plan" in review.content
       and b"I10" in review.content and reviewed_version.encode() in review.content,
       "review shows the saved draft, active diagnoses and the exact note version")
@@ -209,11 +221,13 @@ check(post(owner_client, correction_url, action="confirm", receipt=mark_token, *
 check(post(owner_client, owner_url, action="save_diagnosis", diagnosis_code="E11.9", sequence=1).status_code == 302,
       "a different Provider can add a corrected diagnosis after signature")
 token = receipt(owner_client.get(owner_url))
+check(has_receipt_lifetime(token, 30), "addendum receipt has a 30-minute lifetime")
 addendum = {"action": "add_addendum", "text": "Synthetic dated addendum", "receipt": token}
 check(post(owner_client, owner_url, **addendum).status_code == 302,
       "a different Provider can append an addendum after signature")
 repeat = post(owner_client, owner_url, **addendum)
-check(error(repeat, 409, b"Synthetic dated addendum")
+check(error(repeat, 409, b"This addendum may already have been added. Check the Addenda list before entering it again.")
+      and b"Synthetic dated addendum" in repeat.content
       and query("SELECT COUNT(*) FROM clinical.EncounterAddendum WHERE EncounterId = %s", encounter_id) == [(1,)],
       "double-submitted addendum preserves input and commits exactly one append")
 addendum_id, = query("SELECT AddendumId FROM clinical.EncounterAddendum WHERE EncounterId = %s", encounter_id)[0]
