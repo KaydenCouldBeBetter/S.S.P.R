@@ -266,13 +266,40 @@ class ReportPageTests(SimpleTestCase):
         strict.cookies = self.client.cookies
         self.assertEqual(strict.post(url, {"action": "change"}).status_code, 403, "Change patient needs CSRF")
         self.assertEqual(self.client.get(chosen.url).status_code, 200)
-        changed = self.client.post(url, {"action": "change"})
+        handle = chosen.url.rstrip("/").rsplit("/", 1)[1]
+        self.assertContains(page, f'name="handle" value="{handle}"')
+        self.assertEqual(self.client.post(url, {"action": "change"}).status_code, 302)
+        self.assertEqual(self.client.get(chosen.url).status_code, 200, "Change patient without the handle clears nothing")
+        changed = self.client.post(url, {"action": "change", "handle": handle})
         self.assertEqual((changed.status_code, changed.url), (302, url))
         self.assertEqual(self.client.get(chosen.url).status_code, 404)
         again = self.client.post(url, {"action": "choose", "offer": offer})
         self.assertEqual(again.status_code, 302, "replaying the offer in the same session re-selects the same patient")
         self.assertNotEqual(again.url, chosen.url)
         self.assertContains(self.client.get(again.url), "Sample, Example · 11/02/1958")
+
+    def test_change_patient_from_a_stale_tab_keeps_the_newer_selection(self):
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        second = {**_PATIENT, "PatientId": 9, "FirstName": "Other", "LastName": "Sampleton"}
+        self.patch_service("find_patients", return_value=[_PATIENT, second])
+        url = reverse("reports:access_by_patient")
+        found = self.client.post(url, {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"})
+        offer_a, offer_b = re.findall(r'name="offer" value="([^"]+)"', found.content.decode())
+        tab_a = self.client.post(url, {"action": "choose", "offer": offer_a}).url
+        tab_b = self.client.post(url, {"action": "choose", "offer": offer_b}).url
+        handle_a = tab_a.rstrip("/").rsplit("/", 1)[1]
+        self.assertEqual(self.client.post(url, {"action": "change", "handle": handle_a}).status_code, 302)
+        self.assertContains(self.client.get(tab_b), "Sampleton, Other · 11/02/1958")
+        self.assertEqual(self.client.get(tab_a).status_code, 404)
+
+    def test_a_report_request_drops_the_legacy_offer_key(self):
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        session = self.client.session
+        session["report_patient_choices"] = {"report": "RPT-6", "patients": {"8": "Sample, Example · 11/02/1958"}}
+        session.save()
+        self.assertIn("report_patient_choices", self.client.session)
+        self.client.get(reverse("reports:access_by_patient"))
+        self.assertNotIn("report_patient_choices", self.client.session)
 
     def test_results_are_not_stored_in_the_session(self):
         self.actor.role_code = Role.PRACTICE_MANAGER
@@ -309,6 +336,13 @@ class SelectionTests(SimpleTestCase):
             session.save()
         request.session = session
         return request
+
+    def test_offer_payload_has_exactly_the_documented_fields(self):
+        request = self.request()
+        payload = signing.loads(selection.offer_token(request, "RPT-9", _PATIENT), salt="reports.patient-offer.RPT-9")
+        self.assertEqual(set(payload), {"staff", "session", "report", "patient", "label"})
+        self.assertEqual((payload["staff"], payload["report"], payload["patient"], payload["label"]),
+                         (7, "RPT-9", 8, "Sample, Example · 11/02/1958"))
 
     def test_a_valid_offer_selects_its_patient_and_can_be_replayed_in_the_same_session(self):
         request = self.request()
@@ -348,5 +382,7 @@ class SelectionTests(SimpleTestCase):
         self.assertIsNone(selection.selected_patient(session, "RPT-6", "x" * 24))
         newer = selection.select(session, "RPT-6", 8, "Sample, Example · 11/02/1958")
         self.assertIsNone(selection.selected_patient(session, "RPT-6", handle))
-        selection.forget(session, "RPT-6")
+        selection.forget(session, "RPT-6", handle)
+        self.assertEqual(selection.selected_patient(session, "RPT-6", newer)[0], 8, "a stale handle clears nothing")
+        selection.forget(session, "RPT-6", newer)
         self.assertIsNone(selection.selected_patient(session, "RPT-6", newer))

@@ -80,6 +80,7 @@ def _report_view(report):
     def decorate(view):
         @csrf_protect
         def protected(request, *args, **kwargs):
+            selection.drop_legacy(request.session)
             try:
                 return view(request, *args, **kwargs)
             except (service.ReportDenied, service.ReportNotFound, service.ReportInvalid,
@@ -282,7 +283,7 @@ def _patient_picker(request, report):
         handle = selection.select(request.session, report.code, *offered)
         return redirect(f"{report.url_name}_selected", handle=handle)
     if action == "change":
-        selection.forget(request.session, report.code)
+        selection.forget(request.session, report.code, request.POST.get("handle"))
         return redirect(report.url_name)
     if action not in (None, "find"):
         return _response("Choose a report action.", 400)

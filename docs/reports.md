@@ -84,9 +84,20 @@ or comes from another user, session or report is refused. Replaying a valid toke
 session only re-selects the patient it offered. The choice, with the name and birth date shown on
 the page, is stored in the encrypted session under an opaque handle, as the chart does. The URL holds
 only the handle, and a handle never works in another session. Opening the search page never retires
-the handle. **Change patient** is a CSRF-protected POST that does. Two overlapping requests in the
-same session can still race, so retiring the old handle is best effort; this affects only the user's
-own session. On RPT-7, a patient name opens RPT-6 for that patient through the same kind of token.
+the handle. **Change patient** is a CSRF-protected POST that sends the handle on screen. It clears the
+selection only if that handle is still current, so a stale tab can't clear a newer choice. Two
+overlapping requests in the same session can still race, so retiring the old handle is best effort;
+this affects only the user's own session. On RPT-7, a patient name opens RPT-6 for that patient
+through the same kind of token. A report request also removes search results that sessions from
+before the signed offers still hold.
+
+**Signed, not encrypted:** the token protects its contents from being changed, but anyone holding it
+can read them. It carries exactly five fields: the staff ID, the report code, the session digest, the
+patient ID, and the name-and-birth-date label shown after choosing. A test pins that field list. This
+is acceptable because the token travels only in the CSRF-protected POST body of the page that already
+shows that name and birth date to the same authorized staff member. It never appears in a URL, log,
+error message or audit text. Dropping the label would need a second audited lookup after choosing,
+or new server-side storage.
 
 RPT-6 writes `ReportRun` with the patient's ID, so reviewing a record's access log is itself on that
 record's log.

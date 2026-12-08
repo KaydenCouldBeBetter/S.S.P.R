@@ -4,6 +4,7 @@
     <dd class="no-print">
         <form method="post" action="{% url report.url_name %}">
             {% csrf_token %}
+            <input type="hidden" name="handle" value="{{ handle }}">
             <button class="link-button" name="action" value="change">Change patient</button>
         </form>
     </dd>

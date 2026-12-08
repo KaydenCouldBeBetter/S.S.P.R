@@ -13,6 +13,8 @@ from django.core import signing
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 _SELECTED = "report_patient"
+# Results stored by an earlier version of this module; no longer used.
+_LEGACY_CHOICES = "report_patient_choices"
 OFFER_MAX_AGE = 300
 
 
@@ -80,11 +82,22 @@ def select(session, report_code, patient_id, label):
     return handle
 
 
-def forget(session, report_code):
-    """Drop this report's chosen patient, so its old handle stops working."""
+def forget(session, report_code, handle):
+    """Drop this report's chosen patient only if it is still the one behind this handle.
+
+    A stale tab's Change patient therefore cannot clear a newer selection.
+    """
     selected = dict(session.get(_SELECTED) or {})
-    if selected.pop(report_code, None) is not None:
+    chosen = selected.get(report_code)
+    if chosen is not None and isinstance(handle, str) and constant_time_compare(handle, chosen["handle"]):
+        del selected[report_code]
         session[_SELECTED] = selected
+
+
+def drop_legacy(session):
+    """Remove search results that older sessions stored before offers were signed."""
+    if _LEGACY_CHOICES in session:
+        del session[_LEGACY_CHOICES]
 
 
 def selected_patient(session, report_code, handle):

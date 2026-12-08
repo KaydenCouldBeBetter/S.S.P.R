@@ -365,7 +365,7 @@ manager.get(access_url)
 check(manager.get(chosen.url).status_code == 200, "opening the search page does not retire the handle")
 check(manager.client.post(access_url, {"action": "change"}).status_code == 403
       and manager.get(chosen.url).status_code == 200, "Change patient requires CSRF")
-changed = manager.post(access_url, action="change")
+changed = manager.post(access_url, action="change", handle=chosen.url.rstrip("/").rsplit("/", 1)[1])
 check(changed.status_code == 302 and changed.url == access_url and manager.get(chosen.url).status_code == 404,
       "Change patient retires the old handle")
 
