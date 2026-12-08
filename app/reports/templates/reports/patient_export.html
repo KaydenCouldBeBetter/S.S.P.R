@@ -1,0 +1,25 @@
+{% extends "reports/base.html" %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block main %}
+<p class="no-print"><a href="{% url 'reports:index' %}">Back to reports</a></p>
+<h1>{{ report.title }}</h1>
+<p class="intro">For a patient's request to access their record (45 CFR 164.524). The export is recorded with your name and the time.</p>
+{% include "reports/_selected_patient.html" %}
+<dl class="facts">
+    <div><dt>Includes</dt><dd>Demographics, problems, medications with history, allergies, visits with notes, addenda, diagnoses, vitals, amendments. Entries marked in error are included and labelled.</dd></div>
+    <div><dt>Not included</dt><dd>Insurance</dd></div>
+</dl>
+{% if form.errors %}<div class="error-summary" role="alert"><h2>Check the date</h2>{{ form.request_received.errors }}</div>{% endif %}
+<form method="post" action="{{ request.path }}" autocomplete="off">
+    {% csrf_token %}
+    <div class="field">
+        <label for="{{ form.request_received.id_for_label }}">{{ form.request_received.label }}</label>
+        {{ form.request_received }}
+        <p class="helptext">{{ form.request_received.help_text }}</p>
+    </div>
+    <div class="actions">
+        <button class="button" type="submit" name="action" value="create">Create printable record</button>
+        <a href="{% url 'reports:index' %}">Cancel</a>
+    </div>
+</form>
+{% endblock %}

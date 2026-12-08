@@ -5,8 +5,15 @@ nothing else. It calls the nine existing `rpt` procedures; it adds no SQL, grant
 
 | Report | Page | Roles |
 |---|---|---|
+| RPT-1 Follow-up due | `/reports/follow-up-due/` | Provider, Nurse |
+| RPT-2 Blood pressure above goal | `/reports/blood-pressure/` | Provider, Nurse |
 | RPT-3 Encounters for billing, with CSV | `/reports/billing-encounters/` | Billing |
+| RPT-4 Signed visits missing codes | `/reports/missing-codes/` | Billing, Provider |
+| RPT-5 Visit volume, table and bar chart | `/reports/visit-volume/` | Practice Manager |
+| RPT-6 Who opened a patient's record | `/reports/access-by-patient/` | Practice Manager |
+| RPT-7 What a staff member accessed | `/reports/access-by-user/` | Practice Manager |
 | RPT-8 Security events | `/reports/security-events/` | Practice Manager, System Admin |
+| RPT-9 Printable patient record | `/reports/patient-export/` | Provider, Practice Manager |
 
 ## How a run works
 
@@ -17,11 +24,14 @@ nothing else. It calls the nine existing `rpt` procedures; it adds no SQL, grant
    from an active, MFA-verified staff member. Rate limiting those requests is out of scope.
 2. The page opens with filters only. **Run report** is a CSRF-protected POST, so dates, providers and
    event types never appear in a URL or the access log, and loading a page writes nothing.
-3. Django validates the filters with the same limits as SQL (RPT-3: up to 92 days; RPT-8: up to six
-   years and the nine security event types). Dates must fall in 2000–2099, because SQL adds a day to
-   the end date. Error messages never repeat a submitted value. Blank dates are sent as NULL so the procedure's
-   practice-local defaults apply (RPT-3 today, RPT-8 the last 30 days).
-4. `reports/service.py` picks the role's runtime connection (`rt_billing`, `rt_manager`, `rt_sysadmin`),
+3. Django validates the filters with the same limits as SQL: RPT-3 up to 92 days, RPT-4 up to
+   1,100 days, RPT-5 up to 36 months, RPT-6 to RPT-8 up to six years, and RPT-8's nine event
+   types. RPT-1 allows 1 to 60 months and RPT-2 goals of 90–200 over 50–130. Dates must fall in
+   2000–2099, because SQL adds a day or a month to them. Error messages never repeat a submitted
+   value. Blank filters are sent as NULL, so the procedure's practice defaults apply. For example,
+   RPT-2 then uses the practice's blood pressure goal instead of a value fixed in Django.
+4. `reports/service.py` picks the role's runtime connection (`rt_provider`, `rt_nurse`, `rt_billing`,
+   `rt_manager`, `rt_sysadmin`),
    refuses to run inside a Django transaction, binds every value as a driver parameter, and drains and
    checks every result set. The procedure writes `ReportRun` and commits before it returns rows.
 5. Database errors become plain-text 403, 400, 404 or 503 responses. Driver messages are dropped.
@@ -47,6 +57,40 @@ the same rows with those values withheld by SQL. As a second check, the service 
 System Admin result that contains any patient value. The System Admin reaches this page from
 **Security events** in the Accounts navigation.
 
+## Clinical lists (RPT-1, RPT-2, RPT-4)
+
+For a Provider or Nurse, a patient name submits the chart's existing `open_chart` form. The chart
+opens behind its opaque session handle and writes its own view event. Billing sees RPT-4 names as
+plain text. A Provider's RPT-4 starts filtered to their own visits. **Print this list** opens the
+browser's print dialog; the print stylesheet hides the navigation and filters and adds the report
+name, run time and user.
+
+## Visit volume (RPT-5)
+
+The page shows a stacked bar per month, with established visits at the bottom and new-patient visits
+on top. The bars are server-rendered inline SVG with no JavaScript library. The table below holds the
+same numbers, with providers as columns. The procedure returns no patient identifiers.
+
+## Choosing a patient (RPT-6, RPT-9)
+
+Staff enter a last name and a date of birth, both required. The Practice Manager's search runs
+through `api.usp_Patient_Lookup`, their only patient procedure. A Provider's runs through the existing
+patient search. Both write a `Search` ledger row. Only a patient from those results can be chosen.
+The choice, with the name and birth date shown on the page, is stored in the encrypted session
+under an opaque handle, as the chart does. The URL holds only the handle. On RPT-7, a patient name opens RPT-6 for that patient. It reuses the rows of the
+RPT-7 run that was just audited.
+
+RPT-6 writes `ReportRun` with the patient's ID, so reviewing a record's access log is itself on that
+record's log.
+
+## Printable record (RPT-9)
+
+After choosing the patient, staff can enter the date the request arrived. It only shows the 30-day
+deadline and isn't saved. **Create printable record** runs `rpt.usp_PatientExport`, which writes one
+`Export` row naming the patient. The page has no navigation, includes entries marked in error with
+their labels, and leaves out insurance. **Print or save as PDF** opens the browser's print dialog.
+The PDF is made by the browser, so Django never stores a file.
+
 ## Home and navigation
 
 Billing and the Practice Manager land on Reports after sign-in. The Practice Manager has no patient
@@ -58,6 +102,20 @@ search grant. Patient search and the chart show a Reports link only to roles tha
 - `python app/tests/check_reports.py` signs in with real MFA as each role on a disposable database.
   It checks CSRF, role refusals and their ledger rows, the `ReportRun` filters, CSV contents and
   formula neutralization, the five-second report limit, and that no patient value appears in any URL.
+
+## Known gaps against the Figma frames
+
+- The practice name isn't shown on printed pages. It is in `app.PracticeSetting`, and no runtime role
+  can read that table.
+- RPT-6 has no after-hours column, and its user names don't link to RPT-7. The procedure returns
+  neither the flag nor staff IDs.
+- RPT-4 has no **Add codes** link: there is no web page for diagnosis codes yet.
+- The RPT-1 problem filter is a code box (for example, `I10`), not a list. Nurses have no procedure
+  that lists diagnosis codes.
+- The patient line shows name and date of birth without the MRN. The Practice Manager's lookup
+  doesn't return an MRN.
+- RPT-1, RPT-2 and RPT-9 show UTC dates for visit and reading times. The procedures return UTC
+  for those columns.
 
 **Enke might ask:** "Billing downloads a CSV and emails it. How would you know?" You can't see what
 happens after the download. The ledger shows who ran RPT-3, when and with which filters, and

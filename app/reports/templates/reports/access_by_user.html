@@ -1,0 +1,49 @@
+{% extends "reports/base.html" %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block main %}
+<p class="no-print"><a href="{% url 'reports:index' %}">Back to reports</a></p>
+<h1>{{ report.title }}</h1>
+{% include "reports/_filters.html" %}
+{% if ran %}
+    {% include "reports/_print_meta.html" %}
+    <div class="result-heading"><h2>{{ staff_name }} opened {{ rows|length }} patient record{{ rows|length|pluralize }} {% if filters.from_date and filters.to_date %}from {{ filters.from_date|date:"m/d/Y" }} to {{ filters.to_date|date:"m/d/Y" }}{% elif filters.from_date or filters.to_date %}in the chosen dates{% else %}in the last 30 days{% endif %}</h2></div>
+    <ul class="tiles">
+        <li><span>Views</span><strong>{{ summary.views }}</strong></li>
+        <li><span>Changes</span><strong>{{ summary.changes }}</strong></li>
+        <li><span>Emergency access</span><strong>{{ summary.emergency }}</strong></li>
+        <li><span>Denied</span><strong>{{ summary.denied }}</strong></li>
+        <li><span>After hours</span><strong>{{ summary.after_hours }}</strong></li>
+    </ul>
+    {% if rows %}
+        <p class="muted">Per patient: emergency access first, then after-hours activity, then most actions. After hours means outside office hours or on a weekend. Select a name to see every event for that patient.</p>
+        <div class="table">
+            <table>
+                <thead><tr>
+                    <th scope="col">Patient</th><th scope="col">DOB</th><th scope="col" class="number">Views</th><th scope="col" class="number">Changes</th>
+                    <th scope="col" class="number">Denied</th><th scope="col" class="number">After hours</th><th scope="col" class="number">Emergency access</th><th scope="col">Last access</th>
+                </tr></thead>
+                <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <td>
+                            <form method="post" action="{% url 'reports:access_by_patient' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="choose">
+                                <button class="link-button" name="patient_id" value="{{ row.PatientId }}">{{ row.LastName }}, {{ row.FirstName }}</button>
+                            </form>
+                        </td>
+                        <td>{{ row.DateOfBirth|date:"m/d/Y" }}</td>
+                        <td class="number">{{ row.Views }}</td><td class="number">{{ row.Changes }}</td><td class="number">{{ row.Denied }}</td>
+                        <td class="number">{{ row.AfterHoursActions }}</td><td class="number">{{ row.BreakGlassUses }}</td>
+                        <td>{{ row.LastAtLocal|date:"m/d/Y g:i A" }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include "reports/_print_button.html" %}
+    {% else %}
+        <div class="empty"><p>This staff member opened no patient records in these dates. Try a wider date range.</p></div>
+    {% endif %}
+{% endif %}
+{% endblock %}

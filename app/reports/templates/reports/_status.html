@@ -1,0 +1,1 @@
+{% if row.Status == "EnteredInError" %}<span class="status-error">Entered in error{% if row.ChangeReason %}: {{ row.ChangeReason }}{% endif %}</span>{% else %}{{ row.Status }}{% endif %}

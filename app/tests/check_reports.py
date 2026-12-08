@@ -135,12 +135,34 @@ encounter_id = query(
     "OUTPUT inserted.EncounterId VALUES (%s, %s, %s, %s)",
     patient_id, provider.pk, clerk.pk, clerk.pk,
 )[0][0]
+query(
+    "INSERT clinical.Problem (PatientId, DiagnosisCode, ModifiedByStaffUserId) OUTPUT inserted.ProblemId "
+    "VALUES (%s, %s, %s)", patient_id, "I10", clerk.pk,
+)
+query(
+    "INSERT clinical.Vitals (EncounterId, SystolicMmHg, DiastolicMmHg, TakenByStaffUserId, ModifiedByStaffUserId) "
+    "OUTPUT inserted.VitalsId VALUES (%s, %s, %s, %s, %s)", encounter_id, 182, 110, breakglass_nurse.pk,
+    breakglass_nurse.pk,
+)
+follow_up_name = f"Followup Fixture {secrets.token_hex(3)}"
+follow_up_id = query(
+    "INSERT clinical.Patient (FirstName, LastName, DateOfBirth, SexAtBirth, AddressLine1, City, "
+    "StateCode, PostalCode, Phone, ModifiedByStaffUserId) OUTPUT inserted.PatientId "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+    "Synthetic", follow_up_name, date(1971, 7, 22), "U", "2 Example Road", "Testville", "NY", "00000", "0000000000",
+    clerk.pk,
+)[0][0]
+query(
+    "INSERT clinical.Problem (PatientId, DiagnosisCode, ModifiedByStaffUserId) OUTPUT inserted.ProblemId "
+    "VALUES (%s, %s, %s)", follow_up_id, "I10", clerk.pk,
+)
 with connections["rt_nurse"].cursor() as cursor:
     cursor.execute(
         "EXEC api.usp_BreakGlass_Start @ActingUserId = %s, @PatientId = %s, @Reason = %s;",
         (breakglass_nurse.pk, patient_id, "Synthetic unresponsive patient reason"),
     )
-private_values = (last_name, birth_date.isoformat(), birth_date.strftime("%m/%d/%Y"), "Report Fixture")
+private_values = (last_name, birth_date.isoformat(), birth_date.strftime("%m/%d/%Y"), "Report Fixture",
+                  follow_up_name, "Followup", "1971-07-22")
 
 index = reverse("reports:index")
 billing_url = reverse("reports:billing_encounters")
@@ -235,6 +257,117 @@ denied(admin, billing_url, "RPT-3", "the System Admin is refused RPT-3")
 before = events(admin.actor)
 check(admin.post(events_url, action="run", from_date="2026-12-05", to_date="2026-12-01").status_code == 400
       and new_events(admin.actor, before) == [], "backwards dates are refused before SQL")
+
+# Clinical lists: RPT-1, RPT-2 and RPT-4 ---------------------------------------------------------------
+chart_open = reverse("patients:open_chart").encode()
+listing = nurse.get(index)
+check(all(title in listing.content for title in (b"Follow-up due", b"Blood pressure above goal"))
+      and b"Signed visits missing codes" not in listing.content, "the Nurse's index lists RPT-1 and RPT-2 only")
+before = events(nurse.actor)
+result, elapsed = nurse.timed_post(reverse("reports:follow_up_due"), action="run", diagnosis_code="i10")
+logged = new_events(nurse.actor, before)
+check(result.status_code == 200 and follow_up_name.encode() in result.content and chart_open in result.content
+      and last_name.encode() not in result.content,
+      "RPT-1 lists the chronic patient with no visit and links the chart, not the recently seen one")
+check(len(logged) == 1 and logged[0][:5] == ("ReportRun", "Success", "RPT-1", None, None)
+      and logged[0][5] == "months=6; code=I10; provider=any", "RPT-1 records its filters once")
+check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-1 page under five seconds ({elapsed:.3f} s)")
+before = events(nurse.actor)
+result, elapsed = nurse.timed_post(reverse("reports:blood_pressure"), action="run",
+                                   goal_systolic=140, goal_diastolic=90, provider_id=provider.pk)
+check(result.status_code == 200 and last_name.encode() in result.content and b"182/110 \xc2\xb7 both above" in result.content
+      and [row[:3] for row in new_events(nurse.actor, before)] == [("ReportRun", "Success", "RPT-2")],
+      "RPT-2 shows the reading above 140/90 and records one run")
+check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-2 page under five seconds ({elapsed:.3f} s)")
+denied(nurse, reverse("reports:missing_codes"), "RPT-4", "a Nurse is refused RPT-4")
+denied(nurse, reverse("reports:patient_export"), "RPT-9", "a Nurse is refused RPT-9")
+denied(billing, reverse("reports:follow_up_due"), "RPT-1", "Billing is refused RPT-1")
+
+query(
+    "UPDATE clinical.Encounter SET Status = 'Signed', SignedAt = SYSUTCDATETIME(), SignedByStaffUserId = %s "
+    "OUTPUT inserted.EncounterId WHERE EncounterId = %s", provider.pk, encounter_id,
+)
+doctor = Session(Role.PROVIDER)
+listing = doctor.get(index)
+check(all(title in listing.content for title in (b"Follow-up due", b"Blood pressure above goal",
+                                                   b"Signed visits missing codes", b"Export a patient"))
+      and b"Encounters for billing" not in listing.content, "the Provider's index lists RPT-1, 2, 4 and 9")
+before = events(doctor.actor)
+result, elapsed = doctor.timed_post(reverse("reports:missing_codes"), action="run", provider_id=provider.pk)
+check(result.status_code == 200 and last_name.encode() in result.content and chart_open in result.content
+      and [row[:3] for row in new_events(doctor.actor, before)] == [("ReportRun", "Success", "RPT-4")],
+      "RPT-4 lists the signed visit without codes and links the chart for a Provider")
+check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-4 page under five seconds ({elapsed:.3f} s)")
+result = billing.post(reverse("reports:missing_codes"), action="run", provider_id=provider.pk)
+check(result.status_code == 200 and last_name.encode() in result.content and chart_open not in result.content,
+      "Billing sees RPT-4 with plain names")
+denied(doctor, reverse("reports:visit_volume"), "RPT-5", "a Provider is refused RPT-5")
+
+# Practice Manager: RPT-5, RPT-6, RPT-7 and RPT-9 -------------------------------------------------------
+before = events(manager.actor)
+result, elapsed = manager.timed_post(reverse("reports:visit_volume"), action="run", provider_id=provider.pk)
+check(result.status_code == 200 and b"<svg" in result.content and b"Reportdoc" in result.content
+      and b"New patients were 100% of visits" in result.content and last_name.encode() not in result.content,
+      "RPT-5 shows the bar chart and table with no patient identifiers")
+check([row[:3] for row in new_events(manager.actor, before)] == [("ReportRun", "Success", "RPT-5")],
+      "RPT-5 records one run")
+check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-5 page under five seconds ({elapsed:.3f} s)")
+
+access_url = reverse("reports:access_by_patient")
+before = events(manager.actor)
+found = manager.post(access_url, action="find", last_name_prefix=last_name, date_of_birth=birth_date.isoformat())
+check(found.status_code == 200 and last_name.encode() in found.content
+      and new_events(manager.actor, before) == [("Search", "Success", "PatientLookup", None, None, "results=1")],
+      "the Practice Manager finds the patient by name and birth date through the audited lookup")
+check(manager.post(access_url, action="choose", patient_id=follow_up_id).status_code == 400,
+      "a patient outside the lookup results cannot be chosen")
+chosen = manager.post(access_url, action="choose", patient_id=patient_id)
+check(chosen.status_code == 302 and re.fullmatch(r"/reports/access-by-patient/[-\w]{24}/", chosen.url),
+      "the chosen patient travels as an opaque session handle")
+before = events(manager.actor)
+result, elapsed = manager.timed_post(chosen.url, action="run")
+logged = new_events(manager.actor, before)
+check(result.status_code == 200 and b"Synthetic unresponsive patient reason" in result.content
+      and breakglass_nurse.username.encode() in result.content, "RPT-6 shows who opened the record and why")
+check(len(logged) == 1 and logged[0][:4] == ("ReportRun", "Success", "RPT-6", patient_id),
+      "RPT-6 records the review with the patient")
+check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-6 page under five seconds ({elapsed:.3f} s)")
+
+before = events(manager.actor)
+result, elapsed = manager.timed_post(reverse("reports:access_by_user"), action="run", staff_user_id=breakglass_nurse.pk)
+logged = new_events(manager.actor, before)
+check(result.status_code == 200 and last_name.encode() in result.content
+      and b"<span>Emergency access</span><strong>1</strong>" in result.content,
+      "RPT-7 lists the patient the user opened with the emergency access count")
+check(len(logged) == 1 and logged[0][:5] == ("ReportRun", "Success", "RPT-7", None, breakglass_nurse.pk),
+      "RPT-7 records the run with the staff member reviewed")
+check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-7 page under five seconds ({elapsed:.3f} s)")
+linked = manager.post(access_url, action="choose", patient_id=patient_id)
+check(linked.status_code == 302 and linked.url.startswith("/reports/access-by-patient/"),
+      "a patient name on RPT-7 opens RPT-6 for that patient")
+
+
+def export_record(session, description):
+    export_url = reverse("reports:patient_export")
+    session.post(export_url, action="find", last_name_prefix=last_name, date_of_birth=birth_date.isoformat())
+    selected = session.post(export_url, action="choose", patient_id=patient_id)
+    confirm = session.get(selected.url)
+    before = events(session.actor)
+    record, elapsed = session.timed_post(selected.url, action="create", request_received=date.today().isoformat())
+    logged = new_events(session.actor, before)
+    check(confirm.status_code == 200 and b"Create printable record" in confirm.content
+          and record.status_code == 200 and b"Print or save as PDF" in record.content
+          and last_name.encode() in record.content and b"+SYN0001" not in record.content
+          and "no-store" in record["Cache-Control"], f"{description} gets a printable record without insurance")
+    check(logged == [("Export", "Success", "RPT-9", patient_id, patient_id, None)],
+          f"{description}'s export writes one Export row naming the patient")
+    check(elapsed < REPORT_LIMIT_SECONDS, f"{description}'s RPT-9 record under five seconds ({elapsed:.3f} s)")
+
+
+export_record(manager, "the Practice Manager")
+export_record(doctor, "the Provider")
+check(any(row[:3] == ("Search", "Success", "Patient") for row in events(doctor.actor)),
+      "the Provider chose the patient through the audited patient search")
 
 check(visited and not any(value in url for url in visited for value in (*private_values, str(patient_id))),
       f"no patient name, birth date or ID appears in any of {len(visited)} URLs")

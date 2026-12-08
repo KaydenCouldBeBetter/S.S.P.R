@@ -186,11 +186,140 @@ class ReportServiceTests(SimpleTestCase):
         with self.assertRaises(service.ReportUnavailable):
             service.audit_report_denial(self.actor, "RPT-8")
 
-    def test_reports_for_lists_only_the_roles_reports(self):
-        self.assertEqual(service.reports_for(StaffUser(role_code=Role.BILLING)), [service.BILLING_ENCOUNTERS])
-        self.assertEqual(service.reports_for(StaffUser(role_code=Role.SYSTEM_ADMIN)), [service.SECURITY_EVENTS])
-        self.assertEqual(service.reports_for(StaffUser(role_code=Role.FRONT_DESK)), [])
+    def test_reports_for_matches_the_grant_matrix(self):
+        expected = {
+            Role.PROVIDER: ["RPT-1", "RPT-2", "RPT-4", "RPT-9"],
+            Role.NURSE: ["RPT-1", "RPT-2"],
+            Role.BILLING: ["RPT-3", "RPT-4"],
+            Role.PRACTICE_MANAGER: ["RPT-5", "RPT-6", "RPT-7", "RPT-8", "RPT-9"],
+            Role.SYSTEM_ADMIN: ["RPT-8"],
+            Role.MEDICAL_ASSISTANT: [],
+            Role.FRONT_DESK: [],
+        }
+        for role, codes in expected.items():
+            with self.subTest(role=role):
+                self.assertEqual([report.code for report in service.reports_for(StaffUser(role_code=role))], codes)
         self.assertEqual(service.reports_for(AnonymousUser()), [])
+
+    def test_each_report_binds_its_named_parameters_on_the_role_connection(self):
+        cases = (
+            (Role.NURSE, "rt_nurse", service.follow_up_due, {"months": 6, "diagnosis_code": "I10", "provider_id": 3},
+             "EXEC rpt.usp_FollowUpDue @ActingUserId = %s, @Months = %s, @DiagnosisCode = %s, "
+             "@ProviderStaffUserId = %s, @ClientIp = %s;", (7, 6, "I10", 3, None)),
+            (Role.PROVIDER, "rt_provider", service.blood_pressure_above_goal,
+             {"goal_systolic": 140, "goal_diastolic": 90},
+             "EXEC rpt.usp_BloodPressureAboveGoal @ActingUserId = %s, @GoalSystolic = %s, @GoalDiastolic = %s, "
+             "@ProviderStaffUserId = %s, @ClientIp = %s;", (7, 140, 90, None, None)),
+            (Role.BILLING, "rt_billing", service.missing_codes, {"from_date": date(2026, 1, 1)},
+             "EXEC rpt.usp_EncountersMissingCodes @ActingUserId = %s, @FromDate = %s, @ToDate = %s, "
+             "@ProviderStaffUserId = %s, @ClientIp = %s;", (7, date(2026, 1, 1), None, None, None)),
+            (Role.PRACTICE_MANAGER, "rt_manager", service.visit_volume,
+             {"from_month": date(2026, 1, 15), "to_month": date(2026, 12, 31)},
+             "EXEC rpt.usp_VisitVolume @ActingUserId = %s, @FromMonth = %s, @ToMonth = %s, "
+             "@ProviderStaffUserId = %s, @ClientIp = %s;", (7, date(2026, 1, 1), date(2026, 12, 1), None, None)),
+            (Role.PRACTICE_MANAGER, "rt_manager", service.access_by_patient, {"patient_id": 8},
+             "EXEC rpt.usp_AccessByPatient @ActingUserId = %s, @PatientId = %s, @FromDate = %s, @ToDate = %s, "
+             "@ClientIp = %s;", (7, 8, None, None, None)),
+        )
+        for role, alias, run, filters, sql, params in cases:
+            report = next(report for report in service.REPORTS if report.procedure in sql)
+            with self.subTest(report=report.code):
+                self.actor.role_code = role
+                self.set_results((report.result_sets[0], []))
+                self.assertEqual(run(self.actor, **filters), [])
+                self.connections.__getitem__.assert_called_with(alias)
+                self.assertEqual(self.cursor.execute.call_args.args, (sql, params))
+
+    def test_new_report_filters_are_checked_before_sql(self):
+        for role, run, filters in (
+            (Role.NURSE, service.follow_up_due, {"months": 61}),
+            (Role.NURSE, service.follow_up_due, {"diagnosis_code": "I10'--"}),
+            (Role.PROVIDER, service.blood_pressure_above_goal, {"goal_systolic": 89}),
+            (Role.PROVIDER, service.blood_pressure_above_goal, {"goal_diastolic": "90"}),
+            (Role.PROVIDER, service.missing_codes, {"from_date": date(2020, 1, 1), "to_date": date(2026, 1, 1)}),
+            (Role.PRACTICE_MANAGER, service.visit_volume, {"from_month": date(2023, 1, 1), "to_month": date(2026, 1, 1)}),
+            (Role.PRACTICE_MANAGER, service.access_by_patient, {"patient_id": "8"}),
+            (Role.PRACTICE_MANAGER, service.access_by_user, {"staff_user_id": 0}),
+            (Role.PRACTICE_MANAGER, service.patient_export, {"patient_id": None}),
+        ):
+            with self.subTest(run=run.__name__, filters=filters), self.assertRaises(service.ReportInvalid):
+                self.actor.role_code = role
+                run(self.actor, **filters)
+        self.actor.role_code = Role.NURSE
+        for run, filters in ((service.missing_codes, {}), (service.patient_export, {"patient_id": 8}),
+                             (service.visit_volume, {})):
+            with self.subTest(run=run.__name__), self.assertRaises(service.ReportRoleDenied):
+                run(self.actor, **filters)
+        self.connections.__getitem__.assert_not_called()
+
+    def test_access_by_user_returns_both_result_sets(self):
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        patients_columns, totals_columns = service.ACCESS_BY_USER.result_sets
+        patient = (8, "Example", "Sample", date(1958, 11, 2), 3, 2, 1, 0, 1, 1, _AT, _AT)
+        self.set_results((patients_columns, [patient]), (totals_columns, [("View", "Success", 2, 1)]))
+        patients, totals = service.access_by_user(self.actor, staff_user_id=12)
+        self.assertEqual(patients[0]["BreakGlassUses"], 1)
+        self.assertEqual(totals, [{"EventType": "View", "Outcome": "Success", "Actions": 2, "AfterHoursActions": 1}])
+        self.assertEqual(self.cursor.execute.call_args.args[1], (7, 12, None, None, None))
+        self.set_results((patients_columns, [patient]))
+        with self.assertRaises(service.ReportUnavailable):
+            service.access_by_user(self.actor, staff_user_id=12)
+
+    def test_patient_export_checks_all_ten_sections_and_the_patient(self):
+        self.actor.role_code = Role.PROVIDER
+        columns = service.PATIENT_EXPORT.result_sets
+        patient = (8, "SYN8", "Example", None, "Sample", date(1958, 11, 2), "U", "1 Example Road", None,
+                   "Testville", "NY", "00000", None, True, None)
+        self.set_results((columns[0], [patient]), *((cols, []) for cols in columns[1:]))
+        record = service.patient_export(self.actor, patient_id=8)
+        self.assertEqual(tuple(record), service.EXPORT_SECTIONS)
+        self.assertEqual(record["patient"][0]["MRN"], "SYN8")
+        self.connections.__getitem__.assert_called_with("rt_provider")
+        self.set_results((columns[0], [patient]), *((cols, []) for cols in columns[1:]))
+        with self.assertRaises(service.ReportUnavailable):
+            service.patient_export(self.actor, patient_id=9)
+        self.set_results((columns[0], [patient]), *((cols, []) for cols in columns[1:-1]))
+        with self.assertRaises(service.ReportUnavailable):
+            service.patient_export(self.actor, patient_id=8)
+
+    def test_manager_lookup_uses_the_name_and_birth_date_procedure(self):
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        columns = ("PatientId", "FirstName", "MiddleName", "LastName", "DateOfBirth")
+        self.set_results((columns, [(8, "Example", None, "Sample", date(1958, 11, 2))]))
+        rows = service.find_patients(self.actor, last_name_prefix="Sa", date_of_birth=date(1958, 11, 2),
+                                     client_ip="192.0.2.1")
+        self.assertEqual(rows[0]["PatientId"], 8)
+        self.connections.__getitem__.assert_called_once_with("rt_manager")
+        sql, params = self.cursor.execute.call_args.args
+        self.assertIn("EXEC api.usp_Patient_Lookup", sql)
+        self.assertEqual(params, (7, "Sa", date(1958, 11, 2), "192.0.2.1"))
+
+    def test_provider_lookup_reuses_the_audited_patient_search(self):
+        self.actor.role_code = Role.PROVIDER
+        found = [{"PatientId": 8, "FirstName": "Example", "MiddleName": None, "LastName": "Sample",
+                  "DateOfBirth": date(1958, 11, 2), "Phone": "0000000000"}]
+        with patch("reports.service.patient_search.search_patients", return_value=found) as search:
+            rows = service.find_patients(self.actor, last_name_prefix="Sa", date_of_birth=date(1958, 11, 2))
+        search.assert_called_once_with(self.actor, last_name_prefix="Sa", date_of_birth=date(1958, 11, 2))
+        self.assertNotIn("Phone", rows[0])
+        with patch("reports.service.patient_search.search_patients",
+                   side_effect=service.patient_search.PatientSearchUnavailable("Hidden")):
+            with self.assertRaises(service.ReportUnavailable) as raised:
+                service.find_patients(self.actor, last_name_prefix="Sa", date_of_birth=date(1958, 11, 2))
+        self.assertIsNone(raised.exception.__context__)
+
+    def test_lookup_requires_a_name_and_birth_date_and_an_allowed_role(self):
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        for filters in ({"last_name_prefix": "S", "date_of_birth": date(1958, 11, 2)},
+                        {"last_name_prefix": "Sa", "date_of_birth": None},
+                        {"last_name_prefix": "x" * 61, "date_of_birth": date(1958, 11, 2)}):
+            with self.subTest(filters=filters), self.assertRaises(service.ReportInvalid):
+                service.find_patients(self.actor, **filters)
+        for role in (Role.NURSE, Role.BILLING, Role.SYSTEM_ADMIN):
+            with self.subTest(role=role), self.assertRaises(service.ReportRoleDenied):
+                self.actor.role_code = role
+                service.find_patients(self.actor, last_name_prefix="Sa", date_of_birth=date(1958, 11, 2))
+        self.connections.__getitem__.assert_not_called()
 
 
 class BillingCsvTests(SimpleTestCase):
