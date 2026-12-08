@@ -1,16 +1,19 @@
 """Remember which patient a report is about without putting the patient in a URL.
 
-A patient can be chosen only from the rows of an audited search or report that the same session
-just received. The choice is kept in the encrypted server-side session under an opaque handle,
-like the chart's patient workspace. The label shown on the page is taken from those rows.
+A patient can be chosen only through an offer token printed next to that patient in the results of
+an audited search or report. The token is signed, expires after five minutes and is bound to the
+staff member, their login session and the report. Nothing about the results is stored server-side.
+The choice is kept in the encrypted server-side session under an opaque handle, like the chart's
+patient workspace.
 """
 
 from secrets import token_urlsafe
 
-from django.utils.crypto import constant_time_compare
+from django.core import signing
+from django.utils.crypto import constant_time_compare, salted_hmac
 
-_CHOICES = "report_patient_choices"
 _SELECTED = "report_patient"
+OFFER_MAX_AGE = 300
 
 
 def patient_label(row):
@@ -18,20 +21,63 @@ def patient_label(row):
     return f"{row['LastName']}, {row['FirstName']}{middle} · {row['DateOfBirth']:%m/%d/%Y}"
 
 
-def offer(session, report_code, rows):
-    """Allow one choice for this report from these rows. The page must send back the returned nonce,
-    so a form from an earlier search or another tab cannot choose."""
-    nonce = token_urlsafe(18)
-    session[_CHOICES] = {
+def _salt(report_code):
+    return f"reports.patient-offer.{report_code}"
+
+
+def _session_binding(request):
+    # A digest, so the session key itself never appears in a page.
+    key = request.session.session_key
+    return salted_hmac("reports.patient-offer.session", key).hexdigest() if key else None
+
+
+def offer_token(request, report_code, row):
+    """A signed offer to choose this one patient for this report, in this login session."""
+    if request.session.session_key is None:
+        # A signed-in staff session always has a key; make sure an unsaved one gets it.
+        request.session.save()
+    return signing.dumps({
+        "staff": request.user.pk,
+        "session": _session_binding(request),
         "report": report_code,
-        "nonce": nonce,
-        "patients": {str(row["PatientId"]): patient_label(row) for row in rows},
-    }
-    return nonce
+        "patient": row["PatientId"],
+        "label": patient_label(row),
+    }, salt=_salt(report_code), compress=True)
 
 
-def clear_offer(session):
-    session.pop(_CHOICES, None)
+def read_offer(request, report_code, token):
+    """(patient_id, label) for a valid offer, or None.
+
+    Replaying a valid token in the same session re-selects the patient it offered, which is harmless.
+    Tampered, expired, other-user, other-session and other-report tokens are refused.
+    """
+    if not isinstance(token, str) or not token:
+        return None
+    try:
+        offer = signing.loads(token, salt=_salt(report_code), max_age=OFFER_MAX_AGE)
+    except signing.BadSignature:
+        return None
+    binding = _session_binding(request)
+    if (
+        not isinstance(offer, dict)
+        or offer.get("report") != report_code
+        or offer.get("staff") != request.user.pk
+        or binding is None
+        or not constant_time_compare(str(offer.get("session")), binding)
+        or type(offer.get("patient")) is not int
+        or not isinstance(offer.get("label"), str)
+    ):
+        return None
+    return offer["patient"], offer["label"]
+
+
+def select(session, report_code, patient_id, label):
+    """Keep the choice under a new handle; any earlier handle for this report stops working."""
+    handle = token_urlsafe(18)
+    selected = dict(session.get(_SELECTED) or {})
+    selected[report_code] = {"handle": handle, "patient_id": patient_id, "label": label}
+    session[_SELECTED] = selected
+    return handle
 
 
 def forget(session, report_code):
@@ -39,26 +85,6 @@ def forget(session, report_code):
     selected = dict(session.get(_SELECTED) or {})
     if selected.pop(report_code, None) is not None:
         session[_SELECTED] = selected
-
-
-def choose(session, report_code, patient_id, nonce):
-    """Return a new handle for a patient in the offer this page displayed, or None."""
-    offered = session.get(_CHOICES) or {}
-    if (
-        offered.get("report") != report_code
-        or not isinstance(nonce, str)
-        or not constant_time_compare(nonce, offered.get("nonce", ""))
-    ):
-        return None
-    label = (offered.get("patients") or {}).get(str(patient_id))
-    if label is None:
-        return None
-    handle = token_urlsafe(18)
-    selected = dict(session.get(_SELECTED) or {})
-    selected[report_code] = {"handle": handle, "patient_id": patient_id, "label": label}
-    session[_SELECTED] = selected
-    session.pop(_CHOICES, None)
-    return handle
 
 
 def selected_patient(session, report_code, handle):

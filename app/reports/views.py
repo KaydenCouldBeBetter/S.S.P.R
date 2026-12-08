@@ -270,33 +270,33 @@ def visit_volume(request):
 
 
 def _patient_picker(request, report):
-    """Find a patient by last name and birth date, then keep the choice behind an opaque handle."""
+    """Find a patient by last name and birth date, then keep the choice behind an opaque handle.
+
+    GET and HEAD only show the search form. Choosing and Change patient are CSRF-protected POSTs.
+    """
     action = request.POST.get("action") if request.method == "POST" else None
     if action == "choose":
-        try:
-            patient_id = forms.IntegerField(min_value=1, max_value=2_147_483_647).clean(request.POST.get("patient_id"))
-        except forms.ValidationError:
-            return _response("Choose a patient.", 400)
-        handle = selection.choose(request.session, report.code, patient_id, request.POST.get("offer"))
-        if handle is None:
+        offered = selection.read_offer(request, report.code, request.POST.get("offer"))
+        if offered is None:
             return _response("Choose a patient from the latest search results.", 400)
+        handle = selection.select(request.session, report.code, *offered)
         return redirect(f"{report.url_name}_selected", handle=handle)
+    if action == "change":
+        selection.forget(request.session, report.code)
+        return redirect(report.url_name)
     if action not in (None, "find"):
         return _response("Choose a report action.", 400)
-    # Opening the page (Change patient) or searching again retires the earlier choice and offer.
-    selection.clear_offer(request.session)
-    if action is None:
-        selection.forget(request.session, report.code)
     form = PatientLookupForm(request.POST if action == "find" else None)
-    results, offer, status = None, None, 200
+    results, status = None, 200
     if action == "find":
         if form.is_valid():
             results = service.find_patients(request.user, **form.cleaned_data, client_ip=client_ip(request))
-            offer = selection.offer(request.session, report.code, results)
+            for row in results:
+                row["offer"] = selection.offer_token(request, report.code, row)
         else:
             status = 400
     return render(request, "reports/patient_picker.html", _context(
-        request, report, form=form, results=results, offer=offer,
+        request, report, form=form, results=results,
     ), status=status)
 
 
@@ -341,7 +341,8 @@ def access_by_user(request):
         return render(request, "reports/access_by_user.html", _context(request, report, form=form), status=400)
     patients, totals = service.access_by_user(request.user, **form.cleaned_data, client_ip=client_ip(request))
     # A patient name in these rows can open RPT-6 for that patient without a second lookup.
-    offer = selection.offer(request.session, service.ACCESS_BY_PATIENT.code, patients)
+    for row in patients:
+        row["offer"] = selection.offer_token(request, service.ACCESS_BY_PATIENT.code, row)
     summary = {
         "views": sum(row["Actions"] for row in totals if row["EventType"] == "View"),
         "changes": sum(row["Actions"] for row in totals if row["EventType"] in ("Create", "Update")),
@@ -352,7 +353,7 @@ def access_by_user(request):
     staff_name = dict(form.fields["staff_user_id"].choices).get(form.cleaned_data["staff_user_id"], "")
     return render(request, "reports/access_by_user.html", _context(
         request, report, form=form, rows=patients, totals=totals, summary=summary, ran=True,
-        filters=form.cleaned_data, staff_name=staff_name, offer=offer,
+        filters=form.cleaned_data, staff_name=staff_name,
     ))
 
 

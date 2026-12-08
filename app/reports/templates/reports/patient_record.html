@@ -66,7 +66,7 @@
     <h2>Visits</h2>
     {% for visit in encounters %}
         <section class="visit">
-            <h3>Visit {{ visit.EncounterId }} · {{ visit.CheckInAtUtc|date:"m/d/Y H:i" }} UTC · {{ visit.Provider }} · {{ visit.Status }}{% if visit.SignedAtUtc %} (signed {{ visit.SignedAtUtc|date:"m/d/Y" }}){% endif %}</h3>
+            <h3>Visit {{ visit.EncounterId }} · {{ visit.CheckInAtUtc|date:"m/d/Y H:i" }} UTC · {{ visit.Provider }} · {{ visit.Status }}{% if visit.SignedAtUtc %} (signed {{ visit.SignedAtUtc|date:"m/d/Y H:i" }} UTC){% endif %}</h3>
             {% if visit.ChiefComplaint %}<p><strong>Chief complaint:</strong> {{ visit.ChiefComplaint }}</p>{% endif %}
             {% if visit.IntakeNotes %}<p class="prewrap"><strong>Intake:</strong> {{ visit.IntakeNotes }}</p>{% endif %}
             {% if visit.NoteText %}<p class="prewrap"><strong>Note:</strong> {{ visit.NoteText }}</p>{% endif %}
@@ -76,7 +76,7 @@
             {% for row in visit.vitals %}<p><strong>Vitals {{ row.TakenAtUtc|date:"m/d/Y H:i" }} UTC:</strong>
                 {% if row.SystolicMmHg %}BP {{ row.SystolicMmHg }}/{{ row.DiastolicMmHg }} {% endif %}{% if row.PulseBpm %}· pulse {{ row.PulseBpm }} {% endif %}{% if row.TempF %}· temp {{ row.TempF }} °F {% endif %}{% if row.WeightLb %}· weight {{ row.WeightLb }} lb {% endif %}{% if row.HeightIn %}· height {{ row.HeightIn }} in {% endif %}{% if row.SpO2Pct %}· SpO2 {{ row.SpO2Pct }}%{% endif %}
                 ({% include "reports/_status.html" %})</p>{% endfor %}
-            {% for row in visit.addenda %}<p class="prewrap"><strong>Addendum {{ row.CreatedAtUtc|date:"m/d/Y" }} by {{ row.CreatedBy }}:</strong> {{ row.AddendumText }}</p>{% endfor %}
+            {% for row in visit.addenda %}<p class="prewrap"><strong>Addendum {{ row.CreatedAtUtc|date:"m/d/Y H:i" }} UTC by {{ row.CreatedBy }}:</strong> {{ row.AddendumText }}</p>{% endfor %}
         </section>
     {% empty %}<p>No visits.</p>{% endfor %}
 

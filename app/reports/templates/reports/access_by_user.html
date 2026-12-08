@@ -29,8 +29,7 @@
                             <form method="post" action="{% url 'reports:access_by_patient' %}">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="choose">
-                                <input type="hidden" name="offer" value="{{ offer }}">
-                                <button class="link-button" name="patient_id" value="{{ row.PatientId }}">{{ row.LastName }}, {{ row.FirstName }}</button>
+                                <button class="link-button" name="offer" value="{{ row.offer }}">{{ row.LastName }}, {{ row.FirstName }}</button>
                             </form>
                         </td>
                         <td>{{ row.DateOfBirth|date:"m/d/Y" }}</td>

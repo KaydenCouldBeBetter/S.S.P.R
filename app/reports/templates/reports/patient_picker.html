@@ -21,8 +21,7 @@
                             <form method="post" action="{{ request.path }}">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="choose">
-                                <input type="hidden" name="offer" value="{{ offer }}">
-                                <button class="button secondary" name="patient_id" value="{{ row.PatientId }}">Choose</button>
+                                <button class="button secondary" name="offer" value="{{ row.offer }}">Choose</button>
                             </form>
                         </td>
                     </tr>

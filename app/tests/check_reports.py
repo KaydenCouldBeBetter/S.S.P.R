@@ -15,6 +15,7 @@ import sys
 import time
 from datetime import date
 from pathlib import Path
+from urllib.parse import unquote_plus
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.validation_local")
@@ -109,7 +110,7 @@ class Session:
 
 
 def offer_of(response):
-    return re.search(r'name="offer" value="([-\w]+)"', response.content.decode())[1]
+    return html.unescape(re.search(r'name="offer" value="([^"]+)"', response.content.decode())[1])
 
 
 def denied(session, url, code, description):
@@ -329,14 +330,10 @@ check(found.status_code == 200 and last_name.encode() in found.content
       and new_events(manager.actor, before) == [("Search", "Success", "PatientLookup", None, None, "results=1")],
       "the Practice Manager finds the patient by name and birth date through the audited lookup")
 offer = offer_of(found)
-check(manager.post(access_url, action="choose", patient_id=follow_up_id, offer=offer).status_code == 400,
-      "a patient outside the lookup results cannot be chosen")
-old_tab = offer
-found = manager.post(access_url, action="find", last_name_prefix=last_name, date_of_birth=birth_date.isoformat())
-check(manager.post(access_url, action="choose", patient_id=patient_id, offer=old_tab).status_code == 400,
-      "a choice from an earlier search's tab is refused")
-offer = offer_of(found)
-chosen = manager.post(access_url, action="choose", patient_id=patient_id, offer=offer)
+check(manager.post(access_url, action="choose", patient_id=follow_up_id).status_code == 400
+      and manager.post(access_url, action="choose", offer=offer[:-2] + "xx").status_code == 400,
+      "a patient without a valid signed offer from the lookup cannot be chosen")
+chosen = manager.post(access_url, action="choose", offer=offer)
 check(chosen.status_code == 302 and re.fullmatch(r"/reports/access-by-patient/[-\w]{24}/", chosen.url),
       "the chosen patient travels as an opaque session handle")
 before = events(manager.actor)
@@ -347,8 +344,10 @@ check(result.status_code == 200 and b"Synthetic unresponsive patient reason" in 
 check(len(logged) == 1 and logged[0][:4] == ("ReportRun", "Success", "RPT-6", patient_id),
       "RPT-6 records the review with the patient")
 check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-6 page under five seconds ({elapsed:.3f} s)")
-check(manager.post(access_url, action="choose", patient_id=patient_id, offer=offer).status_code == 400,
-      "a used offer cannot be replayed")
+replayed = manager.post(access_url, action="choose", offer=offer)
+check(replayed.status_code == 302 and replayed.url != chosen.url,
+      "replaying an offer in the same session only re-selects the patient it offered")
+chosen = replayed
 
 # A second authorized session cannot reuse the first session's handle or offer.
 other_manager = Session(Role.PRACTICE_MANAGER)
@@ -360,10 +359,15 @@ check(other_manager.get(chosen.url).status_code == 404
       "another Practice Manager session cannot use this session's patient handle, and nothing is run")
 replayed_offer = offer_of(manager.post(access_url, action="find", last_name_prefix=last_name,
                                        date_of_birth=birth_date.isoformat()))
-check(other_manager.post(access_url, action="choose", patient_id=patient_id, offer=replayed_offer).status_code == 400,
+check(other_manager.post(access_url, action="choose", offer=replayed_offer).status_code == 400,
       "another session cannot choose with this session's offer")
-manager.get(access_url)  # Change patient
-check(manager.get(chosen.url).status_code == 404, "Change patient retires the old handle")
+manager.get(access_url)
+check(manager.get(chosen.url).status_code == 200, "opening the search page does not retire the handle")
+check(manager.client.post(access_url, {"action": "change"}).status_code == 403
+      and manager.get(chosen.url).status_code == 200, "Change patient requires CSRF")
+changed = manager.post(access_url, action="change")
+check(changed.status_code == 302 and changed.url == access_url and manager.get(chosen.url).status_code == 404,
+      "Change patient retires the old handle")
 
 before = events(manager.actor)
 result, elapsed = manager.timed_post(reverse("reports:access_by_user"), action="run", staff_user_id=breakglass_nurse.pk)
@@ -374,7 +378,7 @@ check(result.status_code == 200 and last_name.encode() in result.content
 check(len(logged) == 1 and logged[0][:5] == ("ReportRun", "Success", "RPT-7", None, breakglass_nurse.pk),
       "RPT-7 records the run with the staff member reviewed")
 check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-7 page under five seconds ({elapsed:.3f} s)")
-linked = manager.post(access_url, action="choose", patient_id=patient_id, offer=offer_of(result))
+linked = manager.post(access_url, action="choose", offer=offer_of(result))
 check(linked.status_code == 302 and linked.url.startswith("/reports/access-by-patient/"),
       "a patient name on RPT-7 opens RPT-6 for that patient")
 
@@ -382,7 +386,7 @@ check(linked.status_code == 302 and linked.url.startswith("/reports/access-by-pa
 def export_record(session, description):
     export_url = reverse("reports:patient_export")
     found = session.post(export_url, action="find", last_name_prefix=last_name, date_of_birth=birth_date.isoformat())
-    selected = session.post(export_url, action="choose", patient_id=patient_id, offer=offer_of(found))
+    selected = session.post(export_url, action="choose", offer=offer_of(found))
     confirm = session.get(selected.url)
     before = events(session.actor)
     record, elapsed = session.timed_post(selected.url, action="create", request_received=date.today().isoformat())
@@ -402,6 +406,7 @@ check(any(row[:3] == ("Search", "Success", "Patient") for row in events(doctor.a
       "the Provider chose the patient through the audited patient search")
 
 patient_ids = re.compile(rf"(?<![-\w])({patient_id}|{follow_up_id})(?![-\w])")
-check(visited and not any(value in url for url in visited for value in private_values)
-      and not any(patient_ids.search(url) for url in visited),
+decoded = [unquote_plus(url) for url in visited]
+check(decoded and not any(value in url for url in decoded for value in private_values)
+      and not any(patient_ids.search(url) for url in decoded),
       f"no patient name, birth date or ID appears in any of {len(visited)} visited, link or form URLs")

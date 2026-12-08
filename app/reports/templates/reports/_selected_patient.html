@@ -1,5 +1,10 @@
 <dl class="selected-patient">
     <dt>Patient</dt>
     <dd>{{ patient_label }}</dd>
-    <dd class="no-print"><a href="{% url report.url_name %}">Change patient</a></dd>
+    <dd class="no-print">
+        <form method="post" action="{% url report.url_name %}">
+            {% csrf_token %}
+            <button class="link-button" name="action" value="change">Change patient</button>
+        </form>
+    </dd>
 </dl>

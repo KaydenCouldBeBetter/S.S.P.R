@@ -76,12 +76,17 @@ same numbers, with providers as columns. The procedure returns no patient identi
 Staff enter a last name and a date of birth, both required. The Practice Manager's search runs
 through `api.usp_Patient_Lookup`, their only patient procedure. A Provider's runs through the existing
 patient search. Both write a `Search` ledger row. Only a patient from those results can be chosen.
-The choice, with the name and birth date shown on the page, is stored in the encrypted session
-under an opaque handle, as the chart does. The URL holds only the handle. Each results page carries a
-one-time token. A choice from an older search, another tab or another session is refused. A new
-search, valid or not, retires the earlier results. Opening the page again (**Change patient**)
-retires the old handle. On RPT-7, a patient name opens RPT-6 for that patient, using the rows of the
-RPT-7 run that was just audited.
+Each patient in the results carries its own signed offer token. The token is made with
+`django.core.signing`, uses a salt for its report and expires after five minutes. It names that one
+patient and is bound to the staff member, a digest of their login session key, and the report.
+The results themselves are not stored in the session. A token that has been changed, has expired,
+or comes from another user, session or report is refused. Replaying a valid token in the same
+session only re-selects the patient it offered. The choice, with the name and birth date shown on
+the page, is stored in the encrypted session under an opaque handle, as the chart does. The URL holds
+only the handle, and a handle never works in another session. Opening the search page never retires
+the handle. **Change patient** is a CSRF-protected POST that does. Two overlapping requests in the
+same session can still race, so retiring the old handle is best effort; this affects only the user's
+own session. On RPT-7, a patient name opens RPT-6 for that patient through the same kind of token.
 
 RPT-6 writes `ReportRun` with the patient's ID, so reviewing a record's access log is itself on that
 record's log.
@@ -92,8 +97,9 @@ After choosing the patient, staff can enter the date the request arrived (2000â€
 shows the 30-day deadline and isn't saved. The deadline is worked out before SQL runs, so a bad date
 can't fail the page after the `Export` row exists. **Create printable record** runs `rpt.usp_PatientExport`, which writes one
 `Export` row naming the patient. The page has no navigation and prints every field the procedure returns except
-internal IDs. Medication history shows each version's own drug name and dose, entries marked in
-error are labelled with their reason, and insurance is left out. **Print or save as PDF** opens the browser's print dialog.
+internal IDs. Medication history shows each version's own drug name and dose. Stored times print with
+the time and "UTC", so same-day addenda can be told apart. Entries marked in error are labelled
+with their reason, and insurance is left out. **Print or save as PDF** opens the browser's print dialog.
 The PDF is made by the browser, so Django never stores a file.
 
 ## Home and navigation
