@@ -202,3 +202,14 @@ Rebuilds in the required order and, on the test database, runs the tests and sto
 - Wait with `wait_for_sql` (`scripts/lib.sh`): `master` accepts sign-ins before other databases are open.
 - `api` procedures raise if `@@TRANCOUNT > 0`, so a denial audit row can't be rolled back by a caller.
 - Django's `accounts` app sets `default_auto_field = AutoField`, so `web.StaffUser.id` is `int`.
+
+### Encounter intake and reconciliation flags
+
+`36_api_intake_flags.sql` and `51_grants_intake_flags.sql` add the US-12 and
+US-13 procedures and role grants. Intake uses the encounter's temporal period
+start for stale checks. Flags have an independent, audited create and resolve
+lifecycle. See [the contract and manual walkthrough](../docs/intake-flags.md).
+The disposable suite exercises both contracts in `t10_permissions.sql`,
+`t31_intake_flags.sql` and `app/tests/check_api.py`. Run
+`app/tests/check_vitals.py` with the validation settings and disposable
+database for the MFA-gated Django workflow.
