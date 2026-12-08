@@ -9,13 +9,12 @@ event with the report code and returns 403 before any report procedure runs.
 from functools import wraps
 
 from django.contrib.auth.views import redirect_to_login
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
-from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
-from django.views.decorators.http import require_http_methods
 
 from accounts.audit import client_ip
 from accounts.models import Role
@@ -60,24 +59,38 @@ def _failure(error):
     return _response(_UNAVAILABLE, 503)
 
 
+_METHODS = ("GET", "HEAD", "POST")
+
+
 def _report_view(report):
-    """Apply the shared private-page decorators and the audited role check for one report."""
+    """Apply the shared private-page decorators and the audited role check for one report.
+
+    The role check runs first, after sign-in and MFA, so a wrong-role request is refused and
+    recorded even when its CSRF token or method is also wrong. CSRF is then enforced for the roles
+    that may run the report.
+    """
     def decorate(view):
+        @csrf_protect
+        def protected(request, *args, **kwargs):
+            try:
+                return view(request, *args, **kwargs)
+            except (service.ReportDenied, service.ReportNotFound, service.ReportInvalid,
+                    service.ReportUnavailable) as error:
+                return _failure(error)
+
+        # The middleware's CSRF check is deferred to csrf_protect above, after the role check.
+        @csrf_exempt
         @never_cache
         @sensitive_post_parameters()
-        @csrf_protect
-        @require_http_methods(["GET", "HEAD", "POST"])
         @wraps(view)
         def guarded(request, *args, **kwargs):
             request.exception_reporter_filter = PatientSearchExceptionFilter()
             denial = _denial(request, report.roles, report.code)
             if denial is not None:
                 return denial
-            try:
-                return view(request, *args, **kwargs)
-            except (service.ReportDenied, service.ReportNotFound, service.ReportInvalid,
-                    service.ReportUnavailable) as error:
-                return _failure(error)
+            if request.method not in _METHODS:
+                return HttpResponseNotAllowed(_METHODS)
+            return protected(request, *args, **kwargs)
 
         return guarded
     return decorate
@@ -87,13 +100,15 @@ def _context(request, report, **extra):
     return {"report": report, "nav": "reports", **extra}
 
 
+@csrf_exempt  # Read-only page; the role check comes before the method check.
 @never_cache
-@require_http_methods(["GET", "HEAD"])
 def report_index(request):
     request.exception_reporter_filter = PatientSearchExceptionFilter()
     denial = _denial(request, _ALL_REPORT_ROLES, "Reports")
     if denial is not None:
         return denial
+    if request.method not in ("GET", "HEAD"):
+        return HttpResponseNotAllowed(("GET", "HEAD"))
     return render(request, "reports/index.html", {"reports": service.reports_for(request.user), "nav": "reports"})
 
 

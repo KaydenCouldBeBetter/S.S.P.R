@@ -10,13 +10,15 @@ nothing else. It calls the nine existing `rpt` procedures; it adds no SQL, grant
 
 ## How a run works
 
-1. The view checks the signed-in role. A wrong role gets 403 and one `AccessDenied` ledger row
-   whose object type is the report code (`RPT-3`, `RPT-8`, or `Reports` for the index). The refusal
-   carries no filters or patient data.
+1. After sign-in and MFA, the view checks the role. A wrong role gets 403 and one `AccessDenied`
+   ledger row whose object type is the report code (`RPT-3`, `RPT-8`, or `Reports` for the index).
+   The check runs before CSRF and method checks, so a wrong-role request with a bad token is still
+   recorded. The refusal carries no filters or patient data.
 2. The page opens with filters only. **Run report** is a CSRF-protected POST, so dates, providers and
    event types never appear in a URL or the access log, and loading a page writes nothing.
 3. Django validates the filters with the same limits as SQL (RPT-3: up to 92 days; RPT-8: up to six
-   years and the nine security event types). Blank dates are sent as NULL so the procedure's
+   years and the nine security event types). Dates must fall in 2000–2099, because SQL adds a day to
+   the end date. Error messages never repeat a submitted value. Blank dates are sent as NULL so the procedure's
    practice-local defaults apply (RPT-3 today, RPT-8 the last 30 days).
 4. `reports/service.py` picks the role's runtime connection (`rt_billing`, `rt_manager`, `rt_sysadmin`),
    refuses to run inside a Django transaction, binds every value as a driver parameter, and drains and
@@ -27,8 +29,9 @@ nothing else. It calls the nine existing `rpt` procedures; it adds no SQL, grant
 
 **Download CSV** posts the same filters with `action=csv`. That request makes one RPT-3 call and
 builds the file from those rows. The file is never built from an earlier page or a second read.
-Any text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading
-apostrophe, so a spreadsheet shows it as text instead of running it as a formula. The response is
+A text cell gets a leading apostrophe when `=`, `+`, `-`, `@`, a tab or a carriage return comes
+first, or comes first after other leading whitespace. The spreadsheet then shows the original text
+instead of running it as a formula. The response is
 `no-store`, and its file name carries dates only.
 
 **Audit limit:** Wave D said the CSV is audited as `Export`. It is audited as the RPT-3 `ReportRun` of

@@ -1,5 +1,7 @@
 """Report filters. They arrive by CSRF-protected POST, never in the URL."""
 
+from datetime import date
+
 from django import forms
 
 from accounts.models import Role, StaffUser
@@ -35,12 +37,24 @@ def provider_choices():
     return [("", "All providers"), *((user.pk, staff_label(user)) for user in providers)]
 
 
+# SQL adds a day or a month to report dates, so keep them well inside the date type's range.
+EARLIEST_DATE = date(2000, 1, 1)
+LATEST_DATE = date(2099, 12, 31)
+DATE_BOUNDS_MESSAGE = "Enter a date from 2000 to 2099."
+
+
+def date_bounds(value):
+    if value is not None and not EARLIEST_DATE <= value <= LATEST_DATE:
+        raise forms.ValidationError(DATE_BOUNDS_MESSAGE)
+
+
 def _date_field(label):
     return forms.DateField(
         label=label,
         required=False,
         input_formats=["%Y-%m-%d"],
         widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+        validators=[date_bounds],
     )
 
 
@@ -66,6 +80,7 @@ class ProviderFilterMixin:
         super().__init__(*args, **kwargs)
         self.fields["provider_id"] = forms.TypedChoiceField(
             label="Provider", required=False, coerce=int, empty_value=None, choices=provider_choices(),
+            error_messages={"invalid_choice": "Choose a provider from the list."},
         )
 
 
@@ -80,4 +95,5 @@ class SecurityEventsForm(DateRangeForm):
         required=False,
         empty_value=None,
         choices=[("", "All events"), *((value, EVENT_LABELS[value]) for value in SECURITY_EVENT_TYPES)],
+        error_messages={"invalid_choice": "Choose an event type from the list."},
     )

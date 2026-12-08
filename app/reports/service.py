@@ -123,8 +123,13 @@ def _role_alias(actor, report):
     return _ALIASES[actor.role_code]
 
 
+_EARLIEST = date(2000, 1, 1)
+_LATEST = date(2099, 12, 31)
+
+
 def _optional_date(value):
-    if value is not None and type(value) is not date:
+    # SQL adds a day or a month to these dates, so stay well inside the date type's range.
+    if value is not None and (type(value) is not date or not _EARLIEST <= value <= _LATEST):
         raise ReportInvalid(_INVALID)
     return value
 

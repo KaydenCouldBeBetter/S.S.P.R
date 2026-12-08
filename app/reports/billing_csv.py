@@ -21,8 +21,19 @@ COLUMNS = (
     ("Diagnosis codes", "DiagnosisCodes"),
     ("Signed", "IsSigned"),
 )
-# A spreadsheet treats a cell starting with one of these as a formula (CWE-1236).
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+# A spreadsheet treats a cell starting with one of these as a formula (CWE-1236), and some
+# spreadsheets skip leading whitespace before deciding.
+_FORMULA_MARKERS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _starts_like_formula(text):
+    """True when a marker comes first, or first after other leading whitespace."""
+    for char in text:
+        if char in _FORMULA_MARKERS:
+            return True
+        if not char.isspace():
+            return False
+    return False
 
 
 def safe_cell(value):
@@ -34,7 +45,8 @@ def safe_cell(value):
     if hasattr(value, "isoformat"):
         return value.isoformat()
     text = str(value)
-    if text.startswith(_FORMULA_PREFIXES):
+    if _starts_like_formula(text):
+        # Keep the original text, including its whitespace, after one apostrophe.
         return "'" + text
     return text
 

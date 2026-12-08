@@ -174,6 +174,52 @@ class ReportViewTests(SimpleTestCase):
         self.assertEqual(self.client.post(self.events_url, {"event_type": "SignIn"}).status_code, 400)
         self.events.assert_not_called()
 
+    def test_wrong_role_is_refused_and_audited_before_csrf_and_method_checks(self):
+        strict = Client(enforce_csrf_checks=True)
+        for method, data in (("post", {"action": "run"}), ("post", {"csrfmiddlewaretoken": "x" * 64}),
+                             ("put", ""), ("delete", "")):
+            with self.subTest(method=method, data=data):
+                self.deny.reset_mock()
+                self.actor.role_code = Role.NURSE
+                response = getattr(strict, method)(self.billing_url, data)
+                self.assertEqual((response.status_code, response.content),
+                                 (403, b"You do not have access to this report."))
+                self.deny.assert_called_once_with(self.actor, "RPT-3", "127.0.0.1")
+        self.deny.reset_mock()
+        response = strict.post(self.index, {})
+        self.assertEqual(response.status_code, 403)
+        self.deny.assert_called_once_with(self.actor, "Reports", "127.0.0.1")
+        self.billing.assert_not_called()
+
+    def test_allowed_role_still_needs_csrf_and_a_supported_method(self):
+        strict = Client(enforce_csrf_checks=True)
+        response = strict.post(self.billing_url, {"action": "run"})
+        self.assertEqual(response.status_code, 403)
+        self.assertNotEqual(response.content, b"You do not have access to this report.")
+        self.assertEqual(strict.put(self.billing_url).status_code, 405)
+        self.assertEqual(strict.post(self.index).status_code, 405)
+        page = strict.get(self.billing_url)
+        token = page.cookies["csrftoken"].value
+        self.assertEqual(strict.post(self.billing_url, {"csrfmiddlewaretoken": token}).status_code, 200)
+        self.billing.assert_called_once()
+        self.deny.assert_not_called()
+
+    def test_errors_never_echo_submitted_values(self):
+        response = self.client.post(self.billing_url, {"provider_id": "SyntheticEcho"})
+        self.assertContains(response, "Choose a provider from the list.", status_code=400)
+        self.assertNotContains(response, "SyntheticEcho", status_code=400)
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        response = self.client.post(self.events_url, {"event_type": "SyntheticEcho"})
+        self.assertContains(response, "Choose an event type from the list.", status_code=400)
+        self.assertNotContains(response, "SyntheticEcho", status_code=400)
+
+    def test_report_dates_are_bounded_before_sql(self):
+        for value in ("9999-12-31", "1999-12-31"):
+            with self.subTest(value=value):
+                response = self.client.post(self.billing_url, {"from_date": "2026-12-01", "to_date": value})
+                self.assertContains(response, "Enter a date from 2000 to 2099.", status_code=400)
+        self.billing.assert_not_called()
+
     def test_staff_home_sends_billing_and_manager_to_reports(self):
         for role in (Role.BILLING, Role.PRACTICE_MANAGER):
             with self.subTest(role=role):

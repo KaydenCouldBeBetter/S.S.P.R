@@ -118,6 +118,8 @@ class ReportServiceTests(SimpleTestCase):
             {"from_date": "2026-12-01"},
             {"provider_id": 0},
             {"provider_id": "3"},
+            {"to_date": date(9999, 12, 31)},
+            {"from_date": date(1999, 12, 31)},
         ):
             with self.subTest(filters=filters), self.assertRaises(service.ReportInvalid):
                 service.billing_encounters(self.actor, **filters)
@@ -193,16 +195,21 @@ class ReportServiceTests(SimpleTestCase):
 
 class BillingCsvTests(SimpleTestCase):
     def test_neutralizes_spreadsheet_formulas(self):
-        for value in ("=HYPERLINK(1)", "+1", "-1", "@SUM(A1)", "\tX", "\rX"):
+        for value in ("=HYPERLINK(1)", "+1", "-1", "@SUM(A1)", "\tX", "\rX",
+                      " =1+1", "   @SUM(A1)", "\u00a0-2", "\n+cmd", "\r\n=1", " \t=1", "\u3000=1", "\t", " \r"):
             with self.subTest(value=value):
                 self.assertEqual(safe_cell(value), "'" + value)
-        self.assertEqual(safe_cell("Sample-Example"), "Sample-Example")
+        for value in ("Sample-Example", "a=b", "O'Brien", " Smith", "E11.9, I10", ""):
+            with self.subTest(value=value):
+                self.assertEqual(safe_cell(value), value)
         self.assertEqual(safe_cell(None), "")
         self.assertEqual(safe_cell(True), "Yes")
         self.assertEqual(safe_cell(date(2026, 12, 5)), "2026-12-05")
+        self.assertEqual(safe_cell(41), "41")
 
     def test_attachment_is_private_and_uses_the_given_rows(self):
-        row = dict(zip(_BILLING, billing_row(LastName="=cmd|' /C calc'!A0", PrimaryMemberId="+SYN", IsSigned=False)))
+        row = dict(zip(_BILLING, billing_row(LastName="=cmd|' /C calc'!A0", PrimaryMemberId="+SYN",
+                                             PrimaryGroup=" @GRP", IsSigned=False)))
         response = billing_csv_response([row], from_date=date(2026, 12, 1), to_date=date(2026, 12, 5))
         body = response.content.decode()
         self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
@@ -211,7 +218,7 @@ class BillingCsvTests(SimpleTestCase):
         )
         self.assertIn("no-store", response["Cache-Control"])
         self.assertTrue(body.startswith("Visit date,Encounter,Last name,First name,Date of birth,"))
-        self.assertIn("2026-12-05,41,'=cmd|' /C calc'!A0,Example,1958-11-02,Example Health,'+SYN,GRP1,,,", body)
+        self.assertIn("2026-12-05,41,'=cmd|' /C calc'!A0,Example,1958-11-02,Example Health,'+SYN,' @GRP,,,", body)
         self.assertTrue(body.endswith(",No\r\n"))
         self.assertEqual(
             billing_csv_response([], from_date=None, to_date=None)["Content-Disposition"],

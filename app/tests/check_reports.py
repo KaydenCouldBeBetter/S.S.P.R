@@ -128,7 +128,7 @@ query(
     "INSERT clinical.PatientInsurance (PatientId, PayerId, MemberId, GroupNumber, SubscriberRelationship, "
     "CoverageRank, EffectiveDate, ModifiedByStaffUserId) OUTPUT inserted.InsuranceId "
     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-    patient_id, payer_id, "+SYN0001", "@GRP", "Self", 1, date(2020, 1, 1), clerk.pk,
+    patient_id, payer_id, "+SYN0001", " @GRP", "Self", 1, date(2020, 1, 1), clerk.pk,
 )
 encounter_id = query(
     "INSERT clinical.Encounter (PatientId, ProviderStaffUserId, CheckedInByStaffUserId, ModifiedByStaffUserId) "
@@ -178,7 +178,7 @@ check(download.status_code == 200 and download["Content-Type"] == "text/csv; cha
       and "no-store" in download["Cache-Control"], "the CSV is a private, uncached attachment")
 check(rows[0][:3] == ["Visit date", "Encounter", "Last name"] and len(rows) == 2
       and rows[1][1] == str(encounter_id) and rows[1][2] == "'" + last_name
-      and rows[1][6] == "'+SYN0001" and rows[1][7] == "'@GRP",
+      and rows[1][6] == "'+SYN0001" and rows[1][7] == "' @GRP",
       "the CSV holds the fixture row and neutralizes formula cells")
 check([row[:3] for row in new_events(billing.actor, before)] == [("ReportRun", "Success", "RPT-3")]
       and not any(row[0] == "Export" for row in events(billing.actor)),
@@ -189,6 +189,13 @@ denied(billing, events_url, "RPT-8", "Billing is refused RPT-8 with one AccessDe
 # Clinical and front desk roles are refused the billing and index pages ----------------------------
 nurse = Session(Role.NURSE)
 denied(nurse, billing_url, "RPT-3", "a Nurse is refused RPT-3 before any report runs")
+before = events(nurse.actor)
+for data in ({"action": "run"}, {"action": "run", "csrfmiddlewaretoken": "x" * 64}):
+    refused = nurse._record(billing_url, nurse.client.post(billing_url, data))
+    check(refused.status_code == 403 and refused.content == b"You do not have access to this report.",
+          "a wrong-role POST without a valid CSRF token is still refused by role")
+check(new_events(nurse.actor, before) == [("AccessDenied", "Denied", "RPT-3", None, None, None)] * 2,
+      "each wrong-role POST without a valid CSRF token is ledgered")
 check(not any(row[0] == "ReportRun" for row in events(nurse.actor)), "the refused Nurse ran no report")
 front_desk = Session(Role.FRONT_DESK)
 denied(front_desk, index, "Reports", "Front Desk has no reports and is refused the index")
