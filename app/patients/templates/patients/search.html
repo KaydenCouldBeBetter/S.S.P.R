@@ -8,6 +8,9 @@
 <body>
     <main>
         <h1>Patient search</h1>
+        {% if request.user.role_code == "MedicalAssistant" or request.user.role_code == "Nurse" or request.user.role_code == "Provider" %}
+            <p><a href="{% url 'patients:today' %}">Today</a></p>
+        {% endif %}
         {% if request.user|has_reports %}<p><a href="{% url 'reports:index' %}">Reports</a></p>{% endif %}
         {% if request.user.role_code == "PracticeManager" %}<p><a href="{% url 'practice_settings' %}">Practice settings</a></p>{% endif %}
         {% if can_open_front_desk %}<p><a href="{% url 'patients:register' %}">Register a patient</a></p>{% endif %}

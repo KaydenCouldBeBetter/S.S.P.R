@@ -13,7 +13,8 @@ from django.views.decorators.http import require_http_methods
 from patients.registration_confirmation import claim_confirmation, issue_confirmation
 from patients.views import PatientSearchExceptionFilter
 
-from . import chart, chart_actions, problems, visit_notes
+from . import amendments, chart, chart_actions, problems, visit_notes
+from .amendment_views import render_amendments
 from .chart_views import _response, chart_context
 from .problem_forms import DiagnosisSearchForm
 from .visit_forms import (
@@ -83,7 +84,8 @@ def _visit_list(request, handle, patient_id):
 def visit_workspace(request, handle, visit, page="detail"):
     request.exception_reporter_filter = PatientSearchExceptionFilter()
     roles = visit_notes.READ_ALIASES if page == "detail" and request.method != "POST" else problems.PROVIDER_ALIAS
-    patient_id, denial = chart_actions.selected(request, handle, roles, _OBJECT)
+    object_type = "Amendment" if page == "amendment" else _OBJECT
+    patient_id, denial = chart_actions.selected(request, handle, roles, object_type)
     if denial is not None:
         return denial
 
@@ -95,6 +97,8 @@ def visit_workspace(request, handle, visit, page="detail"):
     try:
         if page == "detail":
             return _detail(request, target, patient_id, encounter_id)
+        if page == "amendment":
+            return render_amendments(request, handle, patient_id, visit=visit, encounter_id=encounter_id)
         if page == "review":
             return _review(request, target, patient_id, encounter_id)
         if page == "correction":
@@ -183,6 +187,9 @@ def _detail(request, target, patient_id, encounter_id):
             details = _receipt_details("visit_addendum", patient_id, encounter_id)
             context["addendum_receipt"] = _issue(request, details, ttl=_ADDENDUM_RECEIPT_TTL)
 
+    context["amendments"] = [row for row in amendments.list_amendments(request.user, patient_id)
+                             if row["EncounterId"] == encounter_id]
+    context["can_record_amendment"] = request.user.role_code in amendments.RECORD_ALIASES
     taken_positions = {row["Sequence"] for row in context["diagnoses"]}
     return render(request, "patients/chart/visit_note.html", {
         **context,

@@ -97,3 +97,20 @@ main { max-width: 72rem; padding: var(--chart-space); }
 .visit-snapshot dd + dt { margin-top: 1rem; }
 .visit-codes { margin-block: 1.25rem; }
 .visit-codes summary { color: #005ea2; cursor: pointer; }
+
+.amendment-title { font-size: clamp(1.9rem, 4vw, 2.5rem); line-height: 1.2; }
+.amendment-form { max-width: 50rem; }
+.amendment-form #id_requested_on { width: min(100%, 13rem); }
+.amendment-form #id_decision { display: grid; gap: .25rem; }
+.amendment-form input[type=radio] { accent-color: #005ea2; }
+.clinical-form.amendment-form textarea { width: 100%; }
+.amendment-form .helptext { color: #565c65; font-size: .9375rem; }
+.amendment-entry {
+    padding: 1rem;
+    margin-block: .75rem;
+    border-inline-start: .35rem solid #00a4c7;
+    background: #e5f5f7;
+    overflow-wrap: anywhere;
+}
+.amendment-entry p { margin: .25rem 0; }
+.amendment-entry.amendment-denied { border-color: #71767a; background: #f0f0f0; }

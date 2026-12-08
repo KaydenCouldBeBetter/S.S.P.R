@@ -1,0 +1,15 @@
+<section aria-labelledby="amendments-heading">
+    <h3 id="amendments-heading">Amendments ({{ amendments|length }})</h3>
+    {% for amendment in amendments %}
+        <article class="amendment-entry{% if amendment.Decision == 'Denied' %} amendment-denied{% endif %}">
+            <p><strong>{{ amendment.Decision }} {{ amendment.RecordedAtUtc|date:"m/d/Y H:i" }} UTC by {{ amendment.RecordedBy }}</strong>
+                · Requested {{ amendment.RequestedOn|date:"m/d/Y" }} by {{ amendment.RequestedBy }}</p>
+            <p><strong>Concern</strong> {{ amendment.TargetDescription }}</p>
+            <p><strong>{% if amendment.Decision == "Accepted" %}Correction{% else %}Requested correction{% endif %}</strong>
+                {{ amendment.AmendmentText|linebreaksbr }}</p>
+            {% if amendment.DenialLabel %}<p><strong>Denial ground</strong> {{ amendment.DenialLabel }}</p>{% endif %}
+        </article>
+    {% empty %}
+        <p>No amendments recorded for this record.</p>
+    {% endfor %}
+</section>

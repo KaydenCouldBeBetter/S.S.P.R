@@ -29,6 +29,11 @@
         {% include "patients/chart/visit_snapshot.html" %}
     {% endif %}
 
+    {% include "patients/chart/amendment_entries.html" %}
+    {% if can_record_amendment %}
+        <p><a href="{% url 'patients:visit_amendment' handle visit %}">Record amendment</a></p>
+    {% endif %}
+
     {% if can_edit_codes and visit_note.Status == 'Signed' %}
         <details class="visit-codes" {% if results != None or search_form.errors or diagnosis_form %}open{% endif %}>
             <summary>Correct diagnosis codes</summary>
