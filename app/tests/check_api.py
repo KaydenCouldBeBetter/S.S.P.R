@@ -297,8 +297,24 @@ fails("a signed encounter cannot be taken over", 50005, doctor, "usp_Encounter_T
       EncounterId=encounter, Reason="Trying after signature", ExpectedProviderStaffUserId=cover[1])
 succeeds("another provider adds an addendum", doctor, "usp_Addendum_Add", ("NewAddendumId", "int"),
          EncounterId=encounter, AddendumText="Synthetic addendum.")
-succeeds("after signing, any provider can add a missing code", doctor, "usp_EncounterDiagnosis_Save",
-         EncounterId=encounter, DiagnosisCode="E11.9", Sequence=2)
+mark = audit_mark()
+fails("adding a code to a signed visit requires a reason", 50006, doctor, "usp_EncounterDiagnosis_Save",
+      EncounterId=encounter, DiagnosisCode="E11.9", Sequence=2)
+report(not audit_since(mark), "a signed diagnosis add without a reason writes no success audit")
+succeeds("any provider can add a missing signed-visit code with a reason", doctor, "usp_EncounterDiagnosis_Save",
+         EncounterId=encounter, DiagnosisCode="E11.9", Sequence=2, ChangeReason="Synthetic code added")
+mark = audit_mark()
+fails("moving a signed diagnosis rejects a whitespace-only reason", 50006, doctor, "usp_EncounterDiagnosis_Save",
+      EncounterId=encounter, DiagnosisCode="E11.9", Sequence=3, ChangeReason=" \t\n ")
+report(not audit_since(mark) and query(
+    "SELECT [Sequence] FROM clinical.EncounterDiagnosis WHERE EncounterId = %s AND DiagnosisCode = %s",
+    [encounter, "E11.9"],
+)[0]["Sequence"] == 2, "refused diagnosis move leaves the original position and writes no success audit")
+mark = audit_mark()
+succeeds("a signed diagnosis can move with a reason", doctor, "usp_EncounterDiagnosis_Save",
+         EncounterId=encounter, DiagnosisCode="E11.9", Sequence=3, ChangeReason="Synthetic position corrected")
+report(any(r["EventType"] == "Update" and r["ObjectType"] == "EncounterDiagnosis" and r["Detail"] is None
+           for r in audit_since(mark)), "signed diagnosis move audit omits the reason text")
 fails("vitals cannot be added after signing", 50005, ma, "usp_Vitals_Save", EncounterId=encounter, PulseBpm=70)
 sets, _ = succeeds("a Nurse reads the note", nurse, "usp_Note_Get", EncounterId=encounter)
 report(len(sets) == 3 and sets[0][0]["NoteText"] == "Synthetic visit note, revised."
@@ -461,7 +477,8 @@ _, signable = succeeds("a note is written on the report visit", doctor, "usp_Not
 succeeds("and signed without codes", doctor, "usp_Encounter_Sign", EncounterId=visit, NoteRowVer=bytes(signable))
 sets, _ = succeeds("RPT-4 runs for Billing", billing, "rpt.usp_EncountersMissingCodes")
 report(any(r["EncounterId"] == visit for r in sets[0]), "RPT-4 finds the visit missing codes")
-succeeds("a code is added", doctor, "usp_EncounterDiagnosis_Save", EncounterId=visit, DiagnosisCode="I10", Sequence=1)
+succeeds("a code is added", doctor, "usp_EncounterDiagnosis_Save",
+         EncounterId=visit, DiagnosisCode="I10", Sequence=1, ChangeReason="Synthetic missing code")
 sets, _ = succeeds("RPT-4 runs for a Provider", doctor, "rpt.usp_EncountersMissingCodes")
 report(not any(r["EncounterId"] == visit for r in sets[0]), "the coded visit leaves RPT-4")
 

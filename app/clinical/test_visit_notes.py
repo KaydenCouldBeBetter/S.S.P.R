@@ -6,7 +6,7 @@ from django.test import RequestFactory, SimpleTestCase
 from accounts.models import Role, StaffUser
 
 from . import visit_notes, visit_views, vitals
-from .visit_forms import AddendumForm, NoteForm, TakeoverForm
+from .visit_forms import AddendumForm, DiagnosisForm, NoteForm, TakeoverForm
 
 
 class VisitNoteContractTests(SimpleTestCase):
@@ -82,3 +82,16 @@ class VisitNoteContractTests(SimpleTestCase):
         self.assertEqual(alias, "rt_provider")
         self.assertIn("@ExpectedProviderStaffUserId = %s", sql)
         self.assertEqual(params, (7, 5, "Synthetic clinician coverage", 4))
+
+    def test_signed_diagnosis_requires_reason_before_the_write(self):
+        request = RequestFactory().post("/", {"diagnosis_code": "I10", "sequence": "2", "reason": "   "})
+        request.user = StaffUser(pk=7, role_code=Role.PROVIDER)
+        write = self.enterContext(patch.object(visit_notes, "save_diagnosis"))
+        self.enterContext(patch.dict(visit_views._DETAIL_WRITES, {"save_diagnosis": (DiagnosisForm, write)}))
+        self.enterContext(patch.object(visit_notes, "read_encounter", return_value={"Status": "Signed"}))
+
+        form, status, _ = visit_views._submit_detail(request, 3, 5, "save_diagnosis")
+
+        self.assertEqual(status, 400)
+        self.assertIn("reason", form.errors)
+        write.assert_not_called()

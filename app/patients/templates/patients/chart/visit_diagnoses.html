@@ -25,7 +25,7 @@
                                 {% csrf_token %}
                                 <input type="hidden" name="diagnosis_code" value="{{ row.DiagnosisCode }}">
                                 <label>Position <input type="number" name="sequence" min="1" max="12" value="{{ row.Sequence }}" required></label>
-                                <label>Reason for change <input type="text" name="reason" maxlength="200"></label>
+                                <label>Reason for change <input type="text" name="reason" maxlength="200"{% if visit_note.Status == "Signed" %} required{% endif %}></label>
                                 <button class="clinical-button secondary" name="action" value="save_diagnosis">Save position</button>
                             </form>
                         </details>
@@ -62,6 +62,7 @@
                 {% endfor %}
             </fieldset>
             <div><label>Position <input type="number" name="sequence" min="1" max="12" value="{{ next_position }}" required></label></div>
+            <div><label>Reason for change <input type="text" name="reason" maxlength="200"{% if visit_note.Status == "Signed" %} required{% endif %}></label></div>
             <button class="clinical-button" name="action" value="save_diagnosis">Save diagnosis</button>
         </form>
     {% elif results != None %}

@@ -581,6 +581,13 @@ BEGIN
             THROW 50005, 'This encounter was cancelled.', 1;
         IF @Status <> 'Signed' AND @Provider <> @ActingUserId
             THROW 50004, 'The record changed since you opened it. Reload and try again.', 1;
+        IF @Status = 'Signed'
+        BEGIN
+            DECLARE @ReasonWhitespace nvarchar(7) = N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160);
+            SET @ChangeReason = NULLIF(TRIM(@ReasonWhitespace FROM @ChangeReason), N'');
+            IF @ChangeReason IS NULL
+                THROW 50006, 'Enter a reason for changing a signed visit diagnosis.', 1;
+        END;
         IF EXISTS (SELECT 1 FROM clinical.EncounterDiagnosis
                    WHERE EncounterId = @EncounterId AND [Sequence] = @Sequence AND Status = 'Active'
                      AND DiagnosisCode <> @DiagnosisCode)

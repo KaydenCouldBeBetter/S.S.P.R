@@ -26,7 +26,9 @@ class SignForm(forms.Form):
 
 class DiagnosisForm(DiagnosisSelection):
     sequence = forms.IntegerField(label="Position", min_value=1, max_value=12)
-    reason = ClinicalText(label="Reason for change", max_length=200, required=False)
+    reason = ClinicalText(
+        label="Reason for change", max_length=200, required=False, help_text="Required for signed visits.",
+    )
 
 
 class MarkDiagnosisForm(DiagnosisSelection):

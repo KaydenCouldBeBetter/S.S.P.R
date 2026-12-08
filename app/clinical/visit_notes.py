@@ -66,7 +66,7 @@ def list_visits(actor, patient_id):
 
 
 @sensitive_variables()
-def read_visit(actor, patient_id, encounter_id):
+def read_encounter(actor, patient_id, encounter_id):
     alias = _role_alias(actor, READ_ALIASES)
     if not _valid_id(patient_id) or not _valid_id(encounter_id):
         raise VitalsInvalid
@@ -75,14 +75,21 @@ def read_visit(actor, patient_id, encounter_id):
     if (len(encounters) != 1 or encounters[0]["EncounterId"] != encounter_id
             or encounters[0]["PatientId"] != patient_id):
         raise VitalsUnavailable
+    return encounters[0]
+
+
+@sensitive_variables()
+def read_visit(actor, patient_id, encounter_id):
+    encounter = read_encounter(actor, patient_id, encounter_id)
+    alias = _role_alias(actor, READ_ALIASES)
     notes, addenda, diagnoses = read_sections(
-        alias, _NOTE, params, _NOTE_COLUMNS, _ADDENDUM_COLUMNS, _DIAGNOSIS_COLUMNS,
+        alias, _NOTE, (actor.pk, encounter_id), _NOTE_COLUMNS, _ADDENDUM_COLUMNS, _DIAGNOSIS_COLUMNS,
     )
     if len(notes) != 1 or notes[0]["EncounterId"] != encounter_id:
         raise VitalsUnavailable
     if notes[0]["RowVer"] is not None:
         notes[0]["RowVer"] = _row_version(notes[0]["RowVer"])
-    return encounters[0], notes[0], addenda, diagnoses
+    return encounter, notes[0], addenda, diagnoses
 
 
 def _row_version(value):

@@ -10,7 +10,7 @@ expires from the list, reopen that visit from Visits.
 |---|---|---|
 | Open visits or a note | `Encounter_List` lists the patient's encounters. `Encounter_Get` supplies the assigned provider and signature. `Note_Get` returns the note and binary version, dated addenda, then diagnoses and their correction status. | View of EncounterList, Encounter or EncounterNote |
 | Save a draft | `Note_Save` binds the original RowVer or NULL for a new draft and returns NewRowVer. | Create or Update of EncounterNote |
-| Save or correct a diagnosis | `DiagnosisCode_Search` finds active codes. `EncounterDiagnosis_Save` takes a code and position, and `EncounterDiagnosis_MarkError` takes a code and reason. | Search of DiagnosisCode, Create or Update of EncounterDiagnosis |
+| Save or correct a diagnosis | `DiagnosisCode_Search` finds active codes. `EncounterDiagnosis_Save` takes a code, position and a change reason for signed visits, and `EncounterDiagnosis_MarkError` takes a code and reason. | Search of DiagnosisCode, Create or Update of EncounterDiagnosis |
 | Sign | `Encounter_Sign` binds the NoteRowVer shown on review. | Update of EncounterSignature |
 | Take over | `Encounter_TakeOver` takes the displayed provider's ID and a reason of 10 to 200 characters for an unsigned, open visit. | EncounterTakeover of Encounter |
 | Append to a signed visit | `Addendum_Add` takes the text and returns the new addendum ID. SQL timestamps it. | Create of EncounterAddendum |
@@ -19,6 +19,8 @@ D8 and D8a leave ownership and state checks to SQL. Before signing, the
 assigned Provider writes the note and diagnoses and signs the encounter.
 Another Provider can take over an unsigned visit with a reason. After
 signing, Providers can correct diagnosis codes and append dated addenda.
+A reason is required when adding or moving a signed visit's diagnosis. The
+diagnosis change retains that reason, and the ledger omits its text.
 Nurses can read this workspace. Medical Assistants and Billing are
 refused. The application audits role and workspace refusals. SQL audits
 ownership refusals with the procedure's existing event fields.
@@ -46,7 +48,6 @@ stale takeover returns HTTP 409 and leaves the current assignment in place.
 
 ## Current limits
 
-- The procedure for adding or moving a post-sign diagnosis accepts an optional reason.
 - Marking a diagnosis in error has no separate cancelled-encounter check inside its existing procedure.
 - Clinical-list future-date validation uses the server's UTC date. It does not use the clinic time zone.
 - A lookup POST from a Provider without code edit controls still runs the reference search. The page hides its results.
@@ -54,6 +55,10 @@ stale takeover returns HTTP 409 and leaves the current assignment in place.
 - Unused receipts remain in `django_session` after expiry until Django's `clearsessions` command removes them.
 
 ## Verify
+
+Apply the numbered `database/32_api_encounter.sql` procedures with this
+version of the application so takeover callers and SQL agree on the
+required expected-provider parameter.
 
 Load the local environment and run `manage.py test clinical patients`
 from `app/`. On the disposable SQL Server database run

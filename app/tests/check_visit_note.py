@@ -124,8 +124,10 @@ check(post(cover_client, cover_url, action="save_draft", row_version=first_versi
       "SQL denies and audits an unassigned Provider's draft write")
 before = events(cover)
 check(post(cover_client, cover_url, action="save_diagnosis", diagnosis_code="I10", sequence=1).status_code == 403
-      and denied(cover, before, "EncounterDiagnosis_Save", patient_id, encounter_id),
-      "SQL denies and audits an unassigned Provider's diagnosis write before signing")
+      and events(cover)[len(before):] == [
+          ("View", "Success", "Encounter", patient_id, encounter_id, None),
+          ("AccessDenied", "Denied", "EncounterDiagnosis_Save", patient_id, encounter_id, None),
+      ], "signed-state read and SQL denial are both audited for an unassigned Provider's draft diagnosis write")
 lookup = post(owner_client, owner_url, action="lookup", term="I10")
 check(lookup.status_code == 200 and b'Essential (primary) hypertension' in lookup.content
       and lookup.request["QUERY_STRING"] == ""
@@ -231,8 +233,28 @@ check(post(owner_client, correction_url, action="confirm", receipt=mark_token, *
       "a different Provider can mark a signed encounter diagnosis in error")
 check(post(owner_client, correction_url, action="confirm", receipt=mark_token, **correction).status_code == 409,
       "correction receipt is single-use")
-check(post(owner_client, owner_url, action="save_diagnosis", diagnosis_code="E11.9", sequence=1).status_code == 302,
-      "a different Provider can add a corrected diagnosis after signature")
+signed_lookup = post(owner_client, owner_url, action="lookup", term="E11.9")
+check(signed_lookup.status_code == 200 and b'name="reason" maxlength="200" required' in signed_lookup.content,
+      "signed diagnosis add form requires a reason")
+before = events(owner)
+missing_reason = post(owner_client, owner_url, action="save_diagnosis", diagnosis_code="E11.9", sequence=1)
+check(error(missing_reason, 400, b"Enter a reason for changing a signed visit diagnosis.")
+      and b'E11.9' in missing_reason.content
+      and not any(event[0] == "Create" for event in events(owner)[len(before):]),
+      "signed diagnosis add without a reason retains the form and writes no diagnosis")
+diagnosis_reason = "Synthetic missing code correction"
+check(post(owner_client, owner_url, action="save_diagnosis", diagnosis_code="E11.9", sequence=1,
+           reason=diagnosis_reason).status_code == 302
+      and ("Create", "Success", "EncounterDiagnosis", patient_id, encounter_id, None) in events(owner),
+      "a different Provider can add a signed diagnosis with a reason omitted from audit detail")
+check(error(post(owner_client, owner_url, action="save_diagnosis", diagnosis_code="E11.9", sequence=2,
+                 reason="   "), 400, b"Enter a reason for changing a signed visit diagnosis."),
+      "signed diagnosis move rejects a blank reason")
+check(post(owner_client, owner_url, action="save_diagnosis", diagnosis_code="E11.9", sequence=2,
+           reason=diagnosis_reason).status_code == 302
+      and query("SELECT [Sequence], ChangeReason FROM clinical.EncounterDiagnosis "
+                "WHERE EncounterId = %s AND DiagnosisCode = %s", encounter_id, "E11.9") == [(2, diagnosis_reason)],
+      "signed diagnosis move records the new position and reason")
 token = receipt(owner_client.get(owner_url))
 check(has_receipt_lifetime(token, 30), "addendum receipt has a 30-minute lifetime")
 addendum = {"action": "add_addendum", "text": "Synthetic dated addendum", "receipt": token}

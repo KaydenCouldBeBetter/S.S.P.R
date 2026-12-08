@@ -200,6 +200,11 @@ def _submit_detail(request, patient_id, encounter_id, action):
     claimed = False
     if not form.is_valid():
         return form, 400, claimed
+    if action == "save_diagnosis" and not form.cleaned_data["reason"]:
+        encounter = visit_notes.read_encounter(request.user, patient_id, encounter_id)
+        if encounter["Status"] == "Signed":
+            form.add_error("reason", "Enter a reason for changing a signed visit diagnosis.")
+            return form, 400, claimed
     if action == "add_addendum":
         details = _receipt_details("visit_addendum", patient_id, encounter_id)
         claimed = _has_claim(request, details)
