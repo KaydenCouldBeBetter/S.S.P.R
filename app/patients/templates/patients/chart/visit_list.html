@@ -1,0 +1,22 @@
+{% extends "patients/chart/base.html" %}
+{% block chart_content %}
+<h2>Visits</h2>
+{% if visits %}
+    <div class="clinical-table"><table>
+        <thead><tr><th>Checked in (UTC)</th><th>Status</th><th>Provider</th><th>Visit note</th></tr></thead>
+        <tbody>{% for encounter in visits %}
+            <tr>
+                <th scope="row">{{ encounter.CheckInAt|date:"m/d/Y H:i" }}</th>
+                <td>{{ encounter.Status }}</td><td>{{ encounter.ProviderName }}</td>
+                <td><form method="post" class="row-actions">
+                    {% csrf_token %}
+                    <input type="hidden" name="encounter_id" value="{{ encounter.EncounterId }}">
+                    <button>Open visit</button>
+                </form></td>
+            </tr>
+        {% endfor %}</tbody>
+    </table></div>
+{% else %}
+    <p>No visits recorded.</p>
+{% endif %}
+{% endblock %}

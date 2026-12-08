@@ -5,6 +5,7 @@ Allergies. Nurses and Providers can add entries, edit them with a reason, and
 stamp each list as reviewed. Medical Assistants can read the lists and dose
 history. Allergy entry requires a reaction and one of Mild, Moderate or Severe.
 Inactive and entered-in-error entries remain available below the active list.
+Future-date validation uses the server's UTC date. It does not use the clinic time zone.
 
 The workspace keeps record identifiers in POST bodies and scopes them to the
 session's selected patient. Save procedures take the original row version and

@@ -1,0 +1,23 @@
+{% extends "patients/chart/base.html" %}
+{% block chart_content %}
+<div class="visit-content">
+    {% url 'patients:visit_note' handle visit as note_url %}
+    <a href="{{ note_url }}">Back to the note</a>
+    <h2>Review and sign the visit</h2>
+    <p class="stamp">Review the saved draft. Signing locks the note. Later changes to the note are recorded as addenda.</p>
+    {% include "patients/chart/visit_snapshot.html" %}
+    {% if receipt %}
+        <form method="post" class="clinical-form visit-form">
+            {% csrf_token %}
+            {{ sign_form.row_version }}
+            <input type="hidden" name="receipt" value="{{ receipt }}">
+            <button class="clinical-button">Sign visit</button>
+            <a href="{{ note_url }}">Back to edit</a>
+        </form>
+    {% elif can_edit_note %}
+        <p>Save the visit note before signing.</p>
+    {% else %}
+        <p>Signing is unavailable for this visit.</p>
+    {% endif %}
+</div>
+{% endblock %}

@@ -95,7 +95,7 @@ def chart_context(request, handle, section, sections):
         "is_ma": request.user.role_code == Role.MEDICAL_ASSISTANT,
         "handle": handle,
         "section": section,
-        "title": _TABS[section],
+        "title": "Visits" if section == "visits" else _TABS[section],
         "tabs": _TABS,
         "review_stamps": {review["ListType"]: review for review in sections.get("reviews", [])},
     }

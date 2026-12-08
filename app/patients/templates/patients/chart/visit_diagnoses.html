@@ -1,0 +1,81 @@
+{% if diagnosis_form %}
+    <h3>Diagnosis change</h3>
+    <form method="post" class="clinical-form">
+        {% csrf_token %}
+        {{ diagnosis_form.as_div }}
+        {% if can_edit_codes %}
+            <button class="clinical-button" name="action" value="save_diagnosis">Save diagnosis</button>
+        {% endif %}
+    </form>
+{% endif %}
+
+{% if can_edit_codes %}
+    <h3>Diagnosis codes</h3>
+    <p class="stamp">Order sets claim priority.</p>
+    {% if diagnoses %}
+        <div class="clinical-table"><table>
+            <thead><tr><th>Order</th><th>Code</th><th>Diagnosis</th><th>Actions</th></tr></thead>
+            <tbody>{% for row in diagnoses %}
+                <tr>
+                    <td>{{ row.Sequence }}</td><th scope="row">{{ row.DiagnosisCode }}</th><td>{{ row.Description }}</td>
+                    <td>
+                        <details>
+                            <summary>Change position</summary>
+                            <form method="post" class="clinical-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="diagnosis_code" value="{{ row.DiagnosisCode }}">
+                                <label>Position <input type="number" name="sequence" min="1" max="12" value="{{ row.Sequence }}" required></label>
+                                <label>Reason for change <input type="text" name="reason" maxlength="200"{% if visit_note.Status == "Signed" %} required{% endif %}></label>
+                                <button class="clinical-button secondary" name="action" value="save_diagnosis">Save position</button>
+                            </form>
+                        </details>
+                        <details>
+                            <summary>Mark in error</summary>
+                            <form method="post" action="{% url 'patients:visit_correction' handle visit %}" class="clinical-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="diagnosis_code" value="{{ row.DiagnosisCode }}">
+                                <label>Reason <input type="text" name="reason" maxlength="200" required></label>
+                                <button class="clinical-button secondary" name="action" value="review">Review correction</button>
+                            </form>
+                        </details>
+                    </td>
+                </tr>
+            {% endfor %}</tbody>
+        </table></div>
+    {% else %}
+        <p>No active diagnoses recorded.</p>
+    {% endif %}
+    <h4>Add a diagnosis code</h4>
+    {% if can_edit_note %}<p class="stamp">Save the draft before working on diagnosis codes.</p>{% endif %}
+    <form method="post" class="clinical-form">
+        {% csrf_token %}
+        {{ search_form.as_div }}
+        <button class="clinical-button secondary" name="action" value="lookup">Find diagnosis</button>
+    </form>
+    {% if results %}
+        <form method="post" class="clinical-form">
+            {% csrf_token %}
+            <fieldset>
+                <legend>Choose a diagnosis</legend>
+                {% for row in results %}
+                    <p><label><input type="radio" name="diagnosis_code" value="{{ row.Code }}" required> {{ row.Code }} {{ row.Description }}</label></p>
+                {% endfor %}
+            </fieldset>
+            <div><label>Position <input type="number" name="sequence" min="1" max="12" value="{{ next_position }}" required></label></div>
+            <div><label>Reason for change <input type="text" name="reason" maxlength="200"{% if visit_note.Status == "Signed" %} required{% endif %}></label></div>
+            <button class="clinical-button" name="action" value="save_diagnosis">Save diagnosis</button>
+        </form>
+    {% elif results != None %}
+        <p>No matching diagnoses.</p>
+    {% endif %}
+{% endif %}
+
+{% if corrections %}
+    <details class="clinical-history">
+        <summary>Diagnosis corrections ({{ corrections|length }})</summary>
+        <ul>{% for item in corrections %}
+            <li>{{ item.DiagnosisCode }} {{ item.Description }} · {{ item.LastChangedAtUtc|date:"m/d/Y H:i" }} UTC · {{ item.LastChangedBy }}
+                {% if item.ChangeReason %}<br>{{ item.ChangeReason }}{% endif %}</li>
+        {% endfor %}</ul>
+    </details>
+{% endif %}

@@ -225,6 +225,7 @@ CREATE OR ALTER PROCEDURE api.usp_Encounter_TakeOver
     @ActingUserId int,
     @EncounterId  int,
     @Reason       nvarchar(200),
+    @ExpectedProviderStaffUserId int,
     @ClientIp     varchar(45) = NULL
 AS
 BEGIN
@@ -234,6 +235,8 @@ BEGIN
     EXEC app.usp_RequireActor @ActingUserId = @ActingUserId, @AllowedRoles = 'Provider',
          @Operation = 'Encounter_TakeOver', @ClientIp = @ClientIp;
 
+    IF @ExpectedProviderStaffUserId IS NULL OR @ExpectedProviderStaffUserId < 1
+        THROW 50006, 'Reload the visit before taking it over.', 1;
     SET @Reason = LTRIM(RTRIM(ISNULL(@Reason, N'')));
     IF LEN(@Reason) < 10
         THROW 50006, 'Give a reason of at least 10 characters.', 1;
@@ -248,6 +251,8 @@ BEGIN
         FROM clinical.Encounter WITH (UPDLOCK, HOLDLOCK) WHERE EncounterId = @EncounterId;
         IF @Status IN ('Signed', 'Cancelled')
             THROW 50005, 'Only an unsigned, open encounter can be taken over.', 1;
+        IF @Provider <> @ExpectedProviderStaffUserId
+            THROW 50004, 'The visit assignment changed. Reload and try again.', 1;
         IF @Provider = @ActingUserId
             THROW 50005, 'This encounter is already assigned to you.', 1;
 
@@ -619,6 +624,13 @@ BEGIN
             THROW 50005, 'This encounter was cancelled.', 1;
         IF @Status <> 'Signed' AND @Provider <> @ActingUserId
             THROW 50004, 'The record changed since you opened it. Reload and try again.', 1;
+        IF @Status = 'Signed'
+        BEGIN
+            DECLARE @ReasonWhitespace nvarchar(7) = N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160);
+            SET @ChangeReason = NULLIF(TRIM(@ReasonWhitespace FROM @ChangeReason), N'');
+            IF @ChangeReason IS NULL
+                THROW 50006, 'Enter a reason for changing a signed visit diagnosis.', 1;
+        END;
         IF EXISTS (SELECT 1 FROM clinical.EncounterDiagnosis
                    WHERE EncounterId = @EncounterId AND [Sequence] = @Sequence AND Status = 'Active'
                      AND DiagnosisCode <> @DiagnosisCode)
