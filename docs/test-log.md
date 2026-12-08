@@ -134,3 +134,26 @@ Automated evidence for `sprint2/intake-ma-flags` implementation commit
 
 Fedora/Podman verification and Kayden's manual role acceptance are pending.
 The walkthrough is in [Encounter intake and reconciliation flags](intake-flags.md).
+
+### Intake and flag review follow-up
+
+Implementation commit `3c81f72` was verified on the same macOS, Docker and ODBC
+setup. The shared lock covered the full setup rerun and all five live suites on
+`db_lab2_intake`. Only the scratch copy's database guards were adapted.
+
+| Command | Passed |
+| --- | ---: |
+| `./scripts/setup_local.sh db_lab2_intake` | 771, including all 432 permission cells |
+| `python app/tests/check_visit_note.py` | 101 |
+| `python app/tests/check_clinical_lists.py` | 48 |
+| `python app/tests/check_problems.py` | 35 |
+| `python app/tests/check_reports.py` | 86 |
+| `python app/tests/check_vitals.py` | 62 |
+| `python app/manage.py test patients clinical reports` with scratch SQLite settings | 210, including 16 focused intake and flag tests |
+
+The live commands used `config.settings.validation_local`. SQL checks verified
+trailing supplementary characters in both stored flag notes and rejection of
+discontinued medications and inactive allergies. The rooming checks verified
+opaque redirects and the comparison of saved intake and the submitted draft.
+An initial t31 run exposed a transaction left open by the test catch block.
+The harness now rolls it back between expected failures. All final checks passed.

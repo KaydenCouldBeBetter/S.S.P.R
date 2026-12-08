@@ -12,7 +12,10 @@ an audited `View/Encounter` before returning one row with `EncounterId,
 PatientId, Status, ChiefComplaint, IntakeNotes, RowVersion`. Kayden approved
 using the temporal `ValidFrom` (UTC `datetime2(3)`) as `RowVersion` on the
 existing Encounter schema. Django sends the complete millisecond token in
-the save form.
+the save form. Encounter selection uses a CSRF-protected POST and is stored
+against the active patient handle. On conflict, the page shows the saved
+snapshot alongside the user's draft. A deliberate retry uses the version of
+the displayed snapshot and still checks for intervening writes.
 
 `api.usp_Intake_Save` takes actor, encounter, expected version, both texts, an
 optional 200-unit change reason and optional client IP. It locks the encounter,
@@ -41,7 +44,8 @@ AllergyId, LinkedItemName, Note, RaisedByStaffUserId, RaisedByName, RaisedAtUtc,
 ResolvedByStaffUserId, ResolvedByName, ResolvedAtUtc, ResolutionNote`.
 
 A flag can document a newly reported item with no linked ID. A supplied
-encounter or item must belong to the supplied patient. The two notes are required
+encounter or item must belong to the supplied patient. A linked medication
+or allergy must be active at creation. The two notes are required
 for their respective actions and limited to 500 UTF-16 code units each. A second
 resolution fails with 50005. Invalid input or mismatched links fail with 50006,
 missing targets with 50003, and caller transactions with 50002. All success
@@ -69,8 +73,10 @@ Use a synthetic patient with a CheckedIn encounter and an active medication.
    Select the checked-in encounter if there is more than one. Enter a chief
    complaint and intake notes, select **Save intake**, then reload. Both values
    should persist. Open the same intake in two browser tabs, save in the first,
-   and submit the old form in the second. Expect a conflict and the first
-   tab's saved values after reloading.
+   and submit the old form in the second. Expect a conflict showing the first
+   tab's saved values alongside the second tab's draft. Use **Reload saved
+   intake** to discard the draft or **Save my changes** after comparing both
+   versions while rooming remains open.
 2. Sign in as a Provider and open the same encounter through **Visits**.
    The saved complaint and notes should be visible. In Vitals the Provider
    should see read-only intake. Repeat the save flow as a Nurse and confirm
