@@ -75,11 +75,13 @@ GRANT EXECUTE ON OBJECT::api.usp_Patient_Search         TO role_frontdesk;
 GRANT EXECUTE ON OBJECT::api.usp_Patient_Get            TO role_frontdesk;
 GRANT EXECUTE ON OBJECT::api.usp_Patient_Register       TO role_frontdesk;
 GRANT EXECUTE ON OBJECT::api.usp_Patient_UpdateContact  TO role_frontdesk;
+GRANT EXECUTE ON OBJECT::api.usp_Patient_CorrectIdentity  TO role_frontdesk;
 GRANT EXECUTE ON OBJECT::api.usp_Payer_List             TO role_frontdesk;
 GRANT EXECUTE ON OBJECT::api.usp_Insurance_List         TO role_frontdesk;
 GRANT EXECUTE ON OBJECT::api.usp_Insurance_Save         TO role_frontdesk;
 GRANT EXECUTE ON OBJECT::api.usp_Provider_List          TO role_frontdesk;
 GRANT EXECUTE ON OBJECT::api.usp_Encounter_CheckIn      TO role_frontdesk;
+GRANT EXECUTE ON OBJECT::api.usp_Encounter_CancelCheckIn      TO role_frontdesk;
 GRANT EXECUTE ON OBJECT::api.usp_Encounter_List         TO role_frontdesk;
 GRANT EXECUTE ON OBJECT::api.usp_Encounter_Get          TO role_frontdesk;
 GO

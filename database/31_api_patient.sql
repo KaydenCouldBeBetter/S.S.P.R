@@ -228,6 +228,54 @@ BEGIN
     COMMIT TRANSACTION;
 END;
 GO
+-- Front Desk can correct identity without widening the contact procedure.
+CREATE OR ALTER PROCEDURE api.usp_Patient_CorrectIdentity
+    @ActingUserId int,
+    @PatientId    int,
+    @RowVer       binary(8),
+    @ChangeReason nvarchar(200),
+    @DateOfBirth  date = NULL,
+    @SexAtBirth   nvarchar(20) = NULL,
+    @ClientIp     varchar(45) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    SET IMPLICIT_TRANSACTIONS OFF;
+    EXEC app.usp_RequireActor @ActingUserId = @ActingUserId, @AllowedRoles = 'FrontDesk',
+         @Operation = 'Patient_CorrectIdentity', @ClientIp = @ClientIp;
+
+    IF @ChangeReason IS NULL OR DATALENGTH(@ChangeReason) <> DATALENGTH(RTRIM(@ChangeReason))
+        OR @ChangeReason COLLATE Latin1_General_100_BIN2 NOT IN (N'PhotoId', N'InsuranceCard', N'PatientStatement')
+        THROW 50006, 'Choose an identity correction reason.', 1;
+    IF (@DateOfBirth IS NULL AND @SexAtBirth IS NULL)
+        OR @DateOfBirth < CONVERT(date, '19000101') OR @DateOfBirth > CONVERT(date, SYSUTCDATETIME())
+        OR (@SexAtBirth IS NOT NULL AND (DATALENGTH(@SexAtBirth) <> 2
+            OR @SexAtBirth COLLATE Latin1_General_100_BIN2 NOT IN (N'F', N'M', N'X', N'U')))
+        THROW 50006, 'Enter a valid birth date or sex at birth.', 1;
+
+    DECLARE @IsActive bit, @CurrentVersion binary(8);
+    BEGIN TRANSACTION;
+        SELECT @IsActive = IsActive, @CurrentVersion = RowVer
+        FROM clinical.Patient WITH (UPDLOCK, HOLDLOCK) WHERE PatientId = @PatientId;
+        IF @IsActive IS NULL
+            THROW 50003, 'Patient not found.', 1;
+        IF @IsActive = 0
+            THROW 50005, 'This patient record is inactive.', 1;
+        IF @RowVer IS NULL OR @RowVer <> @CurrentVersion
+            THROW 50004, 'The record changed since you opened it. Reload and try again.', 1;
+
+        EXEC app.usp_WriteAudit @ActingUserId = @ActingUserId, @EventType = 'Update', @ClientIp = @ClientIp,
+             @PatientId = @PatientId, @ObjectType = 'Patient', @ObjectId = @PatientId;
+
+        UPDATE clinical.Patient
+        SET DateOfBirth = COALESCE(@DateOfBirth, DateOfBirth),
+            SexAtBirth = COALESCE(@SexAtBirth, SexAtBirth),
+            ModifiedByStaffUserId = @ActingUserId, ChangeReason = @ChangeReason
+        WHERE PatientId = @PatientId;
+    COMMIT TRANSACTION;
+END;
+GO
 CREATE OR ALTER PROCEDURE api.usp_Payer_List
     @ActingUserId int,
     @ClientIp     varchar(45) = NULL

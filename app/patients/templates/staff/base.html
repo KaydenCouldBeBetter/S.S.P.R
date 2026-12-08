@@ -1,0 +1,28 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>{% block title %}{% endblock %} – DB Lab 2</title>
+    <link rel="stylesheet" href="{% static 'staff/workspace.css' %}">
+</head>
+<body>
+    <a class="skip" href="#main">Skip to main content</a>
+    <div class="app-bar">
+        <strong>DB Lab 2</strong>
+        <nav aria-label="Main">{% block navigation %}{% endblock %}</nav>
+        <div class="account">
+            <span>{{ request.user.username }} · {{ request.user.get_role_code_display }}</span>
+            <a href="{% url 'account_change_password' %}">Your account</a>
+            <a href="{% url 'account_logout' %}">Sign out</a>
+        </div>
+    </div>
+    {% block banner %}{% endblock %}
+    <main id="main" tabindex="-1">
+        {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

@@ -6,8 +6,8 @@ from django.core.exceptions import ImproperlyConfigured
 from .local import *  # noqa: F401,F403
 from .local import DATABASES as SERVING_DATABASES
 
-if os.environ.get("DB_NAME") != "db_lab2_test":
-    raise ImproperlyConfigured("SQL validation settings require DB_NAME=db_lab2_test")
+if os.environ.get("DB_NAME") not in {"db_lab2_test"}:
+    raise ImproperlyConfigured("SQL validation settings require a disposable lab database")
 
 from .migration_local import DATABASES as MIGRATION_DATABASES  # noqa: E402
 

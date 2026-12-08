@@ -176,6 +176,49 @@ BEGIN
     COMMIT TRANSACTION;
 END;
 GO
+-- Front Desk can undo a check-in until care is recorded: no active vitals, note or diagnosis yet.
+CREATE OR ALTER PROCEDURE api.usp_Encounter_CancelCheckIn
+    @ActingUserId int,
+    @PatientId    int,
+    @EncounterId  int,
+    @ChangeReason nvarchar(200),
+    @ClientIp     varchar(45) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    SET IMPLICIT_TRANSACTIONS OFF;
+    EXEC app.usp_RequireActor @ActingUserId = @ActingUserId, @AllowedRoles = 'FrontDesk',
+         @Operation = 'Encounter_CancelCheckIn', @ClientIp = @ClientIp;
+
+    IF @ChangeReason IS NULL OR DATALENGTH(@ChangeReason) <> DATALENGTH(RTRIM(@ChangeReason))
+        OR @ChangeReason COLLATE Latin1_General_100_BIN2 NOT IN (N'CheckInError', N'PatientLeft', N'Other')
+        THROW 50006, 'Choose a check-in cancellation reason.', 1;
+
+    DECLARE @Status varchar(12);
+    BEGIN TRANSACTION;
+        SELECT @Status = Status FROM clinical.Encounter WITH (UPDLOCK, HOLDLOCK)
+        WHERE EncounterId = @EncounterId AND PatientId = @PatientId;
+        IF @Status IS NULL
+            THROW 50003, 'Encounter not found.', 1;
+        IF @Status <> 'CheckedIn'
+            THROW 50005, 'The encounter cannot move to that status from its current one.', 1;
+        -- The web app does not move an encounter out of CheckedIn when care starts, so clinical work already
+        -- recorded is the real signal. Those writers lock this same encounter row, so the check is serialized.
+        IF EXISTS (SELECT 1 FROM clinical.Vitals WHERE EncounterId = @EncounterId AND Status = 'Active')
+            OR EXISTS (SELECT 1 FROM clinical.EncounterNote WHERE EncounterId = @EncounterId)
+            OR EXISTS (SELECT 1 FROM clinical.EncounterDiagnosis WHERE EncounterId = @EncounterId AND Status = 'Active')
+            THROW 50005, 'The encounter cannot move to that status from its current one.', 1;
+
+        EXEC app.usp_WriteAudit @ActingUserId = @ActingUserId, @EventType = 'Update', @ClientIp = @ClientIp,
+             @PatientId = @PatientId, @ObjectType = 'Encounter', @ObjectId = @EncounterId;
+
+        UPDATE clinical.Encounter
+        SET Status = 'Cancelled', ModifiedByStaffUserId = @ActingUserId, ChangeReason = @ChangeReason
+        WHERE EncounterId = @EncounterId;
+    COMMIT TRANSACTION;
+END;
+GO
 -- D8. A covering provider takes over an unsigned encounter, then signs under their own name.
 -- History keeps the original provider; the reason is kept with the encounter, not in the audit Detail.
 CREATE OR ALTER PROCEDURE api.usp_Encounter_TakeOver
