@@ -1,0 +1,46 @@
+{% extends "patients/chart/base.html" %}
+{% block chart_content %}
+{% if edit_form %}
+    <a href="{% url 'patients:problems' handle %}">Back to problems</a>
+    <h2>{% if submit == "save_resolution" %}Resolve{% else %}Change{% endif %} {{ record.Description }}</h2>
+    <p>{{ record.DiagnosisCode }}{% if record.OnsetDate %} · Since {{ record.OnsetDate|date:"m/d/Y" }}{% endif %}</p>
+    <form method="post" class="clinical-form">
+        {% csrf_token %}
+        <input type="hidden" name="record_id" value="{{ record.ProblemId }}">
+        {{ edit_form.as_div }}
+        <button class="clinical-button" name="action" value="{{ submit }}">
+            {% if submit == "save_resolution" %}Resolve problem{% else %}Save change{% endif %}
+        </button>
+        <a href="{% url 'patients:problems' handle %}">Cancel</a>
+    </form>
+{% else %}
+    <h2>Problems</h2>
+    <p class="stamp">{{ active|length }} active problems.</p>
+    {% if active %}
+        {% include "patients/chart/problem_table.html" with rows=active %}
+    {% endif %}
+    {% if history %}
+        <details class="clinical-history">
+            <summary>Show problem history ({{ history|length }})</summary>
+            {% include "patients/chart/problem_table.html" with rows=history historical=True %}
+        </details>
+    {% endif %}
+    {% if can_write %}
+        <h3>Add a problem</h3>
+        <form method="post" class="clinical-form">
+            {% csrf_token %}
+            {{ search_form.as_div }}
+            <button class="clinical-button secondary" name="action" value="lookup">Find diagnosis</button>
+        </form>
+        {% if add_form %}
+            <form method="post" class="clinical-form">
+                {% csrf_token %}
+                {{ add_form.as_div }}
+                <button class="clinical-button" name="action" value="add">Add problem</button>
+            </form>
+        {% elif searched and not search_form.errors %}
+            <p>No matching diagnoses.</p>
+        {% endif %}
+    {% endif %}
+{% endif %}
+{% endblock %}
