@@ -79,3 +79,49 @@ td.number, th.number { text-align: right; font-variant-numeric: tabular-nums; }
     th { background: none; }
     tr, .print-avoid { break-inside: avoid; }
 }
+
+/* RPT-5 chart: established at the bottom, new patients on top, separated by a white rule. */
+.chart { margin: 1rem 0; padding: 1rem 1.25rem; border: 1px solid var(--line); overflow-x: auto; }
+.chart figcaption { font-weight: 600; margin-bottom: .75rem; }
+.chart svg { display: block; max-width: none; }
+.chart .axis { stroke: var(--muted); stroke-width: 1; }
+.chart .bar-established { fill: var(--bar-established); }
+.chart .bar-new { fill: var(--bar-new); stroke: #fff; stroke-width: 1; }
+.chart .bar-total { font-size: 13px; fill: var(--ink); }
+.chart .bar-month { font-size: 13px; fill: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; list-style: none; margin: .75rem 0 0; padding: 0; font-size: .9375rem; }
+.legend .swatch { display: inline-block; width: .9rem; height: .9rem; margin-right: .4rem; vertical-align: -.1rem; }
+.swatch.bar-new { background: var(--bar-new); }
+.swatch.bar-established { background: var(--bar-established); }
+.tiles { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; background: var(--panel); padding: 1rem; margin: .5rem 0 1rem; list-style: none; }
+.tiles li { display: grid; }
+.tiles span { color: var(--muted); font-size: .9375rem; }
+.tiles strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.selected-patient { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline; border-bottom: 1px solid var(--line); padding: .75rem 0; margin-bottom: 1rem; }
+.selected-patient dt { font-weight: 600; }
+.selected-patient dd { margin: 0; flex: 1; }
+.facts { margin: 0 0 1.5rem; max-width: 52rem; }
+.facts div { display: grid; grid-template-columns: minmax(8rem, 13rem) 1fr; gap: 1rem; border-bottom: 1px solid var(--line); padding: .6rem 0; }
+.facts dt { font-weight: 600; }
+.facts dd { margin: 0; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1rem 0; }
+th[scope="row"] { background: none; border-bottom: 1px solid var(--line); text-align: left; font-weight: 600; }
+
+/* RPT-9 printable record. */
+.record { max-width: 54rem; padding: 1.5rem var(--space) 3rem; }
+.record-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; border-bottom: 2px solid var(--ink); padding-bottom: .5rem; }
+.record-header h1 { font-size: 1.375rem; margin: 0; }
+.record-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; background: var(--panel); padding: 1rem; margin: 1rem 0; }
+.record h2 { border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+.record h3 { font-size: 1.0625rem; margin: 1rem 0 .25rem; }
+.visit { border-left: 3px solid var(--line); padding-left: 1rem; margin: 1rem 0; }
+.status-error { font-weight: 700; }
+.prewrap { white-space: pre-wrap; }
+@media print {
+    .record { padding: 0; max-width: none; }
+    .record-toolbar { display: none; }
+    .chart { border: 0; padding: 0; }
+    .visit { break-inside: avoid-page; }
+}
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.field { max-width: 24rem; margin: 1.25rem 0; }

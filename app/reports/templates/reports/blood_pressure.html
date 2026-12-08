@@ -1,0 +1,36 @@
+{% extends "reports/base.html" %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block main %}
+<p class="no-print"><a href="{% url 'reports:index' %}">Back to reports</a></p>
+<h1>{{ report.title }}</h1>
+{% include "reports/_filters.html" %}
+{% if ran %}
+    {% include "reports/_print_meta.html" %}
+    {% if rows %}
+        <div class="result-heading"><h2>{{ rows|length }} patient{{ rows|length|pluralize }} above {% if filters.goal_systolic and filters.goal_diastolic %}{{ filters.goal_systolic }}/{{ filters.goal_diastolic }}{% else %}the practice goal{% endif %}</h2></div>
+        <p class="muted">Highest systolic first. "Above" means greater than the goal.{% if can_open_chart %} Select a name to open the chart.{% endif %}</p>
+        <div class="table">
+            <table>
+                <thead><tr><th scope="col">Patient</th><th scope="col">DOB (age)</th><th scope="col">Latest BP</th><th scope="col">Taken (UTC date)</th><th scope="col">Provider</th></tr></thead>
+                <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <td>{% include "reports/_patient_name.html" %}</td>
+                        <td>{{ row.DateOfBirth|date:"m/d/Y" }} ({{ row.Age }})</td>
+                        <td>{{ row.SystolicMmHg }}/{{ row.DiastolicMmHg }}{% if row.Above %} · {{ row.Above }}{% endif %}</td>
+                        <td>{{ row.TakenAtUtc|date:"m/d/Y" }}</td>
+                        <td>{{ row.Provider }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include "reports/_print_button.html" %}
+    {% else %}
+        <div class="empty">
+            <h2>No patients are above the goal</h2>
+            <p>No patient with active hypertension has a latest reading above this goal. Try a lower goal or All providers.</p>
+        </div>
+    {% endif %}
+{% endif %}
+{% endblock %}

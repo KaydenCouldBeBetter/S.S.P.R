@@ -1,0 +1,36 @@
+{% extends "reports/base.html" %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block main %}
+<p class="no-print"><a href="{% url 'reports:index' %}">Back to reports</a></p>
+<h1>{{ report.title }}</h1>
+<p class="intro">Find the patient by last name and date of birth. The search is recorded.</p>
+{% include "reports/_filters.html" with submit_label="Find patient" submit_action="find" %}
+{% if results is not None %}
+    {% if results %}
+        <h2>Choose the patient</h2>
+        {% if results|length == 50 %}<p class="muted">Showing the first 50 matches. Enter more of the last name.</p>{% endif %}
+        <div class="table">
+            <table>
+                <thead><tr><th scope="col">Patient</th><th scope="col">Date of birth</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+                <tbody>
+                {% for row in results %}
+                    <tr>
+                        <td>{{ row.LastName }}, {{ row.FirstName }}{% if row.MiddleName %} {{ row.MiddleName }}{% endif %}</td>
+                        <td>{{ row.DateOfBirth|date:"m/d/Y" }}</td>
+                        <td>
+                            <form method="post" action="{{ request.path }}">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="choose">
+                                <button class="button secondary" name="offer" value="{{ row.offer }}">Choose</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty"><h2>No patient matches</h2><p>Check the spelling of the last name and the date of birth.</p></div>
+    {% endif %}
+{% endif %}
+{% endblock %}

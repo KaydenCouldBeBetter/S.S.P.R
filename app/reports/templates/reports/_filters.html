@@ -17,5 +17,5 @@
             {% if field.errors %}<ul class="errorlist">{% for error in field.errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
         </div>
     {% endfor %}
-    <button class="button" type="submit" name="action" value="run">{{ submit_label|default:"Run report" }}</button>
+    <button class="button" type="submit" name="action" value="{{ submit_action|default:'run' }}">{{ submit_label|default:"Run report" }}</button>
 </form>

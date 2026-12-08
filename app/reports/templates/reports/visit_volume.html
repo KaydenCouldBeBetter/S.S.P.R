@@ -1,0 +1,57 @@
+{% extends "reports/base.html" %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block main %}
+<p class="no-print"><a href="{% url 'reports:index' %}">Back to reports</a></p>
+<h1>{{ report.title }}</h1>
+{% include "reports/_filters.html" %}
+{% if ran %}
+    {% include "reports/_print_meta.html" %}
+    {% if table %}
+        <div class="result-heading"><h2>{{ total }} visit{{ total|pluralize }}, {{ table.0.month|date:"F Y" }}{% if table|length > 1 %} to {{ last_month|date:"F Y" }}{% endif %}</h2></div>
+        <figure class="chart print-avoid">
+            <figcaption>Busiest month: {{ busiest.month|date:"F Y" }} ({{ busiest.total }} visits). New patients were {{ new_share }}% of visits.</figcaption>
+            <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" width="{{ chart.width }}" height="{{ chart.height }}" role="img" aria-labelledby="volume-title">
+                <title id="volume-title">Visits per month, new patients stacked on established patients. The table below has the same numbers.</title>
+                <line x1="0" x2="{{ chart.width }}" y1="{{ chart.axis_y }}" y2="{{ chart.axis_y }}" class="axis"/>
+                {% for bar in chart.bars %}
+                    <g>
+                        <rect class="bar-established" x="{{ bar.x }}" y="{{ bar.established_y }}" width="{{ chart.bar_width }}" height="{{ bar.established_height }}"><title>{{ bar.month|date:"M Y" }}: {{ bar.established }} established</title></rect>
+                        <rect class="bar-new" x="{{ bar.x }}" y="{{ bar.new_y }}" width="{{ chart.bar_width }}" height="{{ bar.new_height }}"><title>{{ bar.month|date:"M Y" }}: {{ bar.new }} new</title></rect>
+                        <text class="bar-total" x="{{ bar.center }}" y="{{ bar.label_y }}" text-anchor="middle">{{ bar.total }}</text>
+                        <text class="bar-month" x="{{ bar.center }}" y="{{ chart.month_y }}" text-anchor="middle">{{ bar.month|date:"M" }}</text>
+                    </g>
+                {% endfor %}
+            </svg>
+            <ul class="legend">
+                <li><span class="swatch bar-new"></span>New patients (top)</li>
+                <li><span class="swatch bar-established"></span>Established patients (bottom)</li>
+            </ul>
+        </figure>
+        <p class="muted">"New" means the patient's first visit. No patient identifiers.</p>
+        <div class="table">
+            <table>
+                <thead><tr>
+                    <th scope="col">Month</th>
+                    {% for name in providers %}<th scope="col" class="number">{{ name }}</th>{% endfor %}
+                    <th scope="col" class="number">New</th><th scope="col" class="number">Established</th><th scope="col" class="number">Total</th>
+                </tr></thead>
+                <tbody>
+                {% for month in table %}
+                    <tr>
+                        <th scope="row">{{ month.month|date:"M Y" }}</th>
+                        {% for cell in month.cells %}<td class="number">{{ cell }}</td>{% endfor %}
+                        <td class="number">{{ month.new }}</td><td class="number">{{ month.established }}</td><td class="number">{{ month.total }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include "reports/_print_button.html" %}
+    {% else %}
+        <div class="empty">
+            <h2>No visits in these months</h2>
+            <p>There are no visits for these months and providers. Try a wider month range or All providers.</p>
+        </div>
+    {% endif %}
+{% endif %}
+{% endblock %}

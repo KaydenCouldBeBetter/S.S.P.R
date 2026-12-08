@@ -15,6 +15,7 @@ from django.utils.connection import ConnectionDoesNotExist
 from django.views.decorators.debug import sensitive_variables
 
 from accounts.models import Role, StaffUser
+from patients import service as patient_search
 
 _ALIASES = {
     Role.PROVIDER: "rt_provider",
@@ -68,6 +69,32 @@ class Report:
     result_sets: tuple
 
 
+FOLLOW_UP_DUE = Report(
+    code="RPT-1",
+    title="Follow-up due",
+    summary="Patients with a chronic problem and no recent visit",
+    url_name="reports:follow_up_due",
+    roles=(Role.PROVIDER, Role.NURSE),
+    procedure="rpt.usp_FollowUpDue",
+    parameters=("Months", "DiagnosisCode", "ProviderStaffUserId"),
+    result_sets=((
+        "PatientId", "FirstName", "LastName", "DateOfBirth", "DiagnosisCode", "Problem",
+        "LastVisitAtUtc", "LastProvider",
+    ),),
+)
+BLOOD_PRESSURE = Report(
+    code="RPT-2",
+    title="Blood pressure above goal",
+    summary="Hypertensive patients whose latest reading is above the goal",
+    url_name="reports:blood_pressure",
+    roles=(Role.PROVIDER, Role.NURSE),
+    procedure="rpt.usp_BloodPressureAboveGoal",
+    parameters=("GoalSystolic", "GoalDiastolic", "ProviderStaffUserId"),
+    result_sets=((
+        "PatientId", "FirstName", "LastName", "DateOfBirth", "SystolicMmHg", "DiastolicMmHg",
+        "TakenAtUtc", "Provider",
+    ),),
+)
 BILLING_ENCOUNTERS = Report(
     code="RPT-3",
     title="Encounters for billing",
@@ -82,6 +109,55 @@ BILLING_ENCOUNTERS = Report(
         "Provider", "DiagnosisCodes", "IsSigned",
     ),),
 )
+MISSING_CODES = Report(
+    code="RPT-4",
+    title="Signed visits missing codes",
+    summary="Signed visits with no diagnosis code",
+    url_name="reports:missing_codes",
+    roles=(Role.BILLING, Role.PROVIDER),
+    procedure="rpt.usp_EncountersMissingCodes",
+    parameters=("FromDate", "ToDate", "ProviderStaffUserId"),
+    result_sets=(("EncounterId", "VisitDate", "PatientId", "FirstName", "LastName", "Provider"),),
+)
+VISIT_VOLUME = Report(
+    code="RPT-5",
+    title="Visit volume",
+    summary="Visits per provider per month, new and established; no patient identifiers",
+    url_name="reports:visit_volume",
+    roles=(Role.PRACTICE_MANAGER,),
+    procedure="rpt.usp_VisitVolume",
+    parameters=("FromMonth", "ToMonth", "ProviderStaffUserId"),
+    result_sets=((
+        "VisitMonth", "ProviderStaffUserId", "Provider", "Visits", "NewPatientVisits", "EstablishedPatientVisits",
+    ),),
+)
+ACCESS_BY_PATIENT = Report(
+    code="RPT-6",
+    title="Who opened a patient’s record",
+    summary="Every view and change of one patient’s record, with emergency access reasons",
+    url_name="reports:access_by_patient",
+    roles=(Role.PRACTICE_MANAGER,),
+    procedure="rpt.usp_AccessByPatient",
+    parameters=("PatientId", "FromDate", "ToDate"),
+    result_sets=((
+        "AuditEventId", "OccurredAtLocal", "Username", "RoleCode", "Action", "ObjectType", "Outcome",
+        "BreakGlassReason",
+    ),),
+)
+ACCESS_BY_USER = Report(
+    code="RPT-7",
+    title="What a staff member accessed",
+    summary="Patients one user opened, with after-hours and emergency access counts",
+    url_name="reports:access_by_user",
+    roles=(Role.PRACTICE_MANAGER,),
+    procedure="rpt.usp_AccessByUser",
+    parameters=("StaffUserId", "FromDate", "ToDate"),
+    result_sets=(
+        ("PatientId", "FirstName", "LastName", "DateOfBirth", "Actions", "Views", "Changes", "Denied",
+         "BreakGlassUses", "AfterHoursActions", "FirstAtLocal", "LastAtLocal"),
+        ("EventType", "Outcome", "Actions", "AfterHoursActions"),
+    ),
+)
 SECURITY_EVENTS = Report(
     code="RPT-8",
     title="Security events",
@@ -95,8 +171,42 @@ SECURITY_EVENTS = Report(
         "ClientIp", "ObjectType", "ObjectId", "PatientId", "PatientName", "BreakGlassReason",
     ),),
 )
+PATIENT_EXPORT = Report(
+    code="RPT-9",
+    title="Export a patient’s record",
+    summary="A patient’s full record, printable, for an access request",
+    url_name="reports:patient_export",
+    roles=(Role.PROVIDER, Role.PRACTICE_MANAGER),
+    procedure="rpt.usp_PatientExport",
+    parameters=("PatientId",),
+    result_sets=(
+        ("PatientId", "MRN", "FirstName", "MiddleName", "LastName", "DateOfBirth", "SexAtBirth", "AddressLine1",
+         "AddressLine2", "City", "StateCode", "PostalCode", "Phone", "IsActive", "InactiveReason"),
+        ("DiagnosisCode", "Description", "Comment", "OnsetDate", "ResolvedDate", "Status", "ChangeReason"),
+        ("MedicationId", "DrugName", "DoseAmount", "DoseUnit", "Route", "Frequency", "StartDate", "EndDate",
+         "Status", "OutsidePrescriber"),
+        ("MedicationId", "DrugName", "DoseAmount", "DoseUnit", "Frequency", "Status", "ChangeReason",
+         "ChangedBy", "ChangedAtUtc"),
+        ("Allergen", "AllergenType", "Reaction", "Severity", "OnsetDate", "Status", "ChangeReason"),
+        ("EncounterId", "CheckInAtUtc", "Status", "ChiefComplaint", "IntakeNotes", "Provider", "SignedAtUtc",
+         "NoteText", "Assessment", "PlanText"),
+        ("EncounterId", "AddendumText", "CreatedAtUtc", "CreatedBy"),
+        ("EncounterId", "DiagnosisCode", "Description", "Sequence", "Status", "ChangeReason"),
+        ("EncounterId", "TakenAtUtc", "SystolicMmHg", "DiastolicMmHg", "PulseBpm", "TempF", "WeightLb",
+         "HeightIn", "SpO2Pct", "Status", "ChangeReason"),
+        ("EncounterId", "RequestedOn", "RequestedBy", "TargetDescription", "AmendmentText", "Decision",
+         "DenialReason", "RecordedAtUtc"),
+    ),
+)
+EXPORT_SECTIONS = (
+    "patient", "problems", "medications", "medication_history", "allergies", "encounters", "addenda",
+    "diagnoses", "vitals", "amendments",
+)
 # Index order: the same order as the requirements' report table.
-REPORTS = (BILLING_ENCOUNTERS, SECURITY_EVENTS)
+REPORTS = (
+    FOLLOW_UP_DUE, BLOOD_PRESSURE, BILLING_ENCOUNTERS, MISSING_CODES, VISIT_VOLUME,
+    ACCESS_BY_PATIENT, ACCESS_BY_USER, SECURITY_EVENTS, PATIENT_EXPORT,
+)
 
 
 def reports_for(actor):
@@ -248,6 +358,158 @@ def security_events(actor, *, from_date=None, to_date=None, event_type=None, cli
         # Defense in depth: never render patient details the procedure should have withheld.
         raise ReportUnavailable(_UNAVAILABLE)
     return rows
+
+
+def _optional_int(value, minimum, maximum):
+    if value is not None and (type(value) is not int or not minimum <= value <= maximum):
+        raise ReportInvalid(_INVALID)
+    return value
+
+
+def _first_of_month(value):
+    _optional_date(value)
+    return value if value is None else value.replace(day=1)
+
+
+@sensitive_variables()
+def follow_up_due(actor, *, months=None, diagnosis_code=None, provider_id=None, client_ip=None):
+    """RPT-1. Blank months use the practice's follow-up setting."""
+    _role_alias(actor, FOLLOW_UP_DUE)
+    if diagnosis_code is not None and (
+        not isinstance(diagnosis_code, str) or not re.fullmatch(r"[A-Z0-9.]{3,8}", diagnosis_code)
+    ):
+        raise ReportInvalid(_INVALID)
+    rows, = _run(actor, FOLLOW_UP_DUE, (
+        _optional_int(months, 1, 60), diagnosis_code, _optional_id(provider_id),
+    ), client_ip)
+    return rows
+
+
+@sensitive_variables()
+def blood_pressure_above_goal(actor, *, goal_systolic=None, goal_diastolic=None, provider_id=None, client_ip=None):
+    """RPT-2. Blank goals use the practice's goal; "above" means strictly greater."""
+    _role_alias(actor, BLOOD_PRESSURE)
+    rows, = _run(actor, BLOOD_PRESSURE, (
+        _optional_int(goal_systolic, 90, 200), _optional_int(goal_diastolic, 50, 130), _optional_id(provider_id),
+    ), client_ip)
+    return rows
+
+
+@sensitive_variables()
+def missing_codes(actor, *, from_date=None, to_date=None, provider_id=None, client_ip=None):
+    """RPT-4. Blank dates mean the last 30 days; the range is at most 1,100 days."""
+    _role_alias(actor, MISSING_CODES)
+    _date_range(from_date, to_date, 1100)
+    rows, = _run(actor, MISSING_CODES, (from_date, to_date, _optional_id(provider_id)), client_ip)
+    return rows
+
+
+@sensitive_variables()
+def visit_volume(actor, *, from_month=None, to_month=None, provider_id=None, client_ip=None):
+    """RPT-5. Months are sent as their first day. Blank months mean the last 12 months."""
+    _role_alias(actor, VISIT_VOLUME)
+    from_month, to_month = _first_of_month(from_month), _first_of_month(to_month)
+    if from_month is not None and to_month is not None and (
+        from_month > to_month
+        or (to_month.year - from_month.year) * 12 + to_month.month - from_month.month > 35
+    ):
+        raise ReportInvalid(_INVALID)
+    rows, = _run(actor, VISIT_VOLUME, (from_month, to_month, _optional_id(provider_id)), client_ip)
+    return rows
+
+
+@sensitive_variables()
+def access_by_patient(actor, *, patient_id, from_date=None, to_date=None, client_ip=None):
+    """RPT-6. The ReportRun row names the patient, so the access review is itself audited."""
+    _role_alias(actor, ACCESS_BY_PATIENT)
+    if not _valid_id(patient_id):
+        raise ReportInvalid(_INVALID)
+    _date_range(from_date, to_date, 2200)
+    rows, = _run(actor, ACCESS_BY_PATIENT, (patient_id, from_date, to_date), client_ip)
+    return rows
+
+
+@sensitive_variables()
+def access_by_user(actor, *, staff_user_id, from_date=None, to_date=None, client_ip=None):
+    """RPT-7. Returns the per-patient rows and the totals per action."""
+    _role_alias(actor, ACCESS_BY_USER)
+    if not _valid_id(staff_user_id):
+        raise ReportInvalid(_INVALID)
+    _date_range(from_date, to_date, 2200)
+    patients, totals = _run(actor, ACCESS_BY_USER, (staff_user_id, from_date, to_date), client_ip)
+    return patients, totals
+
+
+@sensitive_variables()
+def patient_export(actor, *, patient_id, client_ip=None):
+    """RPT-9. Every section of one patient's record; SQL writes an Export row naming the patient."""
+    _role_alias(actor, PATIENT_EXPORT)
+    if not _valid_id(patient_id):
+        raise ReportInvalid(_INVALID)
+    tables = _run(actor, PATIENT_EXPORT, (patient_id,), client_ip)
+    record = dict(zip(EXPORT_SECTIONS, tables))
+    if len(record["patient"]) != 1 or record["patient"][0]["PatientId"] != patient_id:
+        raise ReportUnavailable(_UNAVAILABLE)
+    return record
+
+
+_LOOKUP_SQL = """
+EXEC api.usp_Patient_Lookup @ActingUserId = %s, @LastNamePrefix = %s, @DateOfBirth = %s, @ClientIp = %s;
+"""
+_LOOKUP_COLUMNS = ("PatientId", "FirstName", "MiddleName", "LastName", "DateOfBirth")
+LOOKUP_ROLES = (Role.PROVIDER, Role.PRACTICE_MANAGER)
+
+
+@sensitive_variables()
+def find_patients(actor, *, last_name_prefix, date_of_birth, client_ip=None):
+    """Choose a patient for RPT-6 or RPT-9 by last name and birth date through an audited search.
+
+    The Practice Manager uses the name-and-birth-date lookup, its only patient procedure.
+    A Provider uses the existing patient search. Both write a Search ledger row.
+    """
+    if (
+        not isinstance(actor, StaffUser)
+        or not actor.is_authenticated
+        or not actor.is_active
+        or not _valid_id(actor.pk)
+    ):
+        raise ReportDenied(_DENIED)
+    if actor.role_code not in LOOKUP_ROLES:
+        raise ReportRoleDenied(_DENIED)
+    try:
+        if (
+            not isinstance(last_name_prefix, str) or len(last_name_prefix.strip()) < 2
+            or len(last_name_prefix.encode("utf-16-le")) > 120
+        ):
+            raise ReportInvalid(_INVALID)
+    except UnicodeEncodeError:
+        raise ReportInvalid(_INVALID) from None
+    if type(date_of_birth) is not date:
+        raise ReportInvalid(_INVALID)
+
+    if actor.role_code == Role.PROVIDER:
+        try:
+            rows = patient_search.search_patients(
+                actor, last_name_prefix=last_name_prefix, date_of_birth=date_of_birth,
+            )
+        except patient_search.PatientSearchDenied:
+            failure = ReportDenied(_DENIED)
+        except patient_search.PatientSearchInvalid:
+            failure = ReportInvalid(_INVALID)
+        except patient_search.PatientSearchUnavailable:
+            failure = ReportUnavailable(_UNAVAILABLE)
+        else:
+            return [{column: row[column] for column in _LOOKUP_COLUMNS} for row in rows]
+        raise failure
+
+    results = _read_result_sets(
+        _ALIASES[actor.role_code], _LOOKUP_SQL, (actor.pk, last_name_prefix, date_of_birth, _client_ip(client_ip)),
+    )
+    if len(results) != 1 or results[0][0] != _LOOKUP_COLUMNS or any(
+        len(row) != len(_LOOKUP_COLUMNS) for row in results[0][1]
+    ):
+        raise ReportUnavailable(_UNAVAILABLE)
+    return [dict(zip(_LOOKUP_COLUMNS, row)) for row in results[0][1]]
 
 
 def audit_report_denial(actor, report_code, client_ip=None):

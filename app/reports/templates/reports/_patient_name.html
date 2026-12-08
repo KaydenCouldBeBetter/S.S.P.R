@@ -1,0 +1,1 @@
+{% if can_open_chart %}<form method="post" action="{% url 'patients:open_chart' %}">{% csrf_token %}<button class="link-button" name="patient_id" value="{{ row.PatientId }}">{{ row.LastName }}, {{ row.FirstName }}</button></form>{% else %}{{ row.LastName }}, {{ row.FirstName }}{% endif %}

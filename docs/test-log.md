@@ -76,6 +76,19 @@ The staff checks cover one-time password handoff, first-use sign-in,
 transactional audit rollback, password change and MFA enrollment, target
 unlock and disable, private account search, and a logged Billing refusal.
 
+## Sprint 2 reports: all nine report pages, Tue Dec 8, 2026
+
+Same Mac environment and disposable `db_lab2_rpt` database. `manage.py test patients clinical reports`
+passed 171 tests and `app/tests/check_reports.py` passed 86 checks (after merging the RPT-3 Export
+audit from reports-core), with every report page under
+0.3 s. This includes the review fixes: CSV cells with whitespace before a formula marker, role
+refusals logged before CSRF, signed patient offers refused across sessions, Change patient as a
+CSRF-protected POST that can't clear a newer selection from a stale tab, and percent-decoded checks of
+every link and form target. The checks covered RPT-1, 2, 4, 5, 6, 7 and 9 for their roles, refusals for other
+roles, chart links for clinical roles only, the opaque patient handle, and one `Export` row per
+printable record. Fedora/Podman and a manual browser walkthrough, including printing to PDF, have not
+been run.
+
 ## Sprint 2 reports: billing and security events, Tue Dec 8, 2026
 
 On Apple Silicon macOS with Docker SQL Server 2025 and ODBC Driver 18, on the disposable

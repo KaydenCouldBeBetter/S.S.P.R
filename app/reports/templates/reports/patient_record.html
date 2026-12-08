@@ -1,0 +1,97 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Patient record – DB Lab 2</title>
+    <link rel="stylesheet" href="{% static 'reports/reports.css' %}">
+    <script src="{% static 'reports/print.js' %}" defer></script>
+</head>
+<body>
+<main class="record" id="main">
+    <header class="record-header">
+        <h1>Patient record</h1>
+        <span class="muted">Exported {{ exported_at|date:"m/d/Y g:i A" }} UTC by {{ request.user.username }}</span>
+    </header>
+    <div class="record-toolbar">
+        <button class="button" type="button" data-print hidden>Print or save as PDF</button>
+        <a href="{% url 'reports:index' %}">Back to reports</a>
+        <span class="muted">Use your browser's Print and choose Save as PDF.</span>
+    </div>
+
+    <h2>{{ patient.LastName }}, {{ patient.FirstName }}{% if patient.MiddleName %} {{ patient.MiddleName }}{% endif %}</h2>
+    <p>DOB {{ patient.DateOfBirth|date:"m/d/Y" }} · Sex {{ patient.SexAtBirth }} · MRN {{ patient.MRN }}
+        · {{ patient.AddressLine1 }}{% if patient.AddressLine2 %}, {{ patient.AddressLine2 }}{% endif %}, {{ patient.City }}, {{ patient.StateCode }} {{ patient.PostalCode }}
+        {% if patient.Phone %}· {{ patient.Phone }}{% endif %}
+        {% if not patient.IsActive %}· Inactive{% if patient.InactiveReason %}: {{ patient.InactiveReason }}{% endif %}{% endif %}</p>
+    {% if received %}<p>Request received {{ received|date:"m/d/Y" }} · respond by {{ respond_by|date:"m/d/Y" }}</p>{% endif %}
+
+    <h2>Problems</h2>
+    {% if record.problems %}
+        <div class="table"><table>
+            <thead><tr><th scope="col">Problem</th><th scope="col">Code</th><th scope="col">Status</th><th scope="col">Onset</th><th scope="col">Resolved</th></tr></thead>
+            <tbody>{% for row in record.problems %}<tr>
+                <td>{{ row.Description }}{% if row.Comment %}<br><span class="muted">{{ row.Comment }}</span>{% endif %}</td>
+                <td>{{ row.DiagnosisCode }}</td>
+                <td>{% include "reports/_status.html" %}</td>
+                <td>{{ row.OnsetDate|date:"m/d/Y"|default:"—" }}</td><td>{{ row.ResolvedDate|date:"m/d/Y"|default:"—" }}</td>
+            </tr>{% endfor %}</tbody>
+        </table></div>
+    {% else %}<p>None recorded.</p>{% endif %}
+
+    <h2>Medications, with history</h2>
+    {% for row in medications %}
+        <div class="print-avoid">
+            <h3>{{ row.DrugName }} {{ row.DoseAmount|default_if_none:"" }} {{ row.DoseUnit|default_if_none:"" }} {{ row.Route|default_if_none:"" }}, {{ row.Frequency|default_if_none:"" }} · {% include "reports/_status.html" %}</h3>
+            <p class="muted">Started {{ row.StartDate|date:"m/d/Y"|default:"—" }}{% if row.EndDate %} · ended {{ row.EndDate|date:"m/d/Y" }}{% endif %}{% if row.OutsidePrescriber %} · prescribed by {{ row.OutsidePrescriber }}{% endif %}</p>
+            {% if row.history %}<ul>{% for change in row.history %}
+                <li>{{ change.ChangedAtUtc|date:"m/d/Y H:i" }} UTC: {{ change.DrugName }} {{ change.DoseAmount|default_if_none:"" }} {{ change.DoseUnit|default_if_none:"" }}, {{ change.Frequency|default_if_none:"" }} · {{ change.Status }} by {{ change.ChangedBy }}{% if change.ChangeReason %} ({{ change.ChangeReason }}){% endif %}</li>
+            {% endfor %}</ul>{% endif %}
+        </div>
+    {% empty %}<p>None recorded.</p>{% endfor %}
+
+    <h2>Allergies</h2>
+    {% if record.allergies %}
+        <div class="table"><table>
+            <thead><tr><th scope="col">Allergen</th><th scope="col">Type</th><th scope="col">Reaction</th><th scope="col">Severity</th><th scope="col">Onset</th><th scope="col">Status</th></tr></thead>
+            <tbody>{% for row in record.allergies %}<tr>
+                <td>{{ row.Allergen }}</td><td>{{ row.AllergenType|default:"—" }}</td><td>{{ row.Reaction|default:"—" }}</td>
+                <td>{{ row.Severity|default:"—" }}</td><td>{{ row.OnsetDate|date:"m/d/Y"|default:"—" }}</td><td>{% include "reports/_status.html" %}</td>
+            </tr>{% endfor %}</tbody>
+        </table></div>
+    {% else %}<p>None recorded.</p>{% endif %}
+
+    <h2>Visits</h2>
+    {% for visit in encounters %}
+        <section class="visit">
+            <h3>Visit {{ visit.EncounterId }} · {{ visit.CheckInAtUtc|date:"m/d/Y H:i" }} UTC · {{ visit.Provider }} · {{ visit.Status }}{% if visit.SignedAtUtc %} (signed {{ visit.SignedAtUtc|date:"m/d/Y H:i" }} UTC){% endif %}</h3>
+            {% if visit.ChiefComplaint %}<p><strong>Chief complaint:</strong> {{ visit.ChiefComplaint }}</p>{% endif %}
+            {% if visit.IntakeNotes %}<p class="prewrap"><strong>Intake:</strong> {{ visit.IntakeNotes }}</p>{% endif %}
+            {% if visit.NoteText %}<p class="prewrap"><strong>Note:</strong> {{ visit.NoteText }}</p>{% endif %}
+            {% if visit.Assessment %}<p class="prewrap"><strong>Assessment:</strong> {{ visit.Assessment }}</p>{% endif %}
+            {% if visit.PlanText %}<p class="prewrap"><strong>Plan:</strong> {{ visit.PlanText }}</p>{% endif %}
+            {% if visit.diagnoses %}<p><strong>Diagnoses:</strong> {% for row in visit.diagnoses %}{{ row.Sequence }}. {{ row.DiagnosisCode }} {{ row.Description }} ({% include "reports/_status.html" %}){% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+            {% for row in visit.vitals %}<p><strong>Vitals {{ row.TakenAtUtc|date:"m/d/Y H:i" }} UTC:</strong>
+                {% if row.SystolicMmHg %}BP {{ row.SystolicMmHg }}/{{ row.DiastolicMmHg }} {% endif %}{% if row.PulseBpm %}· pulse {{ row.PulseBpm }} {% endif %}{% if row.TempF %}· temp {{ row.TempF }} °F {% endif %}{% if row.WeightLb %}· weight {{ row.WeightLb }} lb {% endif %}{% if row.HeightIn %}· height {{ row.HeightIn }} in {% endif %}{% if row.SpO2Pct %}· SpO2 {{ row.SpO2Pct }}%{% endif %}
+                ({% include "reports/_status.html" %})</p>{% endfor %}
+            {% for row in visit.addenda %}<p class="prewrap"><strong>Addendum {{ row.CreatedAtUtc|date:"m/d/Y H:i" }} UTC by {{ row.CreatedBy }}:</strong> {{ row.AddendumText }}</p>{% endfor %}
+        </section>
+    {% empty %}<p>No visits.</p>{% endfor %}
+
+    <h2>Amendments</h2>
+    {% for row in record.amendments %}
+        <div class="print-avoid">
+            <h3>Requested {{ row.RequestedOn|date:"m/d/Y" }} by {{ row.RequestedBy }} · {{ row.Decision|default:"Pending" }}</h3>
+            <p>{{ row.TargetDescription }}{% if row.EncounterId %} (visit {{ row.EncounterId }}){% endif %}</p>
+            <p class="prewrap">{{ row.AmendmentText }}</p>
+            {% if row.DenialReason %}<p><strong>Reason for denial:</strong> {{ row.DenialReason }}</p>{% endif %}
+            <p class="muted">Recorded {{ row.RecordedAtUtc|date:"m/d/Y H:i" }} UTC</p>
+        </div>
+    {% empty %}<p>None.</p>{% endfor %}
+
+    <p class="muted">Entries marked "entered in error" are included and labelled. Times are UTC; other values are dates.</p>
+</main>
+</body>
+</html>
