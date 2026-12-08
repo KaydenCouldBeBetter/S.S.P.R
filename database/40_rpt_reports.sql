@@ -110,12 +110,14 @@ END;
 GO
 -- RPT-3: encounters with insurance and codes, for entering claims in the billing software.
 -- No notes or vitals. Coverage is the plan in effect on the date of the visit.
+-- @ForExport = 1 is the CSV download: the same rows, audited as Export instead of ReportRun.
 CREATE OR ALTER PROCEDURE rpt.usp_BillingEncounters
     @ActingUserId        int,
     @FromDate            date        = NULL,   -- default: today at the practice
     @ToDate              date        = NULL,
     @ProviderStaffUserId int         = NULL,
-    @ClientIp            varchar(45) = NULL
+    @ClientIp            varchar(45) = NULL,
+    @ForExport           bit         = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -134,10 +136,12 @@ BEGIN
     DECLARE @ToUtc datetime2(0) = CONVERT(datetime2(0), CONVERT(datetime2(0), DATEADD(day, 1, @ToDate)) AT TIME ZONE @Zone AT TIME ZONE 'UTC');
 
     DECLARE @Detail nvarchar(400) = CONCAT(N'from=', @FromDate, N'; to=', @ToDate,
-        N'; provider=', ISNULL(CONVERT(nvarchar(12), @ProviderStaffUserId), N'any'));
+        N'; provider=', ISNULL(CONVERT(nvarchar(12), @ProviderStaffUserId), N'any'),
+        CASE WHEN @ForExport = 1 THEN N'; format=csv' ELSE N'' END);
+    DECLARE @EventType varchar(24) = CASE WHEN @ForExport = 1 THEN 'Export' ELSE 'ReportRun' END;
 
     BEGIN TRANSACTION;
-        EXEC app.usp_WriteAudit @ActingUserId = @ActingUserId, @EventType = 'ReportRun', @ClientIp = @ClientIp,
+        EXEC app.usp_WriteAudit @ActingUserId = @ActingUserId, @EventType = @EventType, @ClientIp = @ClientIp,
              @ObjectType = 'RPT-3', @Detail = @Detail;
 
         SELECT e.EncounterId, CONVERT(date, e.CheckInAt AT TIME ZONE 'UTC' AT TIME ZONE @Zone) AS VisitDate,

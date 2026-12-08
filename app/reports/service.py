@@ -75,7 +75,7 @@ BILLING_ENCOUNTERS = Report(
     url_name="reports:billing_encounters",
     roles=(Role.BILLING,),
     procedure="rpt.usp_BillingEncounters",
-    parameters=("FromDate", "ToDate", "ProviderStaffUserId"),
+    parameters=("FromDate", "ToDate", "ProviderStaffUserId", "ForExport"),
     result_sets=((
         "EncounterId", "VisitDate", "PatientId", "FirstName", "LastName", "DateOfBirth",
         "PrimaryPayer", "PrimaryMemberId", "PrimaryGroup", "SecondaryPayer", "SecondaryMemberId",
@@ -219,11 +219,17 @@ def _run(actor, report, values, client_ip):
 
 
 @sensitive_variables()
-def billing_encounters(actor, *, from_date=None, to_date=None, provider_id=None, client_ip=None):
-    """RPT-3. Blank dates mean today at the practice; the range is at most 92 days."""
+def billing_encounters(actor, *, from_date=None, to_date=None, provider_id=None, for_export=False,
+                       client_ip=None):
+    """RPT-3. Blank dates mean today at the practice; the range is at most 92 days.
+
+    for_export=True is the CSV download: SQL audits the same call as Export instead of ReportRun.
+    """
     _role_alias(actor, BILLING_ENCOUNTERS)
     _date_range(from_date, to_date, 92)
-    rows, = _run(actor, BILLING_ENCOUNTERS, (from_date, to_date, _optional_id(provider_id)), client_ip)
+    if type(for_export) is not bool:
+        raise ReportInvalid(_INVALID)
+    rows, = _run(actor, BILLING_ENCOUNTERS, (from_date, to_date, _optional_id(provider_id), for_export), client_ip)
     return rows
 
 

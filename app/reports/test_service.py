@@ -72,16 +72,23 @@ class ReportServiceTests(SimpleTestCase):
         sql, params = self.cursor.execute.call_args.args
         self.assertEqual(sql, (
             "EXEC rpt.usp_BillingEncounters @ActingUserId = %s, @FromDate = %s, @ToDate = %s, "
-            "@ProviderStaffUserId = %s, @ClientIp = %s;"
+            "@ProviderStaffUserId = %s, @ForExport = %s, @ClientIp = %s;"
         ))
-        self.assertEqual(params, (7, date(2026, 12, 1), date(2026, 12, 5), 3, "192.0.2.8"))
+        self.assertEqual(params, (7, date(2026, 12, 1), date(2026, 12, 5), 3, False, "192.0.2.8"))
         self.assertEqual(rows, [dict(zip(_BILLING, billing_row()))])
         self.cursor.close.assert_called_once_with()
 
     def test_blank_filters_are_sql_nulls_so_the_procedure_defaults_apply(self):
         self.set_results((_BILLING, []))
         self.assertEqual(service.billing_encounters(self.actor), [])
-        self.assertEqual(self.cursor.execute.call_args.args[1], (7, None, None, None, None))
+        self.assertEqual(self.cursor.execute.call_args.args[1], (7, None, None, None, False, None))
+
+    def test_csv_export_asks_sql_to_audit_an_export(self):
+        self.set_results((_BILLING, [billing_row()]))
+        service.billing_encounters(self.actor, for_export=True)
+        self.assertEqual(self.cursor.execute.call_args.args[1], (7, None, None, None, True, None))
+        with self.assertRaises(service.ReportInvalid):
+            service.billing_encounters(self.actor, for_export=1)
 
     def test_security_events_uses_each_permitted_role_connection(self):
         for role, alias in ((Role.PRACTICE_MANAGER, "rt_manager"), (Role.SYSTEM_ADMIN, "rt_sysadmin")):

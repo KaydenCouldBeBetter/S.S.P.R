@@ -121,12 +121,13 @@ def billing_encounters(request):
     if not form.is_valid():
         return render(request, "reports/billing_encounters.html", _context(request, report, form=form), status=400)
     filters = form.cleaned_data
+    for_export = request.POST.get("action") == "csv"
     rows = service.billing_encounters(
         request.user, from_date=filters["from_date"], to_date=filters["to_date"],
-        provider_id=filters["provider_id"], client_ip=client_ip(request),
+        provider_id=filters["provider_id"], for_export=for_export, client_ip=client_ip(request),
     )
-    if request.POST.get("action") == "csv":
-        # The file comes from the rows of this request's audited ReportRun, never a second read.
+    if for_export:
+        # The file comes from the rows of this request's audited Export, never a second read.
         return billing_csv_response(rows, from_date=filters["from_date"], to_date=filters["to_date"])
     return render(request, "reports/billing_encounters.html", _context(
         request, report, form=form, rows=rows, ran=True, filters=filters,

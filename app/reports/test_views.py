@@ -113,7 +113,7 @@ class ReportViewTests(SimpleTestCase):
         })
         self.billing.assert_called_once_with(
             self.actor, from_date=date(2026, 12, 1), to_date=date(2026, 12, 5), provider_id=3,
-            client_ip="127.0.0.1",
+            for_export=False, client_ip="127.0.0.1",
         )
         self.assertContains(response, "1 encounter from 12/01/2026 to 12/05/2026")
         self.assertContains(response, "=Sample, Example")
@@ -124,7 +124,10 @@ class ReportViewTests(SimpleTestCase):
         response = self.client.post(self.billing_url, {
             "action": "csv", "from_date": "2026-12-05", "to_date": "2026-12-05", "provider_id": "",
         })
-        self.billing.assert_called_once()
+        self.billing.assert_called_once_with(
+            self.actor, from_date=date(2026, 12, 5), to_date=date(2026, 12, 5), provider_id=None,
+            for_export=True, client_ip="127.0.0.1",
+        )
         self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
         self.assertEqual(response["Content-Disposition"], 'attachment; filename="billing-encounters-2026-12-05.csv"')
         self.assertIn("no-store", response["Cache-Control"])
