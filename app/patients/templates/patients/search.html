@@ -9,6 +9,7 @@
     <main>
         <h1>Patient search</h1>
         {% if request.user|has_reports %}<p><a href="{% url 'reports:index' %}">Reports</a></p>{% endif %}
+        {% if request.user.role_code == "PracticeManager" %}<p><a href="{% url 'practice_settings' %}">Practice settings</a></p>{% endif %}
         {% if can_open_front_desk %}<p><a href="{% url 'patients:register' %}">Register a patient</a></p>{% endif %}
         <p>Enter at least two characters of the last name, a date of birth, or a phone number.</p>
         <form method="post" action="{% url 'patients:search' %}" autocomplete="off">
@@ -52,7 +53,12 @@
                                 <td>{{ patient.DateOfBirth|date:"Y-m-d" }}</td>
                                 <td>{{ patient.Phone }}</td>
                                 {% if can_open_front_desk %}
-                                    <td><a href="{% url 'patients:front_desk' patient.PatientId %}">Open check-in</a></td>
+                                    <td>
+                                        <form method="post" action="{% url 'patients:open_front_desk' %}">
+                                            {% csrf_token %}
+                                            <button name="patient_id" value="{{ patient.PatientId }}">Open check-in</button>
+                                        </form>
+                                    </td>
                                 {% endif %}
                             </tr>
                         {% endfor %}

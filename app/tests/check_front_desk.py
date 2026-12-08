@@ -2,8 +2,6 @@
 import os
 import secrets
 import sys
-import time
-from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -17,13 +15,11 @@ if os.environ.get("DB_NAME") != "db_lab2_test":
 
 django.setup()
 
-from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa: E402
-from django.db import connections  # noqa: E402
 
-from django.test import Client  # noqa: E402
 from django.urls import reverse  # noqa: E402
 
-from accounts.models import Role, StaffUser  # noqa: E402
+from accounts.models import Role  # noqa: E402
+from front_desk_fixtures import actor, browser_post, check, events, patient, query, sign_in  # noqa: E402
 from patients import front_desk as desk  # noqa: E402
 from patients.front_desk_forms import (  # noqa: E402
     FrontDeskCheckInForm,
@@ -32,41 +28,6 @@ from patients.front_desk_forms import (  # noqa: E402
     encode_row_version,
 )
 
-
-def check(condition, description):
-    if not condition:
-        sys.exit(f"FAIL Front Desk {description}")
-    print(f"PASS Front Desk {description}")
-
-
-def query(sql, *params):
-    with connections["deploy"].cursor() as cursor:
-        cursor.execute(sql, params)
-        return [tuple(row) for row in cursor.fetchall()]
-
-
-def actor(role, password=None):
-    return StaffUser.objects.db_manager("deploy").create_user(
-        f"front_desk_test_{secrets.token_hex(8)}", password=password, role_code=role,
-    )
-
-
-def patient(staff, *, active=True, last_name="Synthetic"):
-    return query(
-        "INSERT clinical.Patient (FirstName, MiddleName, LastName, DateOfBirth, SexAtBirth, AddressLine1, "
-        "City, StateCode, PostalCode, Phone, ModifiedByStaffUserId, IsActive) OUTPUT inserted.PatientId "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-        "Test", "Fixture", last_name, date(1990, 1, 2), "U", "1 Example Road",
-        "Testville", "NY", "00000", "0000000000", staff.pk, active,
-    )[0][0]
-
-
-def events(staff):
-    return query(
-        "SELECT EventType, Outcome, ObjectType, PatientId, ObjectId, Detail, ClientIp "
-        "FROM audit.AuditEvent WHERE StaffUserId = %s ORDER BY AuditEventId",
-        staff.pk,
-    )
 
 
 def refused(staff, error, operation, description):
@@ -195,38 +156,21 @@ else:
     check(False, "the SQL actor guard denies and logs a stale role")
 
 
-def browser_post(client, url, **data):
-    return client.post(url, {**data, "csrfmiddlewaretoken": client.cookies["csrftoken"].value})
-
-
-def sign_in(role, protected_url):
-    password = secrets.token_urlsafe(24)
-    staff = actor(role, password)
-    client = Client(enforce_csrf_checks=True, HTTP_HOST="localhost")
-    login = reverse("account_login")
-    enrollment = reverse("mfa_activate_totp")
-    client.get(login)
-    pending = browser_post(client, login, login=staff.username, password=password)
-    check(pending.status_code == 302 and pending.url == enrollment
-          and client.get(protected_url).url == enrollment, f"requires MFA before opening the workspace for {role}")
-    client.get(enrollment)
-    browser_post(client, reverse("account_reauthenticate"), password=password)
-    client.get(enrollment)
-    secret = client.session["mfa.totp.secret"]
-    code = format_hotp_value(hotp_value(secret, int(time.time()) // 30))
-    check(browser_post(client, enrollment, code=code).status_code == 302, f"enrolls MFA for {role}")
-    return staff, client
 
 
 last_name = f"Synthetic{secrets.token_hex(8)}"
 selected_patient = patient(clerk, last_name=last_name)
-workspace = reverse("patients:front_desk", kwargs={"patient_id": selected_patient})
-web_clerk, client = sign_in(Role.FRONT_DESK, workspace)
+open_workspace = reverse("patients:open_front_desk")
 search = reverse("patients:search")
+web_clerk, client = sign_in(Role.FRONT_DESK, search)
 client.get(search)
 result = browser_post(client, search, last_name_prefix=last_name)
-check(result.status_code == 200 and workspace.encode() in result.content,
-      "links an audited Front Desk search result to its internal-ID workspace")
+check(result.status_code == 200 and open_workspace.encode() in result.content,
+      "offers opening the patient from an audited Front Desk search")
+opened = browser_post(client, open_workspace, patient_id=selected_patient)
+check(opened.status_code == 302 and str(selected_patient) not in opened.url.split("/")[-2],
+      "opens the workspace with an opaque handle")
+workspace = opened.url
 response = client.get(workspace)
 check(response.status_code == 200 and last_name.encode() in response.content
       and "no-store" in response["Cache-Control"]
@@ -298,7 +242,7 @@ check(mutations == [
 web_billing, denied_client = sign_in(Role.BILLING, workspace)
 denied_client.get(search)
 result = browser_post(denied_client, search, last_name_prefix=last_name)
-check(result.status_code == 200 and workspace.encode() not in result.content,
+check(result.status_code == 200 and open_workspace.encode() not in result.content,
       "Billing can search without being offered the Front Desk link")
 denied = browser_post(denied_client, workspace, **check_in_data)
 check(denied.status_code == 403 and last_name.encode() not in denied.content

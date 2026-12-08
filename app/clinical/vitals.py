@@ -71,6 +71,8 @@ class VitalsConflict(Exception):
 class VitalsUnavailable(Exception):
     """The service could not confirm the procedure result."""
 
+    native_error = None
+
 
 def _valid_id(value):
     return type(value) is int and 0 < value <= 2_147_483_647
@@ -147,9 +149,11 @@ def _database_failure(error):
         return VitalsInvalid(_INVALID)
     if number == 50003:
         return VitalsNotFound("The selected record could not be found.")
-    if number == 50005:
+    if number in (50004, 50005):
         return VitalsConflict("This action is unavailable in the record's current state.")
-    return VitalsUnavailable(_UNAVAILABLE)
+    failure = VitalsUnavailable(_UNAVAILABLE)
+    failure.native_error = number
+    return failure
 
 
 @sensitive_variables()

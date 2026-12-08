@@ -184,9 +184,9 @@ web_details = {**details, "date_of_birth": unused_birth_date().isoformat(), "pho
 check(client.post(url, {**web_details, "action": "review"}).status_code == 403,
       "requires CSRF before registration")
 response = post(client, url, **web_details, action="review")
-check(response.status_code == 302 and response.url.endswith("/front-desk/") and "?" not in response.url
+check(response.status_code == 302 and response.url.startswith("/patients/front-desk/") and "?" not in response.url
       and b"Patient registered." in client.get(response.url).content,
-      "creates a patient and opens the internal-ID workspace")
+      "creates a patient and opens the session-bound workspace")
 same_phone_details = {**web_details, "last_name": "Different", "date_of_birth": unused_birth_date().isoformat()}
 reason_code = registration.RegistrationOverrideReason.SHARED_HOUSEHOLD_PHONE.name
 before = [row for row in events(web_clerk) if row[0] in ("Create", "DuplicateOverride")]
@@ -226,7 +226,7 @@ Session.objects.filter(session_key=expired_token).update(expire_date=timezone.no
 expired = post(client, url, **same_phone_details, action="confirm", reason=reason_code, confirmation=expired_token)
 check(expired.status_code == 409, "rejects an expired confirmation")
 confirmed = post(client, url, **same_phone_details, action="confirm", reason=reason_code, confirmation=token)
-check(confirmed.status_code == 302 and confirmed.url.endswith("/front-desk/"),
+check(confirmed.status_code == 302 and confirmed.url.startswith("/patients/front-desk/"),
       "accepts the reviewed details with an approved reason")
 replayed = post(client, url, **same_phone_details, action="confirm", reason=reason_code, confirmation=token)
 check(replayed.status_code == 409, "rejects replay of the same confirmation")

@@ -1,4 +1,4 @@
-"""Store a five-minute, single-use receipt for a duplicate warning.
+"""Store an expiring, single-use receipt for a confirmation.
 
 Only a keyed digest of the staff ID, login session and normalized details
 is stored. A separate expiring Django session record lets every web worker
@@ -26,13 +26,13 @@ def _digest(staff_id, login_session_key, details):
 
 
 @sensitive_variables()
-def issue_confirmation(staff_id, login_session_key, details):
+def issue_confirmation(staff_id, login_session_key, details, *, ttl=timedelta(minutes=5)):
     if not login_session_key:
         return None
     receipt = SessionStore()
     receipt[_RECEIPT] = _digest(staff_id, login_session_key, details)
     # Keep the original deadline even if the session middleware resaves this row.
-    receipt.set_expiry(timezone.now() + timedelta(minutes=5))
+    receipt.set_expiry(timezone.now() + ttl)
     receipt.create()
     return receipt.session_key
 

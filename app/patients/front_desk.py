@@ -6,6 +6,7 @@ from enum import StrEnum
 
 from django.core.exceptions import ImproperlyConfigured
 from django.db import Error, connections
+from django.utils import timezone
 from django.utils.connection import ConnectionDoesNotExist
 from django.views.decorators.debug import sensitive_variables
 
@@ -43,6 +44,31 @@ EXEC api.usp_Patient_UpdateContact
     @PostalCode = %s, @Phone = %s, @MiddleName = %s, @AddressLine2 = %s,
     @ChangeReason = %s;
 """
+_CORRECT_IDENTITY_SQL = """
+EXEC api.usp_Patient_CorrectIdentity
+    @ActingUserId = %s, @PatientId = %s, @RowVer = %s, @ChangeReason = %s,
+    @DateOfBirth = %s, @SexAtBirth = %s;
+"""
+_ENCOUNTERS_SQL = "EXEC api.usp_Encounter_List @ActingUserId = %s, @PatientId = %s;"
+_ENCOUNTER_COLUMNS = (
+    "EncounterId", "PatientId", "CheckInAt", "Status", "ProviderStaffUserId", "ProviderName", "SignedAt",
+)
+_CANCEL_CHECK_IN_SQL = """
+EXEC api.usp_Encounter_CancelCheckIn
+    @ActingUserId = %s, @PatientId = %s, @EncounterId = %s, @ChangeReason = %s;
+"""
+IDENTITY_REASONS = (
+    ("PhotoId", "Photo ID"),
+    ("InsuranceCard", "Insurance card"),
+    ("PatientStatement", "Patient stated, no document"),
+)
+CANCELLATION_REASONS = (
+    ("CheckInError", "Checked in by mistake (wrong patient or day)"),
+    ("PatientLeft", "Patient left before being seen"),
+    ("Other", "Other"),
+)
+SEX_CHOICES = (("F", "Female"), ("M", "Male"), ("X", "X"), ("U", "Unknown"))
+
 _PAYERS_SQL = "EXEC api.usp_Payer_List @ActingUserId = %s;"
 _PAYER_COLUMNS = ("PayerId", "PayerName", "PayerType")
 _INSURANCE_SQL = "EXEC api.usp_Insurance_List @ActingUserId = %s, @PatientId = %s;"
@@ -88,6 +114,8 @@ class FrontDeskOperation(StrEnum):
     CONTACT = "FrontDesk_Contact"
     INSURANCE = "FrontDesk_Insurance"
     CHECK_IN = "FrontDesk_CheckIn"
+    CORRECT_IDENTITY = "FrontDesk_CorrectIdentity"
+    CANCEL_CHECK_IN = "FrontDesk_CancelCheckIn"
 
 
 class FrontDeskError(Exception):
@@ -139,7 +167,7 @@ def _active_staff_id(actor):
 
 
 @sensitive_variables()
-def _actor_id(actor):
+def require_front_desk_actor(actor):
     staff_id = _active_staff_id(actor)
     if actor.role_code != Role.FRONT_DESK:
         raise FrontDeskRoleDenied(_DENIED)
@@ -159,7 +187,7 @@ def _valid_text(value, width, *, optional=False):
 
 
 @sensitive_variables()
-def _failure(error, invalid, conflict):
+def _failure(error, invalid, conflict, stale):
     driver_error = error.__cause__ or error
     number = getattr(driver_error, "native_error", None)
     if number is None and driver_error.args and isinstance(driver_error.args[-1], str):
@@ -172,7 +200,7 @@ def _failure(error, invalid, conflict):
     if number == 50003:
         return FrontDeskNotFound(_NOT_FOUND)
     if number == 50004:
-        return FrontDeskStale("Contact information changed. Reload it and try again.")
+        return FrontDeskStale(stale)
     if number == 50005 and conflict:
         return FrontDeskConflict(conflict)
     if number == 50006 and invalid:
@@ -181,7 +209,10 @@ def _failure(error, invalid, conflict):
 
 
 @sensitive_variables()
-def _execute(sql, params, *, columns=(), invalid=None, conflict=None, alias="rt_frontdesk"):
+def _execute(
+    sql, params, *, columns=(), invalid=None, conflict=None, alias="rt_frontdesk",
+    stale="Contact information changed. Reload it and try again.",
+):
     sets = []
     try:
         connection = connections[alias]
@@ -201,7 +232,7 @@ def _execute(sql, params, *, columns=(), invalid=None, conflict=None, alias="rt_
         failure = FrontDeskUnavailable(_UNAVAILABLE)
     except Error as error:
         failure = (
-            _failure(error, invalid, conflict) if alias == "rt_frontdesk" else FrontDeskUnavailable(_UNAVAILABLE)
+            _failure(error, invalid, conflict, stale) if alias == "rt_frontdesk" else FrontDeskUnavailable(_UNAVAILABLE)
         )
     else:
         if not columns and not sets:
@@ -233,9 +264,9 @@ def _output_id(rows, name):
 
 
 @sensitive_variables()
-def get_patient(actor, *, patient_id):
+def get_patient(actor, *, patient_id, include_identity=False):
     """Read the selected patient's contact fields and opaque contact version."""
-    actor_id = _actor_id(actor)
+    actor_id = require_front_desk_actor(actor)
     if not _is_id(patient_id):
         raise FrontDeskInvalid("Choose a valid patient.")
     rows = _execute(_PATIENT_SQL, (actor_id, patient_id), columns=_PATIENT_COLUMNS)
@@ -245,7 +276,8 @@ def get_patient(actor, *, patient_id):
     if not isinstance(version, (bytes, bytearray, memoryview)) or len(bytes(version)) != 8:
         raise FrontDeskUnavailable(_UNAVAILABLE)
     rows[0]["RowVer"] = bytes(version)
-    return {key: rows[0][key] for key in _CONTACT_COLUMNS}
+    columns = (*_CONTACT_COLUMNS, "SexAtBirth", "MRN") if include_identity else _CONTACT_COLUMNS
+    return {key: rows[0][key] for key in columns}
 
 
 @sensitive_variables()
@@ -254,7 +286,7 @@ def update_contact(
     address_line1, city, state_code, postal_code, phone, address_line2=None, change_reason=None,
 ):
     """Save contact information against the binary RowVer from get_patient."""
-    actor_id = _actor_id(actor)
+    actor_id = require_front_desk_actor(actor)
     if not _is_id(patient_id):
         raise FrontDeskInvalid("Choose a valid patient.")
     if not isinstance(row_version, bytes) or len(row_version) != 8:
@@ -283,12 +315,12 @@ def update_contact(
 
 @sensitive_variables()
 def list_payers(actor):
-    return _execute(_PAYERS_SQL, (_actor_id(actor),), columns=_PAYER_COLUMNS)
+    return _execute(_PAYERS_SQL, (require_front_desk_actor(actor),), columns=_PAYER_COLUMNS)
 
 
 @sensitive_variables()
 def list_insurance(actor, *, patient_id):
-    actor_id = _actor_id(actor)
+    actor_id = require_front_desk_actor(actor)
     if not _is_id(patient_id):
         raise FrontDeskInvalid("Choose a valid patient.")
     return _execute(_INSURANCE_SQL, (actor_id, patient_id), columns=_INSURANCE_COLUMNS)
@@ -301,7 +333,7 @@ def save_insurance(
     change_reason=None,
 ):
     """Create or update a plan scoped to patient_id and return its insurance ID."""
-    actor_id = _actor_id(actor)
+    actor_id = require_front_desk_actor(actor)
     if not _is_id(patient_id):
         raise FrontDeskInvalid("Choose a valid patient.")
     if not (
@@ -332,13 +364,13 @@ def save_insurance(
 
 @sensitive_variables()
 def list_providers(actor):
-    return _execute(_PROVIDERS_SQL, (_actor_id(actor),), columns=_PROVIDER_COLUMNS)
+    return _execute(_PROVIDERS_SQL, (require_front_desk_actor(actor),), columns=_PROVIDER_COLUMNS)
 
 
 @sensitive_variables()
 def check_in(actor, *, patient_id, provider_staff_user_id):
     """Open today's encounter in the database's practice time zone."""
-    actor_id = _actor_id(actor)
+    actor_id = require_front_desk_actor(actor)
     if not _is_id(patient_id):
         raise FrontDeskInvalid("Choose a valid patient.")
     if not _is_id(provider_staff_user_id):
@@ -348,3 +380,49 @@ def check_in(actor, *, patient_id, provider_staff_user_id):
         columns=("NewEncounterId",), invalid=_INVALID_PROVIDER, conflict=_CHECK_IN_CONFLICT,
     )
     return _output_id(rows, "NewEncounterId")
+
+
+@sensitive_variables()
+def correct_identity(actor, *, patient_id, row_version, change_reason, date_of_birth=None, sex_at_birth=None):
+    """Correct one or both identity fields against the displayed patient version."""
+    actor_id = require_front_desk_actor(actor)
+    if not _is_id(patient_id) or not isinstance(row_version, bytes) or len(row_version) != 8:
+        raise FrontDeskInvalid("Reload the patient record before saving.")
+    invalid = "Choose a reason and enter a valid date of birth or sex."
+    if (
+        not any(change_reason == code for code, _ in IDENTITY_REASONS)
+        or (date_of_birth is None and sex_at_birth is None)
+        or (date_of_birth is not None and (type(date_of_birth) is not date
+            or not date(1900, 1, 1) <= date_of_birth <= timezone.now().date()))
+        or (sex_at_birth is not None and not any(sex_at_birth == code for code, _ in SEX_CHOICES))
+    ):
+        raise FrontDeskInvalid(invalid)
+    _execute(
+        _CORRECT_IDENTITY_SQL, (actor_id, patient_id, row_version, change_reason, date_of_birth, sex_at_birth),
+        invalid=invalid, conflict="An inactive patient record cannot be corrected.",
+        stale="Patient details changed. Reload the record and try again.",
+    )
+
+
+@sensitive_variables()
+def list_cancellable_check_ins(actor, *, patient_id):
+    actor_id = require_front_desk_actor(actor)
+    if not _is_id(patient_id):
+        raise FrontDeskInvalid("Choose a valid patient.")
+    rows = _execute(_ENCOUNTERS_SQL, (actor_id, patient_id), columns=_ENCOUNTER_COLUMNS)
+    return [row for row in rows if row["Status"] == "CheckedIn"]
+
+
+@sensitive_variables()
+def cancel_check_in(actor, *, patient_id, encounter_id, change_reason):
+    """Cancel an encounter only if it belongs to this patient and no care has been recorded.
+
+    The list below shows every CheckedIn visit; SQL still refuses one that has vitals, a note or a code."""
+    actor_id = require_front_desk_actor(actor)
+    invalid = "Choose a check-in and a cancellation reason."
+    if not _is_id(patient_id) or not _is_id(encounter_id) or not any(change_reason == code for code, _ in CANCELLATION_REASONS):
+        raise FrontDeskInvalid(invalid)
+    _execute(
+        _CANCEL_CHECK_IN_SQL, (actor_id, patient_id, encounter_id, change_reason),
+        invalid=invalid, conflict="This check-in can no longer be cancelled here.",
+    )

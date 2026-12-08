@@ -66,7 +66,7 @@ an otherwise valid later edit can overwrite an earlier one.
   save contact, open or add an insurance policy, choose an active provider and
   select **Check in patient**. Confirm the success message and a `CheckedIn`
   encounter. Submit check-in again to verify the conflict. Sign in separately
-  as synthetic Billing (`sivers`) and open the same internal-ID workspace URL.
+  as synthetic Billing (`sivers`) and open the same workspace URL.
   Expect a refusal and one `AccessDenied` ledger row with no patient data.
   Record the date, roles, and result separately from automated evidence.
 

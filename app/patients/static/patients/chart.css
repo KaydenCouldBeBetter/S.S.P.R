@@ -44,3 +44,56 @@ main { max-width: 72rem; padding: var(--chart-space); }
     .chart-grid { grid-template-columns: minmax(0, 1fr); }
     .staff { margin-left: 0; }
 }
+
+.clinical-table { overflow-x: auto; }
+.clinical-table table { border-collapse: collapse; width: 100%; text-align: left; }
+.clinical-table th, .clinical-table td { padding: .625rem .75rem; border-bottom: 1px solid #dfe1e2; vertical-align: top; }
+.clinical-table thead { background: #f0f0f0; border-bottom: 1px solid #1b1b1b; }
+.clinical-table tbody th { font-weight: 600; }
+.clinical-history { margin-block: 1rem; }
+.clinical-history summary { color: #005ea2; cursor: pointer; }
+.clinical-review {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .75rem;
+    padding: 1rem;
+    margin-block: 1.5rem;
+    background: #f0f0f0;
+}
+.clinical-button, .row-actions button { font: inherit; cursor: pointer; }
+.clinical-button { padding: .625rem 1rem; border: 1px solid #005ea2; border-radius: .2rem; background: #005ea2; color: #fff; font-weight: 600; }
+.clinical-button.secondary { background: #fff; color: #005ea2; }
+.row-actions { display: flex; flex-wrap: wrap; gap: .375rem .75rem; }
+.row-actions button { border: 0; padding: 0; background: transparent; color: #005ea2; text-decoration: underline; }
+.clinical-form { max-width: 39rem; }
+.clinical-form > div { margin-block: .875rem; }
+.clinical-form label, .clinical-form legend { font-weight: 600; }
+.clinical-form input:not([type=radio], [type=hidden]), .clinical-form select, .clinical-form textarea {
+    display: block;
+    box-sizing: border-box;
+    width: min(100%, 30rem);
+    padding: .45rem;
+    border: 1px solid #71767a;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+}
+.clinical-form fieldset { border: 0; padding: 0; }
+.clinical-form fieldset div { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.clinical-form .errorlist { color: #b50909; }
+.clinical-form .clinical-button + a { margin-inline-start: .75rem; }
+
+.visit-content { max-width: 61rem; }
+.visit-form { max-width: none; margin-block: 1rem; }
+.clinical-form.visit-form textarea { width: 100%; }
+.visit-form button + button { margin-inline-start: .5rem; }
+.visit-status { padding: 1rem; background: #f0f0f0; }
+.visit-status p { margin: .25rem 0 0; }
+.visit-snapshot dl { margin: 0; }
+.visit-snapshot dt { font-weight: 600; }
+.visit-snapshot dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.visit-snapshot dd + dt { margin-top: 1rem; }
+.visit-codes { margin-block: 1.25rem; }
+.visit-codes summary { color: #005ea2; cursor: pointer; }
