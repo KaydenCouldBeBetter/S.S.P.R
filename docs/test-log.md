@@ -110,3 +110,23 @@ No manual story acceptance is recorded yet.
 | Date | Story | Check | Result | By |
 |---|---|---|---|---|
 | | | | | |
+
+### US-21 and US-27 · Amendments and Today · Dec 8, 2026
+
+Mac Apple Silicon, Docker SQL Server 17.0.5065.9, ODBC Driver 18, Python
+3.14.7 and Django 6.1.4. SQL at `7ec5b2c` and Django at `160ddb7`, based on
+`origin/main` at `2a77562`. Serialized Mac scratch copy of
+`scripts/setup_local.sh db_lab2_amend` passed 755 checks on rerun, including
+63 slice-specific assertions and 416 permission cells across 52 procedures.
+The earlier clean setup passed 754 checks before the whitespace-only input
+case was added. The initial scratch shim stopped before creating the database
+until it forwarded the required SQLCMD variables.
+
+`python app/manage.py test clinical patients reports` passed 205 isolated
+tests. On the same disposable SQL Server, `app/tests/check_visit_note.py`
+passed 101 checks, `app/tests/check_vitals.py` passed 44, and
+`app/tests/check_reports.py` passed 86. A scratch Django client run passed 37
+checks through MFA, Today, chart selection and a linked amendment, including
+the wrong-role audit rows and a repeated submission. The pre-existing
+`axes.W006` warning appeared. Fedora/Podman and Kayden's dated browser
+walkthrough remain open. See [the role acceptance steps](amendments-worklist.md#manual-acceptance--kayden).
