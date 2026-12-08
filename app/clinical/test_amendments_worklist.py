@@ -220,7 +220,8 @@ class AmendmentWorklistViews(SimpleTestCase):
         self.actor.role_code = Role.NURSE
         response = self.client.get(url)
         self.assertContains(response, "Synthetic chart-wide request")
-        self.assertNotContains(response, "Synthetic visit-only request")
+        self.assertContains(response, "Synthetic visit-only request")
+        self.assertContains(response, "About a visit; open it from Visits")
         self.assertNotContains(response, "Save amendment")
         self.assertEqual(self.client.post(url, submission).status_code, 403)
         self.assertEqual(self.deny.call_args.args[2], (self.actor.pk, "Amendment"))

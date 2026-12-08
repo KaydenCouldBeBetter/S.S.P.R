@@ -31,7 +31,7 @@ class AmendmentForm(forms.Form):
     requested_by = ClinicalText(label="Requested by", help_text="Patient or authorized representative", max_length=100)
     requested_on = forms.DateField(label="Date received", widget=forms.DateInput(attrs={"type": "date"}))
     decision = forms.ChoiceField(
-        choices=amendments.DECISIONS, widget=forms.RadioSelect, initial="Accepted",
+        choices=amendments.DECISIONS, widget=forms.RadioSelect,
         error_messages={"invalid_choice": "Choose Accept or Deny."},
     )
     amendment_text = ClinicalText(label="What the patient asks to change", max_length=2000,
@@ -102,7 +102,8 @@ def render_amendments(request, handle, patient_id, *, visit=None, encounter_id=N
     context = chart_context(request, handle, "visits" if visit is not None else "summary", projection)
     context["title"] = "Amendments"
     if visit is None:
-        context["amendments"] = [row for row in amendments.list_amendments(actor, patient_id) if row["EncounterId"] is None]
+        context["amendments"] = amendments.list_amendments(actor, patient_id)
+        context["amendments_scope"] = "chart"
 
     receipt = None
     if can_record and request.method != "HEAD":

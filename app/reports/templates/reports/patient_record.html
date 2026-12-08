@@ -86,7 +86,7 @@
             <h3>Requested {{ row.RequestedOn|date:"m/d/Y" }} by {{ row.RequestedBy }} · {{ row.Decision|default:"Pending" }}</h3>
             <p>{{ row.TargetDescription }}{% if row.EncounterId %} (visit {{ row.EncounterId }}){% endif %}</p>
             <p class="prewrap">{{ row.AmendmentText }}</p>
-            {% if row.DenialReason %}<p><strong>Reason for denial:</strong> {{ row.DenialReason }}</p>{% endif %}
+            {% if row.DenialReason %}<p><strong>Reason for denial:</strong> {{ row.DenialLabel|default:row.DenialReason }}</p>{% endif %}
             <p class="muted">Recorded {{ row.RecordedAtUtc|date:"m/d/Y H:i" }} UTC</p>
         </div>
     {% empty %}<p>None.</p>{% endfor %}
