@@ -76,6 +76,20 @@ The staff checks cover one-time password handoff, first-use sign-in,
 transactional audit rollback, password change and MFA enrollment, target
 unlock and disable, private account search, and a logged Billing refusal.
 
+## Sprint 2 reports: billing and security events, Tue Dec 8, 2026
+
+On Apple Silicon macOS with Docker SQL Server 2025 and ODBC Driver 18, on the disposable
+`db_lab2_rpt` database: `manage.py test patients clinical reports` passed 145 tests and
+`app/tests/check_reports.py` passed 42 checks (RPT-3 and RPT-8 under 0.3 s each). This includes
+the review fixes for formula cells after whitespace and logged role refusals before CSRF. After the
+approved RPT-3 `@ForExport` change, the CSV writes one `Export` row. On that database, copies of
+`check_api.py` (189, including the new Export checks), `check_performance.py` (13) and the SQL
+suites t10 (59), t20 (33), t21 (16), t30 (4) and t40 (8) passed with only the database-name guard
+changed. Copies of the
+patient search, staff admin, vitals, front desk, registration and sign-in checks also passed against
+that database. The CSV is audited as `Export` through RPT-3's `@ForExport` flag (see `docs/reports.md`).
+Fedora/Podman and a manual browser walkthrough have not been run.
+
 ## Acceptance by hand
 
 No manual story acceptance is recorded yet.

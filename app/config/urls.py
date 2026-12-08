@@ -21,5 +21,6 @@ urlpatterns = [
     path("", staff_home, name="staff_home"),
     path("accounts/", include("accounts.urls")),
     path("patients/", include("patients.urls")),
+    path("reports/", include("reports.urls")),
     path("settings/", practice_settings_page, name="practice_settings"),
 ]

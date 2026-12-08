@@ -17,6 +17,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "accounts",
     "patients",
+    "reports",
     "allauth",
     "allauth.account",
     "allauth.mfa",

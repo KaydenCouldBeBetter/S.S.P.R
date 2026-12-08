@@ -13,6 +13,7 @@
     <nav aria-label="Staff administration">
         <strong>DB Lab 2</strong>
         <a href="{% url 'staff_admin_accounts' %}" aria-current="page">Accounts</a>
+        <a href="{% url 'reports:security_events' %}">Security events</a>
         <span class="nav-account">{{ request.user.username }} · System Admin</span>
         <a href="{% url 'account_change_password' %}">Change password</a>
         <form method="post" action="{% url 'account_logout' %}">

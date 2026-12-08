@@ -579,6 +579,13 @@ report(len(mine) == 1 and mine[0]["PrimaryMemberId"] == "SYN000001" and mine[0][
        str(mine))
 report(bool(sets[0]) and not {"NoteText", "PlanText", "SystolicMmHg", "ChiefComplaint"} & set(sets[0][0]),
        "RPT-3 carries no notes or vitals")
+mark = audit_mark()
+sets, _ = succeeds("RPT-3 runs as a CSV export for Billing", billing, "rpt.usp_BillingEncounters", ForExport=True)
+logged = [r for r in audit_since(mark) if r["StaffUserId"] == billing[1]]
+report(len(logged) == 1 and logged[0]["EventType"] == "Export" and logged[0]["ObjectType"] == "RPT-3"
+       and logged[0]["PatientId"] is None and logged[0]["Detail"].endswith("; provider=any; format=csv")
+       and any(r["EncounterId"] == encounter for r in sets[0]),
+       "the RPT-3 CSV is audited as one Export with filters only", str(logged))
 fails("a Provider cannot run RPT-3", 229, doctor, "rpt.usp_BillingEncounters")
 fails("RPT-3 refuses a backwards date range", 50006, billing, "rpt.usp_BillingEncounters",
       FromDate=date(2026, 2, 1), ToDate=date(2026, 1, 1))

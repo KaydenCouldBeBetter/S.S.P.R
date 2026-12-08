@@ -93,9 +93,11 @@ def verify_search(role, expected_status, expected_audit):
     completed = post(challenge_url, code=code())
     check(completed.status_code == 302 and completed.url == "/", f"completes MFA sign-in for {role}")
     landing = client.get(completed.url, follow=True)
+    # The Practice Manager has no search grant, so their home is Reports (Wave D, D1).
+    home_url = reverse("reports:index") if role == Role.PRACTICE_MANAGER else search_url
     check(
-        landing.status_code == 200 and landing.redirect_chain == [(search_url, 302)],
-        f"lands on the search form after MFA for {role}",
+        landing.status_code == 200 and landing.redirect_chain == [(home_url, 302)],
+        f"lands on the role's home page after MFA for {role}",
     )
 
     rejected = client.post(search_url, {"phone": phone})
