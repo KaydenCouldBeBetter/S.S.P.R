@@ -4,6 +4,7 @@ import re
 from decimal import Decimal
 
 from django import forms
+from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 
@@ -38,6 +39,15 @@ class OptionalDate(forms.DateField):
         super().__init__(required=False, widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}), **kwargs)
 
 
+class NoFutureDate(OptionalDate):
+    @sensitive_variables()
+    def clean(self, value):
+        value = super().clean(value)
+        if value and value > timezone.localdate():
+            raise forms.ValidationError("Use today's date or an earlier date.")
+        return value
+
+
 def choices(*values):
     return [(value, value) for value in values]
 
@@ -69,7 +79,7 @@ class MedicationForm(ListEdit):
     dose_unit = forms.ChoiceField(choices=choices("mg", "mcg", "g", "mL", "units", "puff", "tablet", "capsule", "drop", "patch"))
     route = forms.ChoiceField(choices=choices("Oral", "Topical", "Inhaled", "Subcutaneous", "Intramuscular", "Ophthalmic", "Otic", "Nasal", "Transdermal", "Other"))
     frequency = ClinicalText(label="How often", max_length=50)
-    start_date = OptionalDate()
+    start_date = NoFutureDate()
     end_date = OptionalDate()
     outside_prescriber = ClinicalText(max_length=100, required=False)
     status = forms.ChoiceField(choices=choices("Active", "Discontinued", "EnteredInError"))
@@ -88,7 +98,7 @@ class AllergyForm(ListEdit):
     allergen_type = forms.ChoiceField(label="Type", choices=choices("Drug", "Food", "Environmental", "Other"))
     reaction = ClinicalText(max_length=200)
     severity = forms.ChoiceField(choices=choices("Mild", "Moderate", "Severe"), widget=forms.RadioSelect)
-    onset_date = OptionalDate(label="Since")
+    onset_date = NoFutureDate(label="Since")
     status = forms.ChoiceField(choices=choices("Active", "Inactive", "EnteredInError"))
 
 

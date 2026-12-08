@@ -60,12 +60,7 @@ def _workspace(request, handle, patient_id, section, action, form_type, fields, 
             raise VitalsInvalid
         record_id = selection.cleaned_data["record_id"]
 
-    if action == "save" and record_id is None:
-        form = form_type(request.POST)
-        if form.is_valid():
-            clinical_lists.save_entry(actor, patient_id, section, form)
-            return redirect("patients:chart_section", **target)
-    elif action not in (None, "new", "edit", "save", "confirm", "history"):
+    if action not in (None, "new", "edit", "save", "confirm", "history"):
         raise VitalsInvalid
 
     if action == "history":
@@ -94,16 +89,24 @@ def _workspace(request, handle, patient_id, section, action, form_type, fields, 
         if form.is_valid():
             receipt = _confirm_error(request, patient_id, section, form, action)
             if receipt is None:
-                clinical_lists.save_entry(actor, patient_id, section, form)
-                return redirect("patients:chart_section", **target)
+                try:
+                    clinical_lists.save_entry(actor, patient_id, section, form)
+                except VitalsConflict:
+                    # The create procedure's conflict and its active-allergen
+                    # unique-index race have the same resolution.
+                    if section != "allergies" or record is not None:
+                        raise
+                    form.add_error("allergen", "That allergy is already on the active list.")
+                    status = 409
+                else:
+                    return redirect("patients:chart_section", **target)
             context["receipt"] = receipt
         else:
             status = 400
         context["entry_form"] = form
     elif action in ("new", "edit"):
         if record and record["Status"] == "EnteredInError":
-            return chart_actions.refuse(actor, object_type, status=409,
-                                        message="This entry is unavailable for editing.")
+            return chart_actions.failure(VitalsConflict())
         initial = {name: record[column] for name, column in fields.items()} if record else {}
         context["entry_form"] = form_type(initial=initial, record=record)
 

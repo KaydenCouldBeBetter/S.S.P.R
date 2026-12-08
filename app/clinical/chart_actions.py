@@ -39,7 +39,7 @@ def refuse(actor, object_type, *, status=403, message="You do not have access to
 EXEC audit.usp_LogSecurityEvent @EventType = 'AccessDenied', @Outcome = 'Denied',
     @StaffUserId = %s, @ObjectType = %s;
 """, (actor.pk, object_type))
-    except (VitalsUnavailable, VitalsDenied):
+    except FAILURES:
         return failure(VitalsUnavailable())
     return chart_views._response(message, status)
 

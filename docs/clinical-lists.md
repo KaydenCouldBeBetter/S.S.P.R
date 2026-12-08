@@ -12,7 +12,10 @@ commit the change with the ledger event. Mark-in-error uses an expiring,
 single-use receipt bound to the exact entry and submitted change. SQL supplies
 the reconciliation actor and timestamp. The dose-history procedure returns each
 temporal version with dose, frequency, status, actor, time and reason. Its
-projection does not include the historical route. The Wave C MA difference flags
+projection does not include the historical route. The allergy list shows the
+latest change, including its reason, actor and time. There is no allergy history
+procedure for earlier versions. Review stamps are patient-level in the web
+flow. Repeated submissions may write more than one stamp. The Wave C MA difference flags
 are outside these stories and have no write procedure in this contract.
 
 **Enke might ask why the server sends the form's row version after re-reading
