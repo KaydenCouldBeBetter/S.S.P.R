@@ -57,6 +57,7 @@ def denied(actor, before, operation, patient_id=None, encounter_id=None):
 
 owner, owner_client = sign_in(Role.PROVIDER)
 cover, cover_client = sign_in(Role.PROVIDER)
+other_cover, other_cover_client = sign_in(Role.PROVIDER)
 nurse, nurse_client = sign_in(Role.NURSE)
 ma, ma_client = sign_in(Role.MEDICAL_ASSISTANT)
 billing, billing_client = sign_in(Role.BILLING)
@@ -145,13 +146,25 @@ owner_receipt = receipt(owner_client.get(owner_review))
 
 takeover_url = child(cover_url, "takeover")
 check(b"Take over this visit?" in cover_client.get(takeover_url).content, "takeover has its own review page")
-check(post(cover_client, takeover_url, reason="Too short").status_code == 400, "takeover rejects a short reason")
+other_cover_url = open_note(other_cover_client, visits(other_cover_client, patient_id), encounter_id)
+other_takeover_url = child(other_cover_url, "takeover")
+takeover_page = other_cover_client.get(other_takeover_url)
+check(re.search(rb'name="expected_provider" value="' + str(owner.pk).encode() + rb'"', takeover_page.content),
+      "takeover form carries the provider displayed during review")
+check(post(cover_client, takeover_url, reason="Too short", expected_provider=owner.pk).status_code == 400,
+      "takeover rejects a short reason")
 reason = "Synthetic clinician coverage"
-check(post(cover_client, takeover_url, reason=reason).status_code == 302
+check(post(cover_client, takeover_url, reason=reason, expected_provider=owner.pk).status_code == 302
       and ("EncounterTakeover", "Success", "Encounter", patient_id, encounter_id, None) in events(cover)
       and query("SELECT ProviderStaffUserId, ChangeReason FROM clinical.Encounter WHERE EncounterId = %s",
                 encounter_id) == [(cover.pk, reason)],
       "takeover commits the new owner and reason with the existing ledger event")
+before = events(other_cover)
+stale_takeover = post(other_cover_client, other_takeover_url, reason=reason, expected_provider=owner.pk)
+check(error(stale_takeover, 409, b"The record changed")
+      and events(other_cover) == before
+      and query("SELECT ProviderStaffUserId FROM clinical.Encounter WHERE EncounterId = %s", encounter_id) == [(cover.pk,)],
+      "a stale takeover cannot replace the new assignee or write an audit success")
 before = events(owner)
 check(post(owner_client, owner_url, action="save_draft", row_version=first_version, **draft).status_code == 403
       and denied(owner, before, "Note_Save", patient_id, encounter_id),
@@ -200,7 +213,7 @@ check(post(cover_client, cover_url, action="save_draft", row_version=signed_vers
       and query("SELECT NoteText FROM clinical.EncounterNote WHERE EncounterId = %s",
                 encounter_id) == [(final_draft["note"],)],
       "signed draft rejects edits and preserves the original signed text")
-check(post(owner_client, child(owner_url, "takeover"), reason=reason).status_code == 409,
+check(post(owner_client, child(owner_url, "takeover"), reason=reason, expected_provider=cover.pk).status_code == 409,
       "a signed encounter cannot be taken over")
 
 correction_url = child(owner_url, "correction")

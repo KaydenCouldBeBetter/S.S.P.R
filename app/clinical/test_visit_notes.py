@@ -70,5 +70,15 @@ class VisitNoteContractTests(SimpleTestCase):
         self.assertEqual(issue.call_args.kwargs["ttl"], timedelta(minutes=30))
 
     def test_takeover_reason_requires_ten_characters(self):
-        self.assertFalse(TakeoverForm({"reason": "  Short  "}).is_valid())
-        self.assertTrue(TakeoverForm({"reason": "Synthetic clinician coverage"}).is_valid())
+        self.assertFalse(TakeoverForm({"reason": "  Short  ", "expected_provider": 4}).is_valid())
+        self.assertTrue(TakeoverForm({"reason": "Synthetic clinician coverage", "expected_provider": 4}).is_valid())
+
+    def test_takeover_binds_the_provider_from_the_form(self):
+        actor = StaffUser(pk=7, role_code=Role.PROVIDER)
+        form = TakeoverForm({"reason": "Synthetic clinician coverage", "expected_provider": 4})
+        with patch.object(visit_notes, "_call") as call:
+            visit_notes.take_over(actor, 5, form)
+        alias, sql, params = call.call_args.args
+        self.assertEqual(alias, "rt_provider")
+        self.assertIn("@ExpectedProviderStaffUserId = %s", sql)
+        self.assertEqual(params, (7, 5, "Synthetic clinician coverage", 4))

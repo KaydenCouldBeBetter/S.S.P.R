@@ -248,15 +248,22 @@ report({r["VitalsId"]: r["Status"] for r in sets[0]} == {vitals: "Active", wrong
 # --- Note, take-over, diagnoses, signature ----------------------------------------------------
 denied_and_logged("another provider cannot write the note", cover, "usp_Note_Save",
                   EncounterId=encounter, NoteText="x")
-fails("a take-over needs a real reason", 50006, cover, "usp_Encounter_TakeOver", EncounterId=encounter, Reason="sick")
+fails("a take-over needs a real reason", 50006, cover, "usp_Encounter_TakeOver", EncounterId=encounter,
+      Reason="sick", ExpectedProviderStaffUserId=doctor[1])
 mark = audit_mark()
 succeeds("a covering provider takes over", cover, "usp_Encounter_TakeOver",
-         EncounterId=encounter, Reason="Covering, assigned provider is out")
+         EncounterId=encounter, Reason="Covering, assigned provider is out", ExpectedProviderStaffUserId=doctor[1])
 report(any(r["EventType"] == "EncounterTakeover" and r["Detail"] is None for r in audit_since(mark)),
        "the take-over is logged, without the typed reason in the audit detail")
 report({r["p"] for r in query("SELECT ProviderStaffUserId AS p FROM clinical.Encounter FOR SYSTEM_TIME ALL "
                               "WHERE EncounterId = %s", [encounter])} == {doctor[1], cover[1]},
        "history still shows the original provider")
+mark = audit_mark()
+fails("a stale take-over is rejected", 50004, doctor, "usp_Encounter_TakeOver",
+      EncounterId=encounter, Reason="Synthetic competing coverage", ExpectedProviderStaffUserId=doctor[1])
+report(not audit_since(mark) and query(
+    "SELECT ProviderStaffUserId FROM clinical.Encounter WHERE EncounterId = %s", [encounter],
+)[0]["ProviderStaffUserId"] == cover[1], "stale take-over preserves the assignee and writes no success audit")
 denied_and_logged("the original provider can no longer write it", doctor, "usp_Note_Save",
                   EncounterId=encounter, NoteText="x")
 
@@ -287,7 +294,7 @@ succeeds("the covering provider signs", cover, "usp_Encounter_Sign", EncounterId
 fails("a signed note cannot be changed", 50005, cover, "usp_Note_Save",
       EncounterId=encounter, NoteText="changed", RowVer=bytes(second))
 fails("a signed encounter cannot be taken over", 50005, doctor, "usp_Encounter_TakeOver",
-      EncounterId=encounter, Reason="Trying after signature")
+      EncounterId=encounter, Reason="Trying after signature", ExpectedProviderStaffUserId=cover[1])
 succeeds("another provider adds an addendum", doctor, "usp_Addendum_Add", ("NewAddendumId", "int"),
          EncounterId=encounter, AddendumText="Synthetic addendum.")
 succeeds("after signing, any provider can add a missing code", doctor, "usp_EncounterDiagnosis_Save",

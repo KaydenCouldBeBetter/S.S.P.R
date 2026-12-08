@@ -269,6 +269,8 @@ def _takeover(request, target, patient_id, encounter_id):
         visit_notes.take_over(request.user, encounter_id, form)
         return redirect("patients:visit_note", **target)
     context = _visit_context(request, target, patient_id, encounter_id)
+    if not form.is_bound:
+        form.initial["expected_provider"] = context["encounter"]["ProviderStaffUserId"]
     return render(request, "patients/chart/visit_takeover.html", {
         **context, "form": form,
     }, status=400 if form.is_bound else 200)

@@ -42,6 +42,7 @@ class AddendumForm(forms.Form):
 
 
 class TakeoverForm(forms.Form):
+    expected_provider = forms.IntegerField(min_value=1, max_value=2_147_483_647, widget=forms.HiddenInput)
     reason = ClinicalText(
         min_length=10, max_length=200, widget=forms.Textarea(attrs={"rows": 3}),
         help_text="Use 10 to 200 characters. Leave health details out of the reason.",

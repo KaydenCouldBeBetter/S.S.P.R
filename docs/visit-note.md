@@ -12,7 +12,7 @@ expires from the list, reopen that visit from Visits.
 | Save a draft | `Note_Save` binds the original RowVer or NULL for a new draft and returns NewRowVer. | Create or Update of EncounterNote |
 | Save or correct a diagnosis | `DiagnosisCode_Search` finds active codes. `EncounterDiagnosis_Save` takes a code and position, and `EncounterDiagnosis_MarkError` takes a code and reason. | Search of DiagnosisCode, Create or Update of EncounterDiagnosis |
 | Sign | `Encounter_Sign` binds the NoteRowVer shown on review. | Update of EncounterSignature |
-| Take over | `Encounter_TakeOver` takes a reason of 10 to 200 characters for an unsigned, open visit. | EncounterTakeover of Encounter |
+| Take over | `Encounter_TakeOver` takes the displayed provider's ID and a reason of 10 to 200 characters for an unsigned, open visit. | EncounterTakeover of Encounter |
 | Append to a signed visit | `Addendum_Add` takes the text and returns the new addendum ID. SQL timestamps it. | Create of EncounterAddendum |
 
 D8 and D8a leave ownership and state checks to SQL. Before signing, the
@@ -40,11 +40,12 @@ procedures do not return.
 **Enke might ask what happens if the assignment changes after a page is
 loaded.** The page uses assignment to display controls. The stored
 procedure checks the acting Provider and the current encounter state in
-its own transaction before it commits a write.
+its own transaction before it commits a write. Takeover compares the displayed
+provider with the current assignment while holding the encounter lock. A
+stale takeover returns HTTP 409 and leaves the current assignment in place.
 
 ## Current limits
 
-- Takeover checks the encounter state at submission. The procedure accepts no expected-provider value from the page.
 - The procedure for adding or moving a post-sign diagnosis accepts an optional reason.
 - Marking a diagnosis in error has no separate cancelled-encounter check inside its existing procedure.
 - Clinical-list future-date validation uses the server's UTC date. It does not use the clinic time zone.

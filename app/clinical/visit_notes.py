@@ -49,7 +49,8 @@ EXEC api.usp_Addendum_Add @ActingUserId = %s, @EncounterId = %s,
 SELECT @saved AS NewAddendumId;
 """
 _TAKEOVER = """
-EXEC api.usp_Encounter_TakeOver @ActingUserId = %s, @EncounterId = %s, @Reason = %s;
+EXEC api.usp_Encounter_TakeOver @ActingUserId = %s, @EncounterId = %s, @Reason = %s,
+    @ExpectedProviderStaffUserId = %s;
 """
 
 
@@ -133,5 +134,5 @@ def add_addendum(actor, encounter_id, form):
 
 @sensitive_variables()
 def take_over(actor, encounter_id, form):
-    alias, args = _write_params(actor, encounter_id, form, ("reason",))
+    alias, args = _write_params(actor, encounter_id, form, ("reason", "expected_provider"))
     _call(alias, _TAKEOVER, args)
