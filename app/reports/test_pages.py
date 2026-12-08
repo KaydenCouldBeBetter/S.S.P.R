@@ -3,6 +3,7 @@ import time
 from datetime import date, datetime
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.sessions.backends.cache import SessionStore
 from django.test import Client, RequestFactory, SimpleTestCase, override_settings
 from django.urls import reverse
@@ -160,7 +161,7 @@ class ReportPageTests(SimpleTestCase):
                                      client_ip="127.0.0.1")
         self.assertContains(response, "Sample, Example")
         offer = offer_of(response)
-        self.assertEqual(self.client.post(url, {"action": "choose", "offer": offer[:-1] + "x"}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"action": "choose", "offer": offer[:-1] + "!"}).status_code, 400)
         self.assertEqual(self.client.post(url, {"action": "choose", "patient_id": "8"}).status_code, 400)
         chosen = self.client.post(url, {"action": "choose", "offer": offer})
         self.assertEqual(chosen.status_code, 302)
@@ -180,6 +181,18 @@ class ReportPageTests(SimpleTestCase):
         self.assertContains(response, "1 access event from 11/06/2026 to 12/06/2026")
         self.assertContains(response, "Synthetic reason")
         self.assertContains(response, "Medical Assistant")
+
+    def test_offer_does_not_survive_a_session_key_change(self):
+        self.actor.role_code = Role.PRACTICE_MANAGER
+        self.patch_service("find_patients", return_value=[_PATIENT])
+        url = reverse("reports:access_by_patient")
+        response = self.client.post(url, {"action": "find", "last_name_prefix": "Sa", "date_of_birth": "1958-11-02"})
+        offer = offer_of(response)
+        session = self.client.session
+        session.cycle_key()  # what a password change or session unlock does
+        session.save()
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = session.session_key
+        self.assertEqual(self.client.post(url, {"action": "choose", "offer": offer}).status_code, 400)
 
     def test_access_by_user_links_patients_to_rpt6(self):
         self.actor.role_code = Role.PRACTICE_MANAGER
@@ -408,7 +421,7 @@ class SelectionTests(SimpleTestCase):
         self.assertRegex(offer, r"^[-\w]{24}$")
         self.assertNotEqual(offer, self.offer(request, "RPT-9"))
         stored = request.session["report_offers"][offer]
-        self.assertEqual(set(stored), {"staff", "report", "patient", "label", "expires"})
+        self.assertEqual(set(stored), {"staff", "session", "report", "patient", "label", "expires"})
         self.assertEqual((stored["staff"], stored["report"], stored["patient"], stored["label"]),
                          (7, "RPT-9", 8, self._LABEL))
         self.assertAlmostEqual(stored["expires"], time.time() + selection.OFFER_MAX_AGE, delta=5)
@@ -483,7 +496,10 @@ class SelectionTests(SimpleTestCase):
         session["report_offers"] = {
             "a" * 24: {"staff": 7, "report": "RPT-6", "patient": 8, "label": self._LABEL},
             "b" * 24: [7, "RPT-6", 8, self._LABEL, later],
-            "c" * 24: {"staff": 7, "report": "RPT-6", "patient": 8, "label": self._LABEL, "expires": later},
+            "c" * 24: {"staff": 7, "session": "d", "report": "RPT-6", "patient": 8, "label": self._LABEL,
+                       "expires": later},
+            "d" * 24: {"staff": 7, "session": "d", "report": "RPT-6", "patient": "8", "label": self._LABEL,
+                       "expires": later},
         }
         selection.tidy(session)
         self.assertEqual(list(session["report_offers"]), ["c" * 24])

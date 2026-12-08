@@ -82,12 +82,12 @@ patient search. Both write a `Search` ledger row. Only a patient from those resu
 Each patient in the results carries its own offer: a random ID from `secrets.token_urlsafe(18)`
 (144 bits) that says nothing about the patient. The patient ID and the name-and-birth-date label stay
 in the encrypted server-side session under that ID, with the staff member, the report code and an
-expiry five minutes out, checked on the server. The ID travels only in the CSRF-protected POST body,
+expiry five minutes out, checked on the server. Each offer is also bound to a keyed digest of the login session key that issued it, so a new session key (a password change or a session unlock) retires every earlier offer. The ID travels only in the CSRF-protected POST body,
 never in a URL. The first attempt to use an offer in its session removes it, so each one works once. Unknown, used, expired,
 other-user, other-session and other-report offers get the same "Choose a patient from the latest
 search results." response with no patient data. Another session's attempt can't use up an offer,
 because that session never holds it. A session keeps at most 200 live offers. Expired and malformed
-ones are pruned on every report request and whenever new offers are issued, and the oldest make
+ones are pruned on every report page request and whenever new offers are issued, and the oldest make
 room beyond the cap. If an RPT-7 page lists more than 200 patients, the names past the first 200
 are plain text, and the page says to run RPT-6 for them. The choice, with the label shown on the
 page, is stored in the encrypted session under an opaque handle, as the chart does. The URL holds
@@ -96,7 +96,7 @@ the handle. **Change patient** is a CSRF-protected POST that sends the handle on
 selection only if that handle is still current, so a stale tab can't clear a newer choice. Two
 overlapping requests in the same session can still race: each loads the session before the other
 saves it, so retiring the old handle is best effort, and two simultaneous posts of the same offer
-can both choose its patient. Either way the result stays in the user's own session and names the
+can both choose its patient. For the same reason a save by an unrelated overlapping request in the same session can write back an offer that another request just used, so a used offer is guaranteed refused only once the session has been saved without that overlap. Closing this fully needs a store outside the session, such as a table. Either way the result stays in the user's own session and names the
 patient the offer was made for. On RPT-7, a patient name opens RPT-6 for that patient through the same
 kind of offer. A report request also removes search results and offer data that older sessions still
 hold.

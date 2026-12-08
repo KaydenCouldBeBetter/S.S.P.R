@@ -20,7 +20,7 @@ same staff member in that member's own session, and the later handle replaces th
 import time
 from secrets import token_urlsafe
 
-from django.utils.crypto import constant_time_compare
+from django.utils.crypto import constant_time_compare, salted_hmac
 from django.views.decorators.debug import sensitive_variables
 
 _SELECTED = "report_patient"
@@ -29,7 +29,7 @@ _OFFERS = "report_offers"
 _LEGACY_CHOICES = "report_patient_choices"
 OFFER_MAX_AGE = 300
 MAX_LIVE_OFFERS = 200
-_OFFER_FIELDS = {"staff", "report", "patient", "label", "expires"}
+_OFFER_FIELDS = {"staff", "session", "report", "patient", "label", "expires"}
 
 
 def patient_label(row):
@@ -43,7 +43,18 @@ def _live(offer, now):
         and set(offer) == _OFFER_FIELDS
         and isinstance(offer["expires"], (int, float))
         and offer["expires"] > now
+        and type(offer["staff"]) is int
+        and isinstance(offer["session"], str)
+        and isinstance(offer["report"], str)
+        and type(offer["patient"]) is int
+        and isinstance(offer["label"], str)
     )
+
+
+def _session_binding(request):
+    # A keyed digest, so the session key itself never sits in the stored offer.
+    key = request.session.session_key
+    return salted_hmac("reports.patient-offer.session", key).hexdigest() if key else None
 
 
 def _pruned(session, now):
@@ -68,7 +79,11 @@ def offer_tokens(request, report_code, rows):
     At most MAX_LIVE_OFFERS rows get one, in the order shown; the oldest earlier offers make room.
     Rows past the cap get None and are shown without a link.
     """
+    if request.session.session_key is None:
+        # A signed-in staff session always has a key; make sure an unsaved one gets it.
+        request.session.save()
     now = time.time()
+    binding = _session_binding(request)
     offers = _pruned(request.session, now)
     issued = {}
     for row in rows:
@@ -78,6 +93,7 @@ def offer_tokens(request, report_code, rows):
         offer_id = token_urlsafe(18)
         issued[offer_id] = {
             "staff": request.user.pk,
+            "session": binding,
             "report": report_code,
             "patient": row["PatientId"],
             "label": patient_label(row),
@@ -90,7 +106,7 @@ def offer_tokens(request, report_code, rows):
 
 @sensitive_variables()
 def read_offer(request, report_code, offer_id):
-    """(patient_id, label) for a live offer made to this staff member for this report, or None.
+    """(patient_id, label) for a live offer made to this staff member, session and report, or None.
 
     Any offer ID that is presented is removed, so replaying or retrying it is refused.
     """
@@ -103,8 +119,7 @@ def read_offer(request, report_code, offer_id):
         offer is None
         or offer["staff"] != request.user.pk
         or offer["report"] != report_code
-        or type(offer["patient"]) is not int
-        or not isinstance(offer["label"], str)
+        or not constant_time_compare(offer["session"], _session_binding(request) or "")
     ):
         return None
     return offer["patient"], offer["label"]

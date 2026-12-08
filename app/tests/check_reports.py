@@ -334,7 +334,7 @@ check(found.status_code == 200 and last_name.encode() in found.content
       "the Practice Manager finds the patient by name and birth date through the audited lookup")
 offer = offer_of(found)
 check(manager.post(access_url, action="choose", patient_id=follow_up_id).status_code == 400
-      and manager.post(access_url, action="choose", offer=offer[:-2] + "xx").status_code == 400,
+      and manager.post(access_url, action="choose", offer=offer[:-2] + "!!").status_code == 400,
       "a patient without a live offer from the lookup cannot be chosen")
 check(re.fullmatch(r"[-\w]{24}", offer) and last_name not in offer and birth_date.strftime("%m/%d/%Y") not in offer,
       "the page carries only a random offer ID, not the patient's name or birth date")
