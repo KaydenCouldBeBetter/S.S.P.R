@@ -11,6 +11,8 @@ CREATE TABLE #matrix (ProcName sysname PRIMARY KEY, Allowed char(7) NOT NULL, Sc
 INSERT #matrix (ProcName, Allowed) VALUES
     ('usp_Patient_Search',               '1111100'),
     ('usp_Patient_Lookup',               '0000010'),
+    ('usp_PracticeSetting_Get',          '0000010'),
+    ('usp_PracticeSetting_Save',         '0000010'),
     ('usp_Patient_Get',                  '1111100'),
     ('usp_Patient_Register',             '0001000'),
     ('usp_Patient_UpdateContact',        '0001000'),

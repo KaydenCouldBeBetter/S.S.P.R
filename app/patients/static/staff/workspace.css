@@ -46,3 +46,13 @@ button.danger { background: #b50909; }
 .errorlist { color: #8b1414; }
 .notice { border-left: .25rem solid #008817; background: #ecf3ec; padding: .6rem .85rem; }
 @media (max-width: 40rem) { .account { margin-left: 0; } }
+
+.settings-form #id_PracticeName { width: min(100%, 33rem); }
+.setting-pair { display: flex; flex-wrap: wrap; gap: 1rem; }
+.setting-pair > div { width: min(100%, 13rem); }
+.setting-short { width: min(100%, 13rem); }
+.table-scroll { overflow-x: auto; }
+.table-scroll table { width: 100%; border-collapse: collapse; }
+.table-scroll th, .table-scroll td { text-align: left; padding: .6rem .8rem; }
+.table-scroll th { background: #f0f0f0; border-bottom: 2px solid #1b1b1b; }
+.table-scroll td { border-bottom: 1px solid var(--border); }

@@ -93,8 +93,10 @@ GRANT EXECUTE ON OBJECT::api.usp_Insurance_List   TO role_billing;
 GRANT EXECUTE ON OBJECT::api.usp_Encounter_List   TO role_billing;
 GRANT EXECUTE ON OBJECT::api.usp_Encounter_Get    TO role_billing;
 GO
--- Practice Manager: name and birth date lookup only outside the reports. ---------------------------
-GRANT EXECUTE ON OBJECT::api.usp_Patient_Lookup   TO role_manager;
+-- Practice Manager: limited patient lookup and practice settings. ---------------------------
+GRANT EXECUTE ON OBJECT::api.usp_Patient_Lookup       TO role_manager;
+GRANT EXECUTE ON OBJECT::api.usp_PracticeSetting_Get  TO role_manager;
+GRANT EXECUTE ON OBJECT::api.usp_PracticeSetting_Save TO role_manager;
 GO
 -- Reports ------------------------------------------------------------------------------------------
 GRANT EXECUTE ON OBJECT::rpt.usp_FollowUpDue             TO role_provider;

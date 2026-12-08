@@ -4,6 +4,7 @@ Each successful call is also checked for a new audit row, and the run fails if a
 was never exercised. Writes synthetic data, so it runs only against db_lab2_test.
 Run through scripts/setup_local.sh db_lab2_test.
 """
+import json
 import os
 import random
 import re
@@ -601,6 +602,84 @@ report(len(sets) == 10 and len(sets[3]) >= 2 and any(r["NoteText"] for r in sets
 report(any(r["EventType"] == "Export" and r["PatientId"] == patient for r in audit_since(mark)), "the export is logged")
 succeeds("RPT-9 runs for a Provider", doctor, "rpt.usp_PatientExport", PatientId=patient)
 fails("a Nurse cannot export a record", 229, nurse, "rpt.usp_PatientExport", PatientId=patient)
+
+# --- Practice settings -----------------------------------------------------------------------
+settings_read = "usp_PracticeSetting_Get"
+settings_save = "usp_PracticeSetting_Save"
+mark = audit_mark()
+snapshot, _ = succeeds("Practice Manager reads settings, providers and history", manager, settings_read)
+version = bytes(snapshot[0][0]["SettingsVersion"])
+settings = {r["SettingKey"]: r["SettingValue"] for r in snapshot[1]}
+report(len(version) == 32 and set(settings) == {
+    "PracticeName", "TimeZone", "OfficeOpen", "OfficeClose", "BpGoalSystolic", "BpGoalDiastolic", "FollowUpMonths",
+} and settings["TimeZone"] in {r["TimeZone"] for r in snapshot[2]} and bool(snapshot[3]) and len(snapshot) == 5,
+       "settings read returns the version and four ordered data sets")
+rows = audit_since(mark)
+report(len(rows) == 1 and all(rows[0][key] == value for key, value in {
+    "StaffUserId": manager[1], "EventType": "View", "ObjectType": "PracticeSetting", "Outcome": "Success",
+    "PatientId": None, "ObjectId": None, "Detail": None, "ClientIp": None,
+}.items()), "settings read commits one minimal non-patient ledger row")
+
+updated = settings | {
+    "PracticeName": f"Synthetic Practice {last}", "TimeZone": "UTC",
+    "OfficeOpen": "07:30", "OfficeClose": "18:30", "BpGoalSystolic": "137",
+    "BpGoalDiastolic": "87", "FollowUpMonths": "5",
+}
+arguments = dict(ExpectedVersion=version, Settings=json.dumps(updated))
+for role in (desk, doctor, nurse, ma, billing, ("rt_sysadmin", staff("itcontract")), ("default", manager[1])):
+    fails(f"{role[0]} cannot read practice settings", 229, role, settings_read)
+    fails(f"{role[0]} cannot save practice settings", 229, role, settings_save, **arguments)
+denied_and_logged("the settings read refuses an actor with a different role", (manager[0], desk[1]), settings_read)
+denied_and_logged("the settings save refuses an actor with a different role",
+                  (manager[0], desk[1]), settings_save, **arguments)
+
+mark = audit_mark()
+for key, value in (
+    ("PracticeName", "\u0000"), ("PracticeName", "X" * 121), ("TimeZone", "Invalid zone"),
+    ("OfficeOpen", "24:00"), ("OfficeClose", "07:00"), ("OfficeClose", "18:30:00"),
+    ("BpGoalSystolic", "301"), ("BpGoalDiastolic", "19"), ("BpGoalDiastolic", "139"),
+    ("FollowUpMonths", "25"), ("FollowUpMonths", "05"), ("FollowUpMonths", 5),
+):
+    fails(f"invalid {key} is rejected", 50006, manager, settings_save, ExpectedVersion=version,
+          Settings=json.dumps(updated | {key: value}))
+for details in (
+    json.dumps({k: v for k, v in updated.items() if k != "PracticeName"} | {"OtherKey": "x"}),
+    json.dumps(updated)[:-1] + ', "PracticeName": "duplicate"}',
+    json.dumps(updated).replace('"PracticeName"', '"practicename"'),
+    json.dumps(updated).replace('"PracticeName"', '"PracticeName "'),
+    "[]",
+):
+    fails("a malformed settings object is rejected", 50006, manager, settings_save,
+          ExpectedVersion=version, Settings=details)
+report(not audit_since(mark) and {r["SettingKey"]: r["SettingValue"] for r in query(
+    "SELECT SettingKey, SettingValue FROM app.PracticeSetting")} == settings,
+    "invalid settings commit no partial save or success audit")
+
+mark = audit_mark()
+succeeds("Practice Manager saves all settings atomically", manager, settings_save, **arguments)
+fails("a repeated settings form is stale", 50004, manager, settings_save, **arguments)
+rows = audit_since(mark)
+report(len(rows) == 1 and all(rows[0][key] == value for key, value in {
+    "StaffUserId": manager[1], "EventType": "Update", "ObjectType": "PracticeSetting", "Outcome": "Success",
+    "PatientId": None, "ObjectId": None, "Detail": None, "ClientIp": None,
+}.items()), "settings save writes one ledger row with no submitted values")
+new_snapshot, _ = succeeds("Practice Manager reloads the saved settings", manager, settings_read)
+report({r["SettingKey"]: r["SettingValue"] for r in new_snapshot[1]} == updated
+       and bytes(new_snapshot[0][0]["SettingsVersion"]) != version,
+       "all submitted values are saved and the settings version changes")
+report(any(r["SettingKey"] == "PracticeName" and r["PreviousValue"] == settings["PracticeName"]
+           and r["SettingValue"] == updated["PracticeName"] and r["ChangedBy"] == "lmercer"
+           for r in new_snapshot[4]), "settings history returns the previous name and the manager's attribution")
+new_version = bytes(new_snapshot[0][0]["SettingsVersion"])
+succeeds("restore the settings through the same audited procedure", manager, settings_save,
+         ExpectedVersion=new_version, Settings=json.dumps(settings))
+restored, _ = succeeds("read restored settings", manager, settings_read)
+version = bytes(restored[0][0]["SettingsVersion"])
+mark = query("SELECT COUNT(*) AS n FROM history.PracticeSetting")[0]["n"]
+succeeds("the manager can submit unchanged settings", manager, settings_save,
+         ExpectedVersion=version, Settings=json.dumps(settings))
+report(query("SELECT COUNT(*) AS n FROM history.PracticeSetting")[0]["n"] == mark,
+       "unchanged settings add no spurious temporal versions")
 
 # --- Coverage ---------------------------------------------------------------------------------
 every = {r["name"] for r in query("SELECT SCHEMA_NAME(schema_id) + '.' + name AS name FROM sys.procedures "
