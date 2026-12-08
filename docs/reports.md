@@ -79,28 +79,33 @@ same numbers, with providers as columns. The procedure returns no patient identi
 Staff enter a last name and a date of birth, both required. The Practice Manager's search runs
 through `api.usp_Patient_Lookup`, their only patient procedure. A Provider's runs through the existing
 patient search. Both write a `Search` ledger row. Only a patient from those results can be chosen.
-Each patient in the results carries its own signed offer token. The token is made with
-`django.core.signing`, uses a salt for its report and expires after five minutes. It names that one
-patient and is bound to the staff member, a digest of their login session key, and the report.
-The results themselves are not stored in the session. A token that has been changed, has expired,
-or comes from another user, session or report is refused. Replaying a valid token in the same
-session only re-selects the patient it offered. The choice, with the name and birth date shown on
-the page, is stored in the encrypted session under an opaque handle, as the chart does. The URL holds
+Each patient in the results carries its own offer: a random ID from `secrets.token_urlsafe(18)`
+(144 bits) that says nothing about the patient. The patient ID and the name-and-birth-date label stay
+in the encrypted server-side session under that ID, with the staff member, the report code and an
+expiry five minutes out, checked on the server. The ID travels only in the CSRF-protected POST body,
+never in a URL. The first attempt to use an offer in its session removes it, so each one works once. Unknown, used, expired,
+other-user, other-session and other-report offers get the same "Choose a patient from the latest
+search results." response with no patient data. Another session's attempt can't use up an offer,
+because that session never holds it. A session keeps at most 200 live offers. Expired and malformed
+ones are pruned on every report request and whenever new offers are issued, and the oldest make
+room beyond the cap. If an RPT-7 page lists more than 200 patients, the names past the first 200
+are plain text, and the page says to run RPT-6 for them. The choice, with the label shown on the
+page, is stored in the encrypted session under an opaque handle, as the chart does. The URL holds
 only the handle, and a handle never works in another session. Opening the search page never retires
 the handle. **Change patient** is a CSRF-protected POST that sends the handle on screen. It clears the
 selection only if that handle is still current, so a stale tab can't clear a newer choice. Two
-overlapping requests in the same session can still race, so retiring the old handle is best effort;
-this affects only the user's own session. On RPT-7, a patient name opens RPT-6 for that patient
-through the same kind of token. A report request also removes search results that sessions from
-before the signed offers still hold.
+overlapping requests in the same session can still race: each loads the session before the other
+saves it, so retiring the old handle is best effort, and two simultaneous posts of the same offer
+can both choose its patient. Either way the result stays in the user's own session and names the
+patient the offer was made for. On RPT-7, a patient name opens RPT-6 for that patient through the same
+kind of offer. A report request also removes search results and offer data that older sessions still
+hold.
 
-**Signed, not encrypted:** the token protects its contents from being changed, but anyone holding it
-can read them. It carries exactly five fields: the staff ID, the report code, the session digest, the
-patient ID, and the name-and-birth-date label shown after choosing. A test pins that field list. This
-is acceptable because the token travels only in the CSRF-protected POST body of the page that already
-shows that name and birth date to the same authorized staff member. It never appears in a URL, log,
-error message or audit text. Dropping the label would need a second audited lookup after choosing,
-or new server-side storage.
+**What the page still shows:** after choosing, the page shows the patient's name and birth date to
+the authorized staff member who chose them, as the search results did. That is expected. No offer
+value, URL, log, error message or audit text carries them. An earlier version signed the label into
+the offer token, which stopped changes but left the name and birth date readable in the page source
+and reusable for five minutes.
 
 RPT-6 writes `ReportRun` with the patient's ID, so reviewing a record's access log is itself on that
 record's log.

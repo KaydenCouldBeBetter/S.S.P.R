@@ -103,6 +103,16 @@ patient search, staff admin, vitals, front desk, registration and sign-in checks
 that database. The CSV is audited as `Export` through RPT-3's `@ForExport` flag (see `docs/reports.md`).
 Fedora/Podman and a manual browser walkthrough have not been run.
 
+## Sprint 2 reports: opaque patient offers, Tue Dec 8, 2026
+
+Same Mac environment (Docker SQL Server, ODBC Driver 18, Django 6.1.4) on the disposable
+`db_lab2_handle` database. `manage.py test reports patients clinical accounts` passed 208 tests and
+`app/tests/check_reports.py` passed 88 checks, with only the database-name guard changed in a scratch
+copy. The checks cover offers that are random IDs with no name or birth date, single use, replay,
+expiry, other-user, other-session and other-report refusals, the 200-offer cap and pruning, and the
+search, RPT-7 and RPT-9 choosing flows. No SQL changed. Fedora/Podman and a manual browser
+walkthrough have not been run.
+
 ## Acceptance by hand
 
 No manual story acceptance is recorded yet.
