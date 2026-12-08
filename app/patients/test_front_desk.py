@@ -167,6 +167,9 @@ class FrontDeskTests(SimpleTestCase):
     def test_all_entry_points_require_an_active_front_desk_staff_actor(self):
         calls = (
             (desk.get_patient, {"patient_id": 19}),
+            (desk.correct_identity, {"patient_id": 19, "row_version": b"12345678", "change_reason": "PhotoId"}),
+            (desk.cancel_check_in, {"patient_id": 19, "encounter_id": 24, "change_reason": "PatientLeft"}),
+            (desk.list_cancellable_check_ins, {"patient_id": 19}),
             (desk.update_contact, _CONTACT),
             (desk.list_payers, {}),
             (desk.list_insurance, {"patient_id": 19}),
@@ -307,3 +310,25 @@ class FrontDeskTests(SimpleTestCase):
             desk.list_payers(self.actor)
         self.assertNotIn("private diagnostic", str(caught.exception))
         self.assertIsNone(caught.exception.__context__)
+
+    def test_identity_correction_binds_the_version_and_optional_identity_fields(self):
+        self.set_results((None, []), (None, []))
+        desk.correct_identity(
+            self.actor, patient_id=19, row_version=b"12345678", change_reason="PhotoId", sex_at_birth="X",
+        )
+        self.assert_call("Patient_CorrectIdentity", (7, 19, b"12345678", "PhotoId", None, "X"))
+        self.assertEqual(self.cursor.nextset.call_count, 2)
+
+    def test_cancel_check_in_binds_patient_and_encounter_scope(self):
+        self.set_results((None, []))
+        desk.cancel_check_in(self.actor, patient_id=19, encounter_id=23, change_reason="PatientLeft")
+        self.assert_call("Encounter_CancelCheckIn", (7, 19, 23, "PatientLeft"))
+
+    def test_corrections_reject_unapproved_reasons_before_sql(self):
+        with self.assertRaises(desk.FrontDeskInvalid):
+            desk.correct_identity(
+                self.actor, patient_id=19, row_version=b"12345678", change_reason="Free text", sex_at_birth="X",
+            )
+        with self.assertRaises(desk.FrontDeskInvalid):
+            desk.cancel_check_in(self.actor, patient_id=19, encounter_id=23, change_reason="PatientLeft ")
+        self.connections.__getitem__.assert_not_called()

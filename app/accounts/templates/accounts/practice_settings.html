@@ -1,0 +1,51 @@
+{% extends "staff/base.html" %}
+{% block title %}Practice settings{% endblock %}
+{% block navigation %}
+    <a href="{% url 'practice_settings' %}" aria-current="page">Settings</a>
+{% endblock %}
+{% block content %}
+    <h1>Practice settings</h1>
+    <form method="post" class="settings-form" autocomplete="off">
+        {% csrf_token %}
+        {{ form.version }}
+        <div>{{ form.PracticeName.as_field_group }}</div>
+        <div>{{ form.TimeZone.as_field_group }}</div>
+        <div class="setting-pair">
+            <div>{{ form.OfficeOpen.as_field_group }}</div>
+            <div>{{ form.OfficeClose.as_field_group }}</div>
+        </div>
+        <div class="setting-pair">
+            <div>{{ form.BpGoalSystolic.as_field_group }}</div>
+            <div>{{ form.BpGoalDiastolic.as_field_group }}</div>
+        </div>
+        <div class="setting-short">{{ form.FollowUpMonths.as_field_group }}</div>
+        <button type="submit">Save settings</button>
+    </form>
+
+    <h2>Providers</h2>
+    {% if providers %}
+        <p>Providers come from active staff accounts. Ask a System Admin to add a provider.</p>
+        <ul>
+            {% for first, last, credentials in providers %}
+                <li>{{ first }} {{ last }}{% if credentials %}, {{ credentials }}{% endif %}</li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>No active providers.</p>
+    {% endif %}
+    <h2>Recent changes</h2>
+    {% if changes %}
+        <div class="table-scroll" role="region" aria-label="Recent changes" tabindex="0">
+            <table>
+                <thead><tr><th scope="col">Changed (UTC)</th><th scope="col">Setting</th><th scope="col">From → to</th><th scope="col">By</th></tr></thead>
+                <tbody>
+                    {% for label, previous, current, changed_at, author in changes %}
+                        <tr><td>{{ changed_at|date:"M j, Y H:i" }}</td><td>{{ label }}</td><td>{{ previous }} → {{ current }}</td><td>{{ author }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>No settings changes yet.</p>
+    {% endif %}
+{% endblock %}

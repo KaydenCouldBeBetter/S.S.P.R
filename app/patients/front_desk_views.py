@@ -8,11 +8,14 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.debug import sensitive_post_parameters
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
+from django.views.decorators.http import require_http_methods, require_POST
 
 from . import front_desk as desk
-from .front_desk_forms import FrontDeskCheckInForm, FrontDeskContactForm, FrontDeskInsuranceForm
+from . import front_desk_selection
+from .front_desk_forms import (
+    CancelCheckInForm, FrontDeskCheckInForm, FrontDeskContactForm, FrontDeskInsuranceForm, IdentityCorrectionForm,
+)
 from .views import PatientSearchExceptionFilter
 
 _OPERATIONS = {
@@ -61,21 +64,59 @@ def _save(actor, patient, action, form, policy_id):
     return "Patient checked in."
 
 
+def _check_role(request, operation):
+    request.exception_reporter_filter = PatientSearchExceptionFilter()
+    if not request.user.is_authenticated:
+        return redirect_to_login(reverse("patients:search"), reverse("account_login"))
+    try:
+        desk.require_front_desk_actor(request.user)
+    except desk.FrontDeskRoleDenied:
+        try:
+            desk.audit_web_role_denial(request.user, operation)
+        except desk.FrontDeskUnavailable:
+            return _response("The Front Desk workspace is temporarily unavailable.", 503)
+        return _response("You do not have access to this Front Desk operation.", 403)
+    except desk.FrontDeskDenied:
+        return _response("You do not have access to this Front Desk operation.", 403)
+    return None
+
+
+@never_cache
+@sensitive_post_parameters()
+@require_POST
+@csrf_protect
+def open_front_desk(request):
+    refusal = _check_role(request, desk.FrontDeskOperation.CONTACT)
+    if refusal is not None:
+        return refusal
+    try:
+        patient_id = forms.IntegerField(min_value=1, max_value=2_147_483_647).clean(request.POST.get("patient_id"))
+    except forms.ValidationError:
+        return _response("Choose a patient from the search results.", 400)
+    handle = front_desk_selection.select_patient(request.session, patient_id)
+    return redirect("patients:front_desk", handle=handle)
+
+
 @never_cache
 @sensitive_post_parameters()
 @require_http_methods(["GET", "HEAD", "POST"])
 @csrf_protect
-def front_desk_workspace(request, patient_id):
-    request.exception_reporter_filter = PatientSearchExceptionFilter()
-    if not request.user.is_authenticated:
-        return redirect_to_login(request.path, reverse("account_login"))
+def front_desk_workspace(request, handle):
 
     data = request.POST if request.method == "POST" else None
     action = data.get("action") if data is not None else None
     operation = _OPERATIONS.get(action, desk.FrontDeskOperation.CONTACT)
 
+    refusal = _check_role(request, operation)
+    if refusal is not None:
+        return refusal
+    patient_id = front_desk_selection.selected_patient(request.session, handle)
+    if patient_id is None:
+        return _response("Select the patient again from search.", 404)
+
     try:
         patient = desk.get_patient(request.user, patient_id=patient_id)
+        check_ins = desk.list_cancellable_check_ins(request.user, patient_id=patient_id)
         if data is not None and action not in _OPERATIONS:
             return _response("Choose a Front Desk action.", 400)
         payers = [(row["PayerId"], row["PayerName"]) for row in desk.list_payers(request.user)]
@@ -117,13 +158,7 @@ def front_desk_workspace(request, patient_id):
                     status = 409
                 else:
                     messages.success(request, confirmation)
-                    return redirect("patients:front_desk", patient_id=patient_id)
-    except desk.FrontDeskRoleDenied:
-        try:
-            desk.audit_web_role_denial(request.user, operation)
-        except desk.FrontDeskUnavailable:
-            return _response("The Front Desk workspace is temporarily unavailable.", 503)
-        return _response("You do not have access to this Front Desk operation.", 403)
+                    return redirect("patients:front_desk", handle=handle)
     except desk.FrontDeskDenied:
         return _response("You do not have access to this Front Desk operation.", 403)
     except desk.FrontDeskNotFound as error:
@@ -135,9 +170,74 @@ def front_desk_workspace(request, patient_id):
 
     return render(request, "patients/front_desk.html", {
         "patient": patient,
+        "handle": handle,
+        "has_cancellable_check_ins": bool(check_ins),
         "contact": contact,
         "policies": policy_forms.items(),
         "new_policy": new_policy,
         "check_in": check_in,
         "check_in_available": patient["IsActive"] and bool(providers),
     }, status=status)
+
+
+@never_cache
+@sensitive_post_parameters()
+@require_http_methods(["GET", "HEAD", "POST"])
+@csrf_protect
+def front_desk_correction(request, handle, *, operation):
+    refusal = _check_role(request, operation)
+    if refusal is not None:
+        return refusal
+    patient_id = front_desk_selection.selected_patient(request.session, handle)
+    if patient_id is None:
+        return _response("Select the patient again from search.", 404)
+
+    try:
+        return _correction(request, handle, patient_id, operation)
+    except desk.FrontDeskDenied:
+        return _response("You do not have access to this Front Desk operation.", 403)
+    except desk.FrontDeskNotFound as error:
+        return _response(str(error), 404)
+    except desk.FrontDeskInvalid as error:
+        return _response(str(error), 400)
+    except (desk.FrontDeskStale, desk.FrontDeskConflict) as error:
+        return _response(str(error), 409)
+    except desk.FrontDeskUnavailable:
+        return _response("The Front Desk workspace is temporarily unavailable.", 503)
+
+
+@sensitive_variables()
+def _correction(request, handle, patient_id, operation):
+    identity = operation == desk.FrontDeskOperation.CORRECT_IDENTITY
+    form_class = IdentityCorrectionForm if identity else CancelCheckInForm
+    if request.method == "POST":
+        form = form_class(request.POST)
+        if not form.is_valid():
+            return _response("Check the required fields and try again.", 400)
+        if identity:
+            desk.correct_identity(request.user, patient_id=patient_id, **form.cleaned_data)
+            messages.success(request, "Patient identity corrected.")
+        else:
+            desk.cancel_check_in(request.user, patient_id=patient_id, **form.cleaned_data)
+            messages.success(request, "Check-in cancelled.")
+        return redirect("patients:front_desk", handle=handle)
+
+    patient = desk.get_patient(request.user, patient_id=patient_id, include_identity=True)
+    if identity:
+        if not patient["IsActive"]:
+            return _response("An inactive patient record cannot be corrected.", 409)
+        form = form_class(initial={"row_version": patient["RowVer"]})
+    else:
+        visits = desk.list_cancellable_check_ins(request.user, patient_id=patient_id)
+        if not visits:
+            return _response("There are no check-ins that can be cancelled here.", 409)
+        form = form_class(initial={"encounter_id": visits[0]["EncounterId"]} if len(visits) == 1 else None)
+        form.fields["encounter_id"].widget.choices = [
+            ("", "Choose a check-in"),
+            *((visit["EncounterId"], f'{visit["CheckInAt"]:%b %d, %Y %H:%M} UTC · {visit["ProviderName"]}')
+              for visit in visits),
+        ]
+    return render(request, "patients/front_desk_correction.html", {
+        "form": form, "patient": patient, "handle": handle, "identity": identity,
+        "sex_label": dict(desk.SEX_CHOICES).get(patient["SexAtBirth"].upper(), "Unknown"),
+    })

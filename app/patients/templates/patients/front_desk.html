@@ -42,7 +42,11 @@
     <header>
         <h1>{{ patient.FirstName }} {% if patient.MiddleName %}{{ patient.MiddleName }} {% endif %}{{ patient.LastName }}</h1>
         <p>Date of birth <time datetime="{{ patient.DateOfBirth|date:'Y-m-d' }}">{{ patient.DateOfBirth|date:"F j, Y" }}</time></p>
-        {% if not patient.IsActive %}<p>Inactive patient</p>{% endif %}
+        {% if patient.IsActive %}
+            <p><a href="{% url 'patients:correct_identity' handle %}">Correct date of birth or sex</a></p>
+        {% else %}
+            <p>Inactive patient</p>
+        {% endif %}
     </header>
     {% for message in messages %}
         <p class="notice" role="status">{{ message }}</p>
@@ -51,7 +55,7 @@
         <div>
             <section aria-labelledby="contact-heading">
                 <h2 id="contact-heading">Contact information</h2>
-                <form method="post" action="{% url 'patients:front_desk' patient.PatientId %}" autocomplete="off">
+                <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="contact">
                     {{ contact.as_div }}
@@ -63,12 +67,15 @@
                 {% if not check_in_available %}
                     <p>{% if not patient.IsActive %}An inactive patient cannot be checked in.{% else %}No active providers are available.{% endif %}</p>
                 {% endif %}
-                <form method="post" action="{% url 'patients:front_desk' patient.PatientId %}" autocomplete="off">
+                <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="check_in">
                     {{ check_in.as_div }}
                     <button type="submit"{% if not check_in_available %} disabled{% endif %}>Check in patient</button>
                 </form>
+                {% if has_cancellable_check_ins %}
+                    <p><a href="{% url 'patients:cancel_check_in' handle %}">Cancel check-in</a></p>
+                {% endif %}
             </section>
         </div>
         <section aria-labelledby="insurance-heading">
@@ -76,7 +83,7 @@
             {% for policy_key, policy in policies %}
                 <details{% if policy.is_bound %} open{% endif %}>
                     <summary>{{ policy.initial.member_id }}{% if not policy.initial.is_active %} (inactive){% endif %}</summary>
-                    <form method="post" action="{% url 'patients:front_desk' patient.PatientId %}" autocomplete="off">
+                    <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="insurance">
                         <input type="hidden" name="policy" value="{{ policy_key }}">
@@ -89,7 +96,7 @@
             {% endfor %}
             <details{% if new_policy.is_bound %} open{% endif %}>
                 <summary>Add insurance</summary>
-                <form method="post" action="{% url 'patients:front_desk' patient.PatientId %}" autocomplete="off">
+                <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="insurance">
                     <input type="hidden" name="policy" value="new">

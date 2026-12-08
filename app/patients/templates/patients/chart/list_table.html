@@ -1,0 +1,32 @@
+{% if rows %}
+<div class="clinical-table"><table>
+    {% if section == "medications" %}
+        <thead><tr><th>Medication</th><th>Dose</th><th>Route</th><th>How often</th><th>Last change (UTC)</th><th>Actions</th></tr></thead>
+    {% else %}
+        <thead><tr><th>Allergen</th><th>Type</th><th>Reaction</th><th>Severity</th><th>Since</th><th>Status</th><th>Last change (UTC)</th>{% if can_write %}<th>Actions</th>{% endif %}</tr></thead>
+    {% endif %}
+    <tbody>{% for row in rows %}
+        <tr>
+            {% if section == "medications" %}
+                <th scope="row">{{ row.DrugName }}{% if row.Status != "Active" %}<br><small>{{ row.Status }}</small>{% endif %}</th>
+                <td>{{ row.DoseAmount }} {{ row.DoseUnit }}</td><td>{{ row.Route }}</td><td>{{ row.Frequency }}</td>
+            {% else %}
+                <th scope="row">{{ row.Allergen }}</th><td>{{ row.AllergenType }}</td><td>{{ row.Reaction }}</td>
+                <td>{{ row.Severity }}</td><td>{{ row.OnsetDate|date:"m/d/Y"|default:"—" }}</td><td>{{ row.Status }}</td>
+            {% endif %}
+            <td>{{ row.LastChangedAtUtc|date:"m/d/Y H:i" }} · {{ row.LastChangedBy }}
+                {% if row.ChangeReason %}<br>{{ row.ChangeReason }}{% endif %}</td>
+            {% if can_write or section == "medications" %}
+                <td><form method="post" class="row-actions">
+                    {% csrf_token %}
+                    <input type="hidden" name="record_id" value="{{ row.RecordId }}">
+                    {% if can_write and row.Status != "EnteredInError" %}
+                        <button name="action" value="edit">{% if section == "medications" %}Change dose or status{% else %}Change{% endif %}</button>
+                    {% endif %}
+                    {% if section == "medications" %}<button name="action" value="history">History</button>{% endif %}
+                </form></td>
+            {% endif %}
+        </tr>
+    {% endfor %}</tbody>
+</table></div>
+{% endif %}

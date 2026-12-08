@@ -36,6 +36,7 @@
                 {% endif %}
             {% endfor %}
             <li><a href="{% url 'patients:rooming' handle %}">Vitals</a></li>
+            {% if not is_ma %}<li><a href="{% url 'patients:visits' handle %}"{% if section == "visits" %} aria-current="page"{% endif %}>Visits</a></li>{% endif %}
         </ul>
     </nav>
     <main id="main" tabindex="-1">{% block chart_content %}{% endblock %}</main>

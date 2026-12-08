@@ -1,0 +1,46 @@
+{% extends "staff/base.html" %}
+{% block title %}{% if identity %}Correct identity{% else %}Cancel check-in{% endif %}{% endblock %}
+{% block navigation %}
+    <a href="{% url 'patients:search' %}">Patient search</a>
+    <a href="{% url 'patients:register' %}">Register patient</a>
+{% endblock %}
+{% block banner %}
+    <div class="patient-banner">
+        <strong>{{ patient.LastName|upper }}, {{ patient.FirstName }}{% if patient.MiddleName %} {{ patient.MiddleName }}{% endif %}</strong>
+        <span>DOB {{ patient.DateOfBirth|date:"m/d/Y" }}</span>
+        <span>Sex {{ patient.SexAtBirth }}</span>
+        <span>MRN {{ patient.MRN }}</span>
+    </div>
+{% endblock %}
+{% block content %}
+    <a href="{% url 'patients:front_desk' handle %}">Back to patient</a>
+    {% if identity %}
+        <h1>Correct date of birth or sex</h1>
+        <p>Use this to fix a registration mistake after confirming the details with the patient.
+           Leave a field unchanged if you only need to correct one.</p>
+        <dl class="summary">
+            <div><dt>Current date of birth</dt><dd>{{ patient.DateOfBirth|date:"m/d/Y" }}</dd></div>
+            <div><dt>Current sex assigned at birth</dt><dd>{{ sex_label }}</dd></div>
+        </dl>
+    {% else %}
+        <h1>Cancel {{ patient.FirstName }} {{ patient.LastName }}’s check-in?</h1>
+        <ul>
+            <li>The cancelled check-in is removed from the active visit list.</li>
+            <li>The visit stays in the record as Cancelled.</li>
+            <li>You can check the patient in again if needed.</li>
+        </ul>
+    {% endif %}
+    <form method="post" autocomplete="off">
+        {% csrf_token %}
+        {{ form.as_div }}
+        <div class="actions">
+            {% if identity %}
+                <button type="submit">Save correction</button>
+                <a href="{% url 'patients:front_desk' handle %}">Cancel</a>
+            {% else %}
+                <button type="submit" class="danger">Cancel check-in</button>
+                <a href="{% url 'patients:front_desk' handle %}">Keep the check-in</a>
+            {% endif %}
+        </div>
+    </form>
+{% endblock %}

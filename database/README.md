@@ -22,7 +22,7 @@ but `IF OBJECT_ID` guards don't change an existing table: after editing a table,
 | `manage.py migrate`, `manage.py seed_staff` | `deploy` | Django tables in `web`; synthetic staff | Same |
 | `10`–`13` | `deploy` | Reference, clinical, audit and settings tables | Same |
 | `20_views.sql` | `deploy` | Internal views | Same |
-| `30`–`33` | `deploy` | Security, patient, encounter and clinical procedures (36 in `api`) | Same |
+| `30`–`34` | `deploy` | Security, patient, encounter, clinical and practice settings procedures (40 in `api`) | Same |
 | `40_rpt_reports.sql` | `deploy` | RPT-1 to RPT-9 (`rpt`) | Same |
 | `50_grants.sql` | `deploy` | The access matrix: `EXECUTE` grants per role | Same |
 | `60_seed_reference.sql` | `deploy` | Diagnosis codes, payers, practice settings | Same |
@@ -154,7 +154,7 @@ One block per role. A role can do exactly what is listed and nothing else.
 any `api` procedure and no table permission.
 
 ### `app/tests/check_api.py`
-Signs in as each real runtime user, calls all 45 procedures, and checks results, refusals and audit rows.
+Signs in as each real runtime user, calls all 49 procedures, and checks results, refusals and audit rows.
 It fails if a new procedure isn't exercised.
 **Enke might ask:** "How do you know every access is logged?" Every successful call in this test must leave an
 audit row.
@@ -174,7 +174,7 @@ audit row.
 | The duplicate-override reason goes into audit `Detail`, as the design says | `usp_Patient_Register` |
 
 ### `tests/t10`: the permission matrix
-Holds its own copy of the access matrix, compares it with every permission in the database, then calls all 45
+Holds its own copy of the access matrix, compares it with every permission in the database, then calls all 49
 procedures as each of the seven role users and `web_app`.
 **Why two methods:** the catalog comparison finds extra grants; calling finds a grant that disagrees with a
 procedure's own role list.

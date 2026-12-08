@@ -4,6 +4,7 @@ Each successful call is also checked for a new audit row, and the run fails if a
 was never exercised. Writes synthetic data, so it runs only against db_lab2_test.
 Run through scripts/setup_local.sh db_lab2_test.
 """
+import json
 import os
 import random
 import re
@@ -198,6 +199,48 @@ fails("a stale save is rejected", 50004, desk, "usp_Patient_UpdateContact", RowV
 report(query("SELECT COUNT(*) AS n FROM clinical.Patient FOR SYSTEM_TIME ALL WHERE PatientId = %s",
              [patient])[0]["n"] == 2, "the old address is in history")
 
+# Front Desk corrections have independent grants and use the existing history tables.
+denied_roles = (doctor, nurse, ma, billing, manager, ("rt_sysadmin", staff("itcontract")), ("default", desk[1]))
+correction_proc = "usp_Patient_CorrectIdentity"
+corrected_dob = date(2001, 2, 3)
+current_version = bytes(query("SELECT RowVer FROM clinical.Patient WHERE PatientId = %s", [patient])[0]["RowVer"])
+identity = dict(PatientId=patient, RowVer=current_version, DateOfBirth=corrected_dob, ChangeReason="PhotoId")
+for role in denied_roles:
+    fails(f"{role[0]} cannot correct identity", 229, role, correction_proc, **identity)
+denied_and_logged("the identity guard refuses an actor with a different role",
+                  (desk[0], billing[1]), correction_proc, **identity)
+mark = audit_mark()
+fails("an out-of-date identity version is refused", 50004, desk, correction_proc, **(identity | {"RowVer": version}))
+fails("a future birth date is refused", 50006, desk, correction_proc, **(identity | {"DateOfBirth": date(9999, 1, 1)}))
+fails("an unsupported sex is refused", 50006, desk, correction_proc, **identity, SexAtBirth="Z")
+fails("a free-text identity reason is refused", 50006, desk, correction_proc, **(identity | {"ChangeReason": "Free text"}))
+fails("a missing identity reason is refused", 50006, desk, correction_proc, **(identity | {"ChangeReason": ""}))
+report(not audit_since(mark), "refused identity corrections commit no ledger rows")
+mark = audit_mark()
+succeeds("Front Desk corrects only the birth date", desk, correction_proc, **identity)
+fails("the submitted identity version cannot be reused", 50004, desk, correction_proc, **identity)
+rows = audit_since(mark)
+report(len(rows) == 1 and all(rows[0][key] == value for key, value in {
+    "StaffUserId": desk[1], "RoleCode": "FrontDesk", "EventType": "Update", "Outcome": "Success",
+    "PatientId": patient, "ObjectType": "Patient", "ObjectId": patient, "Detail": None, "ClientIp": None,
+}.items()), "identity correction writes one minimal ledger row")
+record = query("SELECT DateOfBirth, SexAtBirth, ChangeReason, ModifiedByStaffUserId, RowVer "
+               "FROM clinical.Patient WHERE PatientId = %s", [patient])[0]
+report((record["DateOfBirth"], record["SexAtBirth"], record["ChangeReason"], record["ModifiedByStaffUserId"])
+       == (corrected_dob, "F", "PhotoId", desk[1]), "birth-date-only correction preserves sex and records the reason")
+report(born in {r["DateOfBirth"] for r in query(
+    "SELECT DateOfBirth FROM history.Patient WHERE PatientId = %s", [patient])}, "identity history keeps the old date")
+succeeds("Front Desk corrects only sex", desk, correction_proc, PatientId=patient,
+         RowVer=bytes(record["RowVer"]), SexAtBirth="X", ChangeReason="PatientStatement")
+report(query("SELECT DateOfBirth, SexAtBirth FROM clinical.Patient WHERE PatientId = %s", [patient])
+       == [{"DateOfBirth": corrected_dob, "SexAtBirth": "X"}], "sex-only correction preserves the birth date")
+inactive = query("INSERT clinical.Patient (FirstName, LastName, DateOfBirth, SexAtBirth, IsActive, "
+                 "AddressLine1, City, StateCode, PostalCode, Phone, ModifiedByStaffUserId) "
+                 "OUTPUT inserted.PatientId, inserted.RowVer VALUES "
+                 "(N'Test', N'Inactive', '19900101', 'U', 0, N'1 Example Road', N'Testville', 'NY', '00000', '0000000000', %s)", [desk[1]])[0]
+fails("an inactive identity cannot be corrected", 50005, desk, correction_proc,
+      **(identity | {"PatientId": inactive["PatientId"], "RowVer": bytes(inactive["RowVer"])}))
+
 sets, _ = succeeds("Front Desk lists payers", desk, "usp_Payer_List")
 payer = sets[0][0]["PayerId"]
 plan = dict(PatientId=patient, PayerId=payer, MemberId="SYN000001", SubscriberRelationship="Self",
@@ -226,6 +269,74 @@ denied_and_logged("an MA cannot start the provider's part of the visit", ma, "us
                   EncounterId=encounter, NewStatus="InProgress")
 succeeds("an MA marks the patient roomed", ma, "usp_Encounter_SetStatus", EncounterId=encounter, NewStatus="Roomed")
 
+cancel_proc = "usp_Encounter_CancelCheckIn"
+_, cancellable = succeeds("Front Desk creates a separate check-in to cancel", desk, "usp_Encounter_CheckIn",
+                          ("NewEncounterId", "int"), PatientId=other, ProviderStaffUserId=doctor[1])
+cancel = dict(PatientId=other, EncounterId=cancellable, ChangeReason="PatientLeft")
+for role in denied_roles:
+    fails(f"{role[0]} cannot cancel a Front Desk check-in", 229, role, cancel_proc, **cancel)
+denied_and_logged("the cancellation guard refuses an actor with a different role",
+                  (desk[0], billing[1]), cancel_proc, **cancel)
+mark = audit_mark()
+fails("a check-in from a different patient cannot be cancelled", 50003, desk, cancel_proc, **(cancel | {"PatientId": patient}))
+fails("a roomed encounter cannot be cancelled by Front Desk", 50005, desk, cancel_proc,
+      **(cancel | {"PatientId": patient, "EncounterId": encounter}))
+fails("a free-text cancellation reason is refused", 50006, desk, cancel_proc, **(cancel | {"ChangeReason": "Free text"}))
+fails("a missing cancellation reason is refused", 50006, desk, cancel_proc, **(cancel | {"ChangeReason": ""}))
+report(not audit_since(mark), "refused cancellations commit no ledger rows")
+succeeds("Front Desk cancels the separate check-in", desk, cancel_proc, **cancel)
+fails("a repeated cancellation is refused", 50005, desk, cancel_proc, **cancel)
+rows = audit_since(mark)
+report(len(rows) == 1 and all(rows[0][key] == value for key, value in {
+    "StaffUserId": desk[1], "RoleCode": "FrontDesk", "EventType": "Update", "Outcome": "Success",
+    "PatientId": other, "ObjectType": "Encounter", "ObjectId": cancellable, "Detail": None, "ClientIp": None,
+}.items()), "check-in cancellation writes one minimal ledger row")
+report(query("SELECT Status, ChangeReason, ModifiedByStaffUserId FROM clinical.Encounter WHERE EncounterId = %s",
+             [cancellable]) == [{"Status": "Cancelled", "ChangeReason": "PatientLeft", "ModifiedByStaffUserId": desk[1]}]
+       and query("SELECT Status FROM history.Encounter WHERE EncounterId = %s", [cancellable]) == [{"Status": "CheckedIn"}],
+       "cancellation keeps the checked-in version and records the reason")
+for status in ("InProgress", "Signed"):
+    blocked = query("INSERT clinical.Encounter (PatientId, ProviderStaffUserId, CheckedInByStaffUserId, Status, "
+                    "SignedAt, SignedByStaffUserId, ModifiedByStaffUserId) OUTPUT inserted.EncounterId "
+                    "VALUES (%s, %s, %s, %s, CASE WHEN %s = 'Signed' THEN SYSUTCDATETIME() END, "
+                    "CASE WHEN %s = 'Signed' THEN %s END, %s)",
+                    [other, doctor[1], desk[1], status, status, status, doctor[1], desk[1]])[0]["EncounterId"]
+    fails(f"an encounter in {status} cannot be cancelled by Front Desk", 50005, desk, cancel_proc,
+          **(cancel | {"EncounterId": blocked}))
+
+# The web app leaves an encounter in CheckedIn while care is recorded, so recorded work must block cancellation.
+def checked_in_visit():
+    return query("INSERT clinical.Encounter (PatientId, ProviderStaffUserId, CheckedInByStaffUserId, Status, "
+                 "ModifiedByStaffUserId) OUTPUT inserted.EncounterId VALUES (%s, %s, %s, 'CheckedIn', %s)",
+                 [other, doctor[1], desk[1], desk[1]])[0]["EncounterId"]
+
+
+for work in ("vitals", "note", "diagnosis"):
+    started = checked_in_visit()
+    if work == "vitals":
+        succeeds("an MA records vitals on a still-checked-in visit", ma, "usp_Vitals_Save",
+                 EncounterId=started, SystolicMmHg=120, DiastolicMmHg=80, PulseBpm=70)
+    elif work == "note":
+        succeeds("the provider drafts a note on a still-checked-in visit", doctor, "usp_Note_Save",
+                 EncounterId=started, NoteText="Synthetic draft")
+    else:
+        succeeds("the provider adds a code on a still-checked-in visit", doctor, "usp_EncounterDiagnosis_Save",
+                 EncounterId=started, DiagnosisCode="I10", Sequence=1)
+    mark = audit_mark()
+    fails(f"a checked-in visit with a {work} record cannot be cancelled by Front Desk", 50005, desk, cancel_proc,
+          **(cancel | {"EncounterId": started}))
+    report(not audit_since(mark), f"the refused {work} cancellation commits no ledger rows")
+    report(query("SELECT Status FROM clinical.Encounter WHERE EncounterId = %s", [started]) == [{"Status": "CheckedIn"}],
+           f"the {work} visit stays checked in")
+
+# Entries marked in error no longer count as recorded care.
+started = checked_in_visit()
+_, slip = succeeds("an MA records vitals that turn out wrong", ma, "usp_Vitals_Save", ("SavedVitalsId", "int"),
+                   EncounterId=started, SystolicMmHg=120, DiastolicMmHg=80, PulseBpm=70)
+succeeds("the vitals are marked entered in error", ma, "usp_Vitals_MarkError", VitalsId=slip, Reason="Wrong patient")
+succeeds("a visit whose only vitals are in error can be cancelled", desk, cancel_proc,
+         **(cancel | {"EncounterId": started}))
+
 _, vitals = succeeds("an MA records vitals", ma, "usp_Vitals_Save", ("SavedVitalsId", "int"),
                      EncounterId=encounter, SystolicMmHg=128, DiastolicMmHg=82, PulseBpm=72,
                      TempF=Decimal("98.6"))
@@ -248,15 +359,22 @@ report({r["VitalsId"]: r["Status"] for r in sets[0]} == {vitals: "Active", wrong
 # --- Note, take-over, diagnoses, signature ----------------------------------------------------
 denied_and_logged("another provider cannot write the note", cover, "usp_Note_Save",
                   EncounterId=encounter, NoteText="x")
-fails("a take-over needs a real reason", 50006, cover, "usp_Encounter_TakeOver", EncounterId=encounter, Reason="sick")
+fails("a take-over needs a real reason", 50006, cover, "usp_Encounter_TakeOver", EncounterId=encounter,
+      Reason="sick", ExpectedProviderStaffUserId=doctor[1])
 mark = audit_mark()
 succeeds("a covering provider takes over", cover, "usp_Encounter_TakeOver",
-         EncounterId=encounter, Reason="Covering, assigned provider is out")
+         EncounterId=encounter, Reason="Covering, assigned provider is out", ExpectedProviderStaffUserId=doctor[1])
 report(any(r["EventType"] == "EncounterTakeover" and r["Detail"] is None for r in audit_since(mark)),
        "the take-over is logged, without the typed reason in the audit detail")
 report({r["p"] for r in query("SELECT ProviderStaffUserId AS p FROM clinical.Encounter FOR SYSTEM_TIME ALL "
                               "WHERE EncounterId = %s", [encounter])} == {doctor[1], cover[1]},
        "history still shows the original provider")
+mark = audit_mark()
+fails("a stale take-over is rejected", 50004, doctor, "usp_Encounter_TakeOver",
+      EncounterId=encounter, Reason="Synthetic competing coverage", ExpectedProviderStaffUserId=doctor[1])
+report(not audit_since(mark) and query(
+    "SELECT ProviderStaffUserId FROM clinical.Encounter WHERE EncounterId = %s", [encounter],
+)[0]["ProviderStaffUserId"] == cover[1], "stale take-over preserves the assignee and writes no success audit")
 denied_and_logged("the original provider can no longer write it", doctor, "usp_Note_Save",
                   EncounterId=encounter, NoteText="x")
 
@@ -287,11 +405,27 @@ succeeds("the covering provider signs", cover, "usp_Encounter_Sign", EncounterId
 fails("a signed note cannot be changed", 50005, cover, "usp_Note_Save",
       EncounterId=encounter, NoteText="changed", RowVer=bytes(second))
 fails("a signed encounter cannot be taken over", 50005, doctor, "usp_Encounter_TakeOver",
-      EncounterId=encounter, Reason="Trying after signature")
+      EncounterId=encounter, Reason="Trying after signature", ExpectedProviderStaffUserId=cover[1])
 succeeds("another provider adds an addendum", doctor, "usp_Addendum_Add", ("NewAddendumId", "int"),
          EncounterId=encounter, AddendumText="Synthetic addendum.")
-succeeds("after signing, any provider can add a missing code", doctor, "usp_EncounterDiagnosis_Save",
-         EncounterId=encounter, DiagnosisCode="E11.9", Sequence=2)
+mark = audit_mark()
+fails("adding a code to a signed visit requires a reason", 50006, doctor, "usp_EncounterDiagnosis_Save",
+      EncounterId=encounter, DiagnosisCode="E11.9", Sequence=2)
+report(not audit_since(mark), "a signed diagnosis add without a reason writes no success audit")
+succeeds("any provider can add a missing signed-visit code with a reason", doctor, "usp_EncounterDiagnosis_Save",
+         EncounterId=encounter, DiagnosisCode="E11.9", Sequence=2, ChangeReason="Synthetic code added")
+mark = audit_mark()
+fails("moving a signed diagnosis rejects a whitespace-only reason", 50006, doctor, "usp_EncounterDiagnosis_Save",
+      EncounterId=encounter, DiagnosisCode="E11.9", Sequence=3, ChangeReason=" \t\n ")
+report(not audit_since(mark) and query(
+    "SELECT [Sequence] FROM clinical.EncounterDiagnosis WHERE EncounterId = %s AND DiagnosisCode = %s",
+    [encounter, "E11.9"],
+)[0]["Sequence"] == 2, "refused diagnosis move leaves the original position and writes no success audit")
+mark = audit_mark()
+succeeds("a signed diagnosis can move with a reason", doctor, "usp_EncounterDiagnosis_Save",
+         EncounterId=encounter, DiagnosisCode="E11.9", Sequence=3, ChangeReason="Synthetic position corrected")
+report(any(r["EventType"] == "Update" and r["ObjectType"] == "EncounterDiagnosis" and r["Detail"] is None
+           for r in audit_since(mark)), "signed diagnosis move audit omits the reason text")
 fails("vitals cannot be added after signing", 50005, ma, "usp_Vitals_Save", EncounterId=encounter, PulseBpm=70)
 sets, _ = succeeds("a Nurse reads the note", nurse, "usp_Note_Get", EncounterId=encounter)
 report(len(sets) == 3 and sets[0][0]["NoteText"] == "Synthetic visit note, revised."
@@ -461,7 +595,8 @@ _, signable = succeeds("a note is written on the report visit", doctor, "usp_Not
 succeeds("and signed without codes", doctor, "usp_Encounter_Sign", EncounterId=visit, NoteRowVer=bytes(signable))
 sets, _ = succeeds("RPT-4 runs for Billing", billing, "rpt.usp_EncountersMissingCodes")
 report(any(r["EncounterId"] == visit for r in sets[0]), "RPT-4 finds the visit missing codes")
-succeeds("a code is added", doctor, "usp_EncounterDiagnosis_Save", EncounterId=visit, DiagnosisCode="I10", Sequence=1)
+succeeds("a code is added", doctor, "usp_EncounterDiagnosis_Save",
+         EncounterId=visit, DiagnosisCode="I10", Sequence=1, ChangeReason="Synthetic missing code")
 sets, _ = succeeds("RPT-4 runs for a Provider", doctor, "rpt.usp_EncountersMissingCodes")
 report(not any(r["EncounterId"] == visit for r in sets[0]), "the coded visit leaves RPT-4")
 
@@ -515,6 +650,98 @@ report(len(sets) == 10 and len(sets[3]) >= 2 and any(r["NoteText"] for r in sets
 report(any(r["EventType"] == "Export" and r["PatientId"] == patient for r in audit_since(mark)), "the export is logged")
 succeeds("RPT-9 runs for a Provider", doctor, "rpt.usp_PatientExport", PatientId=patient)
 fails("a Nurse cannot export a record", 229, nurse, "rpt.usp_PatientExport", PatientId=patient)
+
+# --- Practice settings -----------------------------------------------------------------------
+settings_read = "usp_PracticeSetting_Get"
+settings_save = "usp_PracticeSetting_Save"
+mark = audit_mark()
+snapshot, _ = succeeds("Practice Manager reads settings, providers and history", manager, settings_read)
+version = bytes(snapshot[0][0]["SettingsVersion"])
+settings = {r["SettingKey"]: r["SettingValue"] for r in snapshot[1]}
+report(len(version) == 32 and set(settings) == {
+    "PracticeName", "TimeZone", "OfficeOpen", "OfficeClose", "BpGoalSystolic", "BpGoalDiastolic", "FollowUpMonths",
+} and settings["TimeZone"] in {r["TimeZone"] for r in snapshot[2]} and bool(snapshot[3]) and len(snapshot) == 5,
+       "settings read returns the version and four ordered data sets")
+rows = audit_since(mark)
+report(len(rows) == 1 and all(rows[0][key] == value for key, value in {
+    "StaffUserId": manager[1], "EventType": "View", "ObjectType": "PracticeSetting", "Outcome": "Success",
+    "PatientId": None, "ObjectId": None, "Detail": None, "ClientIp": None,
+}.items()), "settings read commits one minimal non-patient ledger row")
+
+updated = settings | {
+    "PracticeName": f"Synthetic Practice {last}", "TimeZone": "UTC",
+    "OfficeOpen": "07:30", "OfficeClose": "18:30", "BpGoalSystolic": "137",
+    "BpGoalDiastolic": "87", "FollowUpMonths": "5",
+}
+arguments = dict(ExpectedVersion=version, Settings=json.dumps(updated))
+for role in (desk, doctor, nurse, ma, billing, ("rt_sysadmin", staff("itcontract")), ("default", manager[1])):
+    fails(f"{role[0]} cannot read practice settings", 229, role, settings_read)
+    fails(f"{role[0]} cannot save practice settings", 229, role, settings_save, **arguments)
+denied_and_logged("the settings read refuses an actor with a different role", (manager[0], desk[1]), settings_read)
+denied_and_logged("the settings save refuses an actor with a different role",
+                  (manager[0], desk[1]), settings_save, **arguments)
+
+mark = audit_mark()
+for key, value in (
+    ("PracticeName", "\u0000"), ("PracticeName", "X" * 121), ("TimeZone", "Invalid zone"),
+    ("OfficeOpen", "24:00"), ("OfficeClose", "07:00"), ("OfficeClose", "18:30:00"),
+    ("BpGoalSystolic", "201"), ("BpGoalSystolic", "89"), ("BpGoalDiastolic", "49"), ("BpGoalDiastolic", "131"),
+    ("FollowUpMonths", "25"), ("FollowUpMonths", "05"), ("FollowUpMonths", 5),
+):
+    fails(f"invalid {key} is rejected", 50006, manager, settings_save, ExpectedVersion=version,
+          Settings=json.dumps(updated | {key: value}))
+fails("a diastolic goal at or above the systolic goal is rejected", 50006, manager, settings_save,
+      ExpectedVersion=version, Settings=json.dumps(updated | {"BpGoalSystolic": "120", "BpGoalDiastolic": "120"}))
+for details in (
+    json.dumps({k: v for k, v in updated.items() if k != "PracticeName"} | {"OtherKey": "x"}),
+    json.dumps(updated)[:-1] + ', "PracticeName": "duplicate"}',
+    json.dumps(updated).replace('"PracticeName"', '"practicename"'),
+    json.dumps(updated).replace('"PracticeName"', '"PracticeName "'),
+    "[]",
+):
+    fails("a malformed settings object is rejected", 50006, manager, settings_save,
+          ExpectedVersion=version, Settings=details)
+report(not audit_since(mark) and {r["SettingKey"]: r["SettingValue"] for r in query(
+    "SELECT SettingKey, SettingValue FROM app.PracticeSetting")} == settings,
+    "invalid settings commit no partial save or success audit")
+
+mark = audit_mark()
+succeeds("Practice Manager saves all settings atomically", manager, settings_save, **arguments)
+fails("a repeated settings form is stale", 50004, manager, settings_save, **arguments)
+rows = audit_since(mark)
+report(len(rows) == 1 and all(rows[0][key] == value for key, value in {
+    "StaffUserId": manager[1], "EventType": "Update", "ObjectType": "PracticeSetting", "Outcome": "Success",
+    "PatientId": None, "ObjectId": None, "Detail": None, "ClientIp": None,
+}.items()), "settings save writes one ledger row with no submitted values")
+new_snapshot, _ = succeeds("Practice Manager reloads the saved settings", manager, settings_read)
+report({r["SettingKey"]: r["SettingValue"] for r in new_snapshot[1]} == updated
+       and bytes(new_snapshot[0][0]["SettingsVersion"]) != version,
+       "all submitted values are saved and the settings version changes")
+report(any(r["SettingKey"] == "PracticeName" and r["PreviousValue"] == settings["PracticeName"]
+           and r["SettingValue"] == updated["PracticeName"] and r["ChangedBy"] == "lmercer"
+           for r in new_snapshot[4]), "settings history returns the previous name and the manager's attribution")
+new_version = bytes(new_snapshot[0][0]["SettingsVersion"])
+succeeds("restore the settings through the same audited procedure", manager, settings_save,
+         ExpectedVersion=new_version, Settings=json.dumps(settings))
+restored, _ = succeeds("read restored settings", manager, settings_read)
+version = bytes(restored[0][0]["SettingsVersion"])
+mark = query("SELECT COUNT(*) AS n FROM history.PracticeSetting")[0]["n"]
+succeeds("the manager can submit unchanged settings", manager, settings_save,
+         ExpectedVersion=version, Settings=json.dumps(settings))
+report(query("SELECT COUNT(*) AS n FROM history.PracticeSetting")[0]["n"] == mark,
+       "unchanged settings add no spurious temporal versions")
+
+# Saved goals feed RPT-2 when it runs with default goals, so every accepted extreme must still run.
+for goal_s, goal_d in (("90", "50"), ("200", "130")):
+    current, _ = succeeds("read settings before the goal limit save", manager, settings_read)
+    succeeds(f"the manager saves the {goal_s}/{goal_d} goal limit", manager, settings_save,
+             ExpectedVersion=bytes(current[0][0]["SettingsVersion"]),
+             Settings=json.dumps(settings | {"BpGoalSystolic": goal_s, "BpGoalDiastolic": goal_d}))
+    succeeds(f"RPT-2 runs with default goals after saving {goal_s}/{goal_d}", doctor,
+             "rpt.usp_BloodPressureAboveGoal")
+current, _ = succeeds("read settings before restoring goals", manager, settings_read)
+succeeds("restore the original goals", manager, settings_save,
+         ExpectedVersion=bytes(current[0][0]["SettingsVersion"]), Settings=json.dumps(settings))
 
 # --- Coverage ---------------------------------------------------------------------------------
 every = {r["name"] for r in query("SELECT SCHEMA_NAME(schema_id) + '.' + name AS name FROM sys.procedures "
