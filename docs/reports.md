@@ -13,7 +13,8 @@ nothing else. It calls the nine existing `rpt` procedures; it adds no SQL, grant
 1. After sign-in and MFA, the view checks the role. A wrong role gets 403 and one `AccessDenied`
    ledger row whose object type is the report code (`RPT-3`, `RPT-8`, or `Reports` for the index).
    The check runs before CSRF and method checks, so a wrong-role request with a bad token is still
-   recorded. The refusal carries no filters or patient data.
+   recorded. The refusal carries no filters or patient data. One row is written per refused request
+   from an active, MFA-verified staff member. Rate limiting those requests is out of scope.
 2. The page opens with filters only. **Run report** is a CSRF-protected POST, so dates, providers and
    event types never appear in a URL or the access log, and loading a page writes nothing.
 3. Django validates the filters with the same limits as SQL (RPT-3: up to 92 days; RPT-8: up to six
