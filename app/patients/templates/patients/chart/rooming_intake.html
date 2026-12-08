@@ -1,0 +1,37 @@
+<section aria-labelledby="rooming-intake">
+    {% if intake_visits|length > 1 %}
+        <form method="get" class="intake-encounters">
+            <div>
+                <label for="intake-encounter">Intake encounter</label>
+                <select id="intake-encounter" name="encounter">
+                    {% for visit in intake_visits %}
+                        <option value="{{ visit.EncounterId }}"{% if visit.EncounterId == intake.EncounterId %} selected{% endif %}>
+                            {{ visit.CheckInAt|date:"m/d/Y H:i" }} UTC · {{ visit.ProviderName }} · {{ visit.Status }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button class="secondary">Show intake</button>
+        </form>
+    {% endif %}
+    <p class="intake-status">
+        Checked in {{ intake_visit.CheckInAt|date:"m/d/Y H:i" }} UTC · {{ intake_visit.ProviderName }}
+        · Status: {% if intake.Status == "CheckedIn" %}Checked in{% elif intake.Status == "InProgress" %}In progress{% else %}{{ intake.Status }}{% endif %}
+    </p>
+    <h2 id="rooming-intake">Intake</h2>
+    {% if can_edit_intake %}
+        <form method="post" class="intake-form" autocomplete="off">
+            {% csrf_token %}
+            {{ intake_form.non_field_errors }}
+            {{ intake_form.encounter_id.errors }}{{ intake_form.encounter_id }}
+            {{ intake_form.row_version.errors }}{{ intake_form.row_version }}
+            <div>{{ intake_form.chief_complaint.as_field_group }}</div>
+            <div>{{ intake_form.intake_notes.as_field_group }}</div>
+            <button class="secondary" name="action" value="save_intake">Save intake</button>
+            {% if intake_form.errors %}<a href="?encounter={{ intake.EncounterId }}">Reload saved intake</a>{% endif %}
+        </form>
+    {% else %}
+        {% if intake_form %}{{ intake_form.non_field_errors }}{% endif %}
+        {% include "patients/chart/intake_snapshot.html" %}
+    {% endif %}
+</section>
