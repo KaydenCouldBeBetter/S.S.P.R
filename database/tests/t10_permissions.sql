@@ -60,6 +60,12 @@ INSERT #matrix (ProcName, Allowed, SchemaName) VALUES
     ('usp_SecurityEvents',               '0000011', N'rpt'),   -- RPT-8
     ('usp_PatientExport',                '1000010', N'rpt');   -- RPT-9
 
+-- US-21 and US-27.
+INSERT #matrix (ProcName, Allowed) VALUES
+    ('usp_Amendment_Record', '1000000'),
+    ('usp_Amendment_List',   '1100010'),
+    ('usp_Worklist_List',    '1110000');
+
 -- Position 8 is web_app, which may execute no api or rpt procedure.
 CREATE TABLE #principals (Position int PRIMARY KEY, UserName sysname, RoleName sysname NULL, StaffId int NULL);
 INSERT #principals (Position, UserName, RoleName, StaffId)
