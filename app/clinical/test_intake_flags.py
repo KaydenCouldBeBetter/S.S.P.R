@@ -164,6 +164,23 @@ class ClinicalWorkspaceViewTests(SimpleTestCase):
             self.assertContains(response, content, status_code=409)
         self.assertNotContains(response, "?encounter=", status_code=409)
 
+    def test_select_intake_refuses_a_foreign_encounter_and_a_role_that_cannot_read(self):
+        self.set_up_rooming()
+        request, handle = self.make_request("post", Role.NURSE, {"action": "select_intake", "encounter_id": 99})
+        with patch("clinical.chart_actions._call") as audit:
+            denied = rooming_views.rooming_workspace(request, handle)
+        self.assertEqual(denied.status_code, 404)
+        self.assertEqual(audit.call_args.args[2], (7, "Encounter"))
+        self.assertNotIn("rooming_intake_encounter", request.session)
+        self.read_intake.assert_not_called()
+
+        request, handle = self.make_request("post", Role.FRONT_DESK, {"action": "select_intake", "encounter_id": 5})
+        with patch("clinical.chart_actions._call") as audit:
+            denied = rooming_views.rooming_workspace(request, handle)
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(audit.call_args.args[2], (7, "Encounter"))
+        self.read_intake.assert_not_called()
+
     def test_rooming_selection_stays_in_session_and_in_the_selected_chart(self):
         self.set_up_rooming()
         _, visits = self.rooming_patient.return_value
