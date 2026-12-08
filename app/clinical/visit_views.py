@@ -13,7 +13,7 @@ from patients.registration_confirmation import claim_confirmation, issue_confirm
 from patients.views import PatientSearchExceptionFilter
 
 from . import chart, chart_actions, problems, visit_notes
-from .chart_views import chart_context
+from .chart_views import _response, chart_context
 from .problem_forms import DiagnosisSearchForm
 from .visit_forms import (
     AddendumForm, DiagnosisForm, EncounterSelection, MarkDiagnosisForm, NoteForm,
@@ -21,7 +21,8 @@ from .visit_forms import (
 )
 from .vitals import VitalsConflict, VitalsInvalid, VitalsUnavailable
 
-_SESSION_VISIT = "visit_note_encounter"
+_SESSION_VISIT = "visit_note_encounters"
+_MAX_VISITS = 5
 _OBJECT = "VisitNote"
 _LOCKED = {"Signed", "Cancelled"}
 _DETAIL_WRITES = {
@@ -60,7 +61,11 @@ def _visit_list(request, handle, patient_id):
         if not any(row["EncounterId"] == encounter_id for row in rows):
             return chart_actions.refuse(actor, _OBJECT, status=404, message="The selected visit was not found.")
         visit = token_urlsafe(18)
-        request.session[_SESSION_VISIT] = {"patient": handle, "visit": visit, "encounter_id": encounter_id}
+        encounters = _selected_visits(request, handle)
+        encounters[visit] = encounter_id
+        request.session[_SESSION_VISIT] = {
+            "patient": handle, "encounters": dict(list(encounters.items())[-_MAX_VISITS:]),
+        }
         return redirect("patients:visit_note", handle=handle, visit=visit)
 
     rows = visit_notes.list_visits(actor, patient_id)
@@ -80,13 +85,11 @@ def visit_workspace(request, handle, visit, page="detail"):
     if denial is not None:
         return denial
 
-    selected = request.session.get(_SESSION_VISIT)
-    if (selected is None or not constant_time_compare(handle, selected["patient"])
-            or not constant_time_compare(visit, selected["visit"])):
-        return chart_actions.refuse(request.user, _OBJECT, status=404, message="The selected visit was not found.")
+    encounter_id = _selected_visits(request, handle).get(visit)
+    if encounter_id is None:
+        return _response("Reload this visit from the Visits list.", 404)
 
     target = {"handle": handle, "visit": visit}
-    encounter_id = selected["encounter_id"]
     try:
         if page == "detail":
             return _detail(request, target, patient_id, encounter_id)
@@ -97,6 +100,13 @@ def visit_workspace(request, handle, visit, page="detail"):
         return _takeover(request, target, patient_id, encounter_id)
     except chart_actions.FAILURES as error:
         return chart_actions.failure(error)
+
+
+def _selected_visits(request, handle):
+    selected = request.session.get(_SESSION_VISIT)
+    if selected and constant_time_compare(handle, selected["patient"]):
+        return selected["encounters"].copy()
+    return {}
 
 
 @sensitive_variables()
@@ -132,7 +142,7 @@ def _visit_context(request, target, patient_id, encounter_id):
 def _detail(request, target, patient_id, encounter_id):
     action = request.POST.get("action")
     search = DiagnosisSearchForm()
-    results = None
+    results = submitted = None
     status = 200
     if request.method == "POST":
         if action == "lookup":
@@ -142,28 +152,60 @@ def _detail(request, target, patient_id, encounter_id):
             else:
                 status = 400
         elif action in _DETAIL_WRITES:
-            form_type, write = _DETAIL_WRITES[action]
-            form = form_type(request.POST)
-            write(request.user, encounter_id, form)
-            return redirect("patients:visit_review" if action == "save_review" else "patients:visit_note", **target)
+            submitted, status = _submit_detail(request, patient_id, encounter_id, action)
+            if status == 200:
+                return redirect("patients:visit_review" if action == "save_review" else "patients:visit_note", **target)
         else:
             raise VitalsInvalid
 
     context = _visit_context(request, target, patient_id, encounter_id)
     note = context["visit_note"]
-    if context["can_edit_note"]:
+    if action in ("save_draft", "save_review") and submitted is not None:
+        context["note_form"] = submitted
+    elif context["can_edit_note"]:
         context["note_form"] = NoteForm(initial={
             "note": note["NoteText"], "assessment": note["Assessment"], "plan": note["PlanText"],
             "row_version": note["RowVer"].hex() if note["RowVer"] else "",
         })
+
+    if action == "add_addendum" and submitted is not None:
+        context["addendum_form"] = submitted
+        if status == 400 and context["can_append"]:
+            context["addendum_receipt"] = request.POST.get("receipt")
+    elif context["can_append"] and request.method != "HEAD":
+        context["addendum_form"] = AddendumForm()
+        context["addendum_receipt"] = _issue(request, _receipt_details("visit_addendum", patient_id, encounter_id))
+
     taken_positions = {row["Sequence"] for row in context["diagnoses"]}
     return render(request, "patients/chart/visit_note.html", {
         **context,
         "search_form": search,
         "results": results,
+        "diagnosis_form": submitted if action == "save_diagnosis" else None,
         "next_position": next((position for position in range(1, 13) if position not in taken_positions), 1),
-        "addendum_form": AddendumForm() if context["can_append"] else None,
     }, status=status)
+
+
+@sensitive_variables()
+def _submit_detail(request, patient_id, encounter_id, action):
+    form_type, write = _DETAIL_WRITES[action]
+    form = form_type(request.POST)
+    if not form.is_valid():
+        return form, 400
+    try:
+        if action == "add_addendum":
+            details = _receipt_details("visit_addendum", patient_id, encounter_id)
+            if not _has_claim(request, details):
+                form.add_error(None, "This addendum form is no longer available. Reload the visit before submitting again.")
+                return form, 409
+        write(request.user, encounter_id, form)
+    except VitalsInvalid:
+        form.add_error(None, "Check the submitted fields and try again.")
+        return form, 400
+    except VitalsConflict:
+        form.add_error(None, "The visit changed or this action is no longer available. Reload and try again.")
+        return form, 409
+    return form, 200
 
 
 @sensitive_variables()
@@ -173,7 +215,8 @@ def _review(request, target, patient_id, encounter_id):
         if not form.is_valid():
             raise VitalsInvalid
         details = _receipt_details("visit_sign", patient_id, encounter_id, row_version=form.cleaned_data["row_version"].hex())
-        _claim(request, details)
+        if not _has_claim(request, details):
+            return _response("This review expired; reload to review again.", 409)
         visit_notes.sign(request.user, encounter_id, form)
         return redirect("patients:visit_note", **target)
 
@@ -196,7 +239,8 @@ def _correction(request, target, patient_id, encounter_id):
     details = _receipt_details("visit_mark_diagnosis", patient_id, encounter_id, **form.cleaned_data)
     action = request.POST.get("action")
     if action == "confirm":
-        _claim(request, details)
+        if not _has_claim(request, details):
+            raise VitalsConflict
         visit_notes.mark_diagnosis(request.user, encounter_id, form)
         return redirect("patients:visit_note", **target)
     if action != "review":
@@ -235,6 +279,5 @@ def _issue(request, details):
 
 
 @sensitive_variables()
-def _claim(request, details):
-    if not claim_confirmation(request.POST.get("receipt"), request.user.pk, request.session.session_key, details):
-        raise VitalsConflict
+def _has_claim(request, details):
+    return claim_confirmation(request.POST.get("receipt"), request.user.pk, request.session.session_key, details)

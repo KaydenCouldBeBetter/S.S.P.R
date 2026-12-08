@@ -2,7 +2,9 @@
 
 Open Visits from a synthetic patient's chart and choose an encounter. The
 encounter selection is bound to the patient and login session. Visit URLs
-use opaque handles, and transport form values in POST bodies.
+use opaque handles, and transport form values in POST bodies. The session
+retains up to five visit handles for the selected chart. If a handle
+expires from the list, reopen that visit from Visits.
 
 | Action | Procedure contract | Committed ledger event |
 |---|---|---|
@@ -26,7 +28,9 @@ diagnosis codes. Its expiring receipt binds the login, visit and reviewed
 note version. SQL locks that note version when signing. Diagnosis
 corrections have their own history and audit, and the signature procedure
 does not version the diagnosis list. Marking a diagnosis in error also
-uses a single-use receipt tied to the exact correction reason.
+uses a single-use receipt tied to the exact correction reason. The addendum
+form claims its own receipt before appending, so repeated submissions
+from the same form produce one addendum.
 
 The Wave C pages use the chart's Visits list to select an encounter. The
 note procedures return check-in and signature times. The mockup also
@@ -37,6 +41,13 @@ procedures do not return.
 loaded.** The page uses assignment to display controls. The stored
 procedure checks the acting Provider and the current encounter state in
 its own transaction before it commits a write.
+
+## Current limits
+
+- Takeover checks the encounter state at submission. The procedure accepts no expected-provider value from the page.
+- The procedure for adding or moving a post-sign diagnosis accepts an optional reason.
+- Marking a diagnosis in error has no separate cancelled-encounter check inside its existing procedure.
+- Clinical-list future-date validation uses the server's UTC date. It does not use the clinic time zone.
 
 ## Verify
 

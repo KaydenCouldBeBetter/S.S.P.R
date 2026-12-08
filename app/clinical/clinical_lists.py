@@ -6,7 +6,7 @@ from accounts.models import Role
 
 from .chart_actions import read_sections, saved_id
 from .vitals import (
-    VitalsInvalid, VitalsNotFound, VitalsUnavailable, _call, _READ_ALIASES, _role_alias, _valid_id,
+    VitalsConflict, VitalsInvalid, VitalsNotFound, VitalsUnavailable, _call, _READ_ALIASES, _role_alias, _valid_id,
 )
 
 WRITE_ALIASES = {role: _READ_ALIASES[role] for role in (Role.PROVIDER, Role.NURSE)}
@@ -89,7 +89,12 @@ def save_entry(actor, patient_id, section, form):
         return saved_id(alias, _MEDICATION_SAVE, (actor.pk, patient_id, record_id, *args, prescriber, *tail),
                         "SavedMedicationId")
     args = tuple(data[name] for name in ALLERGY_FIELDS if name != "status")
-    return saved_id(alias, _ALLERGY_SAVE, (actor.pk, patient_id, record_id, *args, *tail), "SavedAllergyId")
+    try:
+        return saved_id(alias, _ALLERGY_SAVE, (actor.pk, patient_id, record_id, *args, *tail), "SavedAllergyId")
+    except VitalsUnavailable as error:
+        if record_id is None and error.native_error == 2601:
+            raise VitalsConflict from None
+        raise
 
 
 def mark_reviewed(actor, patient_id, section, encounter_id=None):

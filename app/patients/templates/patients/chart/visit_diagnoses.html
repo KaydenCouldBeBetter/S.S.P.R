@@ -1,3 +1,14 @@
+{% if diagnosis_form %}
+    <h3>Diagnosis change</h3>
+    <form method="post" class="clinical-form">
+        {% csrf_token %}
+        {{ diagnosis_form.as_div }}
+        {% if can_edit_codes %}
+            <button class="clinical-button" name="action" value="save_diagnosis">Save diagnosis</button>
+        {% endif %}
+    </form>
+{% endif %}
+
 {% if can_edit_codes %}
     <h3>Diagnosis codes</h3>
     <p class="stamp">Order sets claim priority.</p>

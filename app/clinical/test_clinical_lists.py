@@ -45,8 +45,17 @@ class ListContracts(SimpleTestCase):
     def test_sql_stale_code_is_a_conflict(self):
         self.assertIsInstance(vitals._database_failure(Error("42000", "failure (50004)")), vitals.VitalsConflict)
 
-    def test_unique_index_race_is_a_conflict(self):
-        self.assertIsInstance(vitals._database_failure(Error("42000", "failure (2601)")), vitals.VitalsConflict)
+    def test_unique_index_race_is_only_a_conflict_for_allergy_create(self):
+        error = vitals._database_failure(Error("42000", "failure (2601)"))
+        self.assertIsInstance(error, vitals.VitalsUnavailable)
+        self.assertEqual(chart_actions.failure(error).status_code, 503)
+        actor = StaffUser(pk=4, role_code=Role.NURSE)
+        form = AllergyForm({
+            "allergen": "Synthetic allergy", "allergen_type": "Food", "reaction": "Synthetic reaction", "severity": "Mild",
+        })
+        with patch.object(clinical_lists, "saved_id", side_effect=error):
+            with self.assertRaises(vitals.VitalsConflict):
+                clinical_lists.save_entry(actor, 3, "allergies", form)
 
     def test_audit_write_error_fails_closed(self):
         actor = StaffUser(pk=4, role_code=Role.MEDICAL_ASSISTANT)

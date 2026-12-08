@@ -2,9 +2,12 @@
 
 import re
 import sys
+from datetime import timedelta
 
 from clinical_fixtures import Role, check, encounter, events, finish, patient, post, query, sign_in, staff
+from django.contrib.sessions.models import Session
 from django.urls import resolve, reverse
+from django.utils import timezone
 
 
 def visits(client, patient_id):
@@ -38,6 +41,10 @@ def receipt(response):
     return match[1].decode()
 
 
+def error(response, status, content):
+    return response.status_code == status and content in response.content and "no-store" in response["Cache-Control"]
+
+
 def denied(actor, before, operation, patient_id=None, encounter_id=None):
     return events(actor)[len(before):] == [("AccessDenied", "Denied", operation, patient_id, encounter_id, None)]
 
@@ -51,6 +58,7 @@ clerk = staff(Role.FRONT_DESK)
 patient_id = patient(clerk)
 encounter_id = encounter(patient_id, owner, clerk)
 other_encounter = encounter(patient(clerk), owner, clerk)
+second_visit = encounter(patient_id, owner, clerk)
 owner_index = visits(owner_client, patient_id)
 cover_index = visits(cover_client, patient_id)
 check(owner_client.get(owner_index).status_code == 200, "Provider lists visits through the chart")
@@ -62,6 +70,13 @@ check(post(owner_client, owner_index, encounter_id=other_encounter).status_code 
       ], "encounter from another patient is refused and audited before reading its note")
 owner_url = open_note(owner_client, owner_index, encounter_id)
 cover_url = open_note(cover_client, cover_index, encounter_id)
+second_url = open_note(owner_client, owner_index, second_visit)
+check(owner_client.get(second_url).status_code == 200 and owner_client.get(owner_url).status_code == 200,
+      "two visits for the same chart remain open in one login")
+before = events(owner)
+missing_url = reverse("patients:visit_note", kwargs={**resolve(owner_url).kwargs, "visit": "expired"})
+check(error(owner_client.get(missing_url), 404, b"Reload this visit") and events(owner) == before,
+      "missing visit token supplies a private reload message without an AccessDenied event")
 check(re.fullmatch(r"/patients/chart/[-\w]{24}/visits/[-\w]{24}/", owner_url), "visit URL contains only opaque identifiers")
 before = events(cover)
 check(cover_client.get(owner_url).status_code == 404 and denied(cover, before, "VisitNote"),
@@ -75,9 +90,20 @@ check(post(owner_client, owner_url, action="save_draft", **draft).status_code ==
       and ("Create", "Success", "EncounterNote", patient_id, encounter_id, None) in events(owner),
       "assigned Provider saves and audits the new draft")
 first_version = version(encounter_id)
+nurse_url = open_note(nurse_client, visits(nurse_client, patient_id), encounter_id)
+nurse_draft = nurse_client.get(nurse_url)
+check(nurse_draft.status_code == 200 and b"Synthetic private note" in nurse_draft.content
+      and b"Save draft" not in nurse_draft.content and b"Find diagnosis" not in nurse_draft.content,
+      "Nurse can read an unsigned draft without write controls")
+early_text = "Synthetic addendum on an unsigned visit"
+early = post(owner_client, owner_url, action="add_addendum", text=early_text)
+check(error(early, 409, early_text.encode())
+      and query("SELECT COUNT(*) FROM clinical.EncounterAddendum WHERE EncounterId = %s", encounter_id) == [(0,)],
+      "unsigned addendum is refused with a private bound form and no write")
 readonly = cover_client.get(cover_url)
 check(readonly.status_code == 200 and b"Synthetic private note" in readonly.content
-      and b"Take over this visit" in readonly.content and b"Save draft" not in readonly.content,
+      and b"Take over this visit" in readonly.content and b"Save draft" not in readonly.content
+      and b"Find diagnosis" not in readonly.content,
       "covering Provider sees the saved draft and takeover action before assignment")
 
 before = events(cover)
@@ -96,6 +122,13 @@ check(lookup.status_code == 200 and b'Essential (primary) hypertension' in looku
 check(post(owner_client, owner_url, action="save_diagnosis", diagnosis_code="I10", sequence=1).status_code == 302
       and ("Create", "Success", "EncounterDiagnosis", patient_id, encounter_id, None) in events(owner),
       "assigned Provider saves a diagnosis")
+invalid_note = post(owner_client, owner_url, action="save_draft", row_version="invalid",
+                    **{**draft, "note": "Synthetic unsaved input"})
+check(error(invalid_note, 400, b"Synthetic unsaved input"), "invalid draft keeps typed note and stays private")
+diagnosis_conflict = post(owner_client, owner_url, action="save_diagnosis", diagnosis_code="E11.9", sequence=1,
+                          reason="Synthetic occupied position")
+check(error(diagnosis_conflict, 409, b"Synthetic occupied position") and b"E11.9" in diagnosis_conflict.content,
+      "diagnosis conflict retains the bound change form")
 owner_review = child(owner_url, "review")
 owner_receipt = receipt(owner_client.get(owner_review))
 
@@ -123,8 +156,9 @@ result = post(cover_client, cover_url, action="save_review", row_version=first_v
 check(result.status_code == 302 and result.url == review_url
       and ("Update", "Success", "EncounterNote", patient_id, encounter_id, None) in events(cover),
       "new owner saves a draft and is sent to a separate sign review")
-check(post(cover_client, cover_url, action="save_draft", row_version=first_version, **draft).status_code == 409,
-      "stale draft update returns a conflict")
+stale_draft = post(cover_client, cover_url, action="save_draft", row_version=first_version,
+                   **{**draft, "note": "Synthetic unsaved stale draft"})
+check(error(stale_draft, 409, b"Synthetic unsaved stale draft"), "stale draft conflict retains typed note")
 reviewed_version = version(encounter_id)
 review = cover_client.get(review_url)
 old_receipt = receipt(review)
@@ -139,6 +173,11 @@ check(post(cover_client, cover_url, action="save_draft", row_version=reviewed_ve
 check(post(cover_client, review_url, receipt=old_receipt, row_version=reviewed_version).status_code == 409,
       "SQL rejects signing stale reviewed text")
 signed_version = version(encounter_id)
+expired_token = receipt(cover_client.get(review_url))
+Session.objects.filter(session_key=expired_token).update(expire_date=timezone.now() - timedelta(seconds=1))
+expired = post(cover_client, review_url, receipt=expired_token, row_version=signed_version)
+check(error(expired, 409, b"This review expired; reload to review again"),
+      "expired sign review has a distinct private conflict message")
 token = receipt(cover_client.get(review_url))
 check(post(cover_client, review_url, receipt=token, row_version=signed_version).status_code == 302
       and ("Update", "Success", "EncounterSignature", patient_id, encounter_id, None) in events(cover),
@@ -169,9 +208,24 @@ check(post(owner_client, correction_url, action="confirm", receipt=mark_token, *
       "correction receipt is single-use")
 check(post(owner_client, owner_url, action="save_diagnosis", diagnosis_code="E11.9", sequence=1).status_code == 302,
       "a different Provider can add a corrected diagnosis after signature")
-check(post(owner_client, owner_url, action="add_addendum", text="Synthetic dated addendum").status_code == 302,
+token = receipt(owner_client.get(owner_url))
+addendum = {"action": "add_addendum", "text": "Synthetic dated addendum", "receipt": token}
+check(post(owner_client, owner_url, **addendum).status_code == 302,
       "a different Provider can append an addendum after signature")
+repeat = post(owner_client, owner_url, **addendum)
+check(error(repeat, 409, b"Synthetic dated addendum")
+      and query("SELECT COUNT(*) FROM clinical.EncounterAddendum WHERE EncounterId = %s", encounter_id) == [(1,)],
+      "double-submitted addendum preserves input and commits exactly one append")
 addendum_id, = query("SELECT AddendumId FROM clinical.EncounterAddendum WHERE EncounterId = %s", encounter_id)[0]
+token = receipt(owner_client.get(owner_url))
+long_addendum = "Synthetic length test " + "x" * (4000 - len("Synthetic length test "))
+too_long = post(owner_client, owner_url, action="add_addendum", receipt=token, text=long_addendum + "x")
+check(error(too_long, 400, (long_addendum + "x").encode()),
+      "4,001-character addendum retains its text and returns an uncached validation error")
+check(post(owner_client, owner_url, action="add_addendum", receipt=token, text=long_addendum).status_code == 302
+      and query("SELECT MAX(LEN(AddendumText)) FROM clinical.EncounterAddendum WHERE EncounterId = %s",
+                encounter_id) == [(4000,)],
+      "4,000-character addendum is accepted with the same unused receipt")
 signed_page = owner_client.get(owner_url)
 check(signed_page.status_code == 200 and all(text in signed_page.content for text in (
     b"Locked", b"Synthetic dated addendum", b"Synthetic Provider", b"UTC", b"Synthetic diagnosis correction",
@@ -197,4 +251,10 @@ check(ma_client.get(ma_index).status_code == 403 and denied(ma, before, "VisitNo
 before = events(billing)
 check(billing_client.get(owner_url).status_code == 403 and denied(billing, before, "VisitNote"),
       "Billing visit-note access is denied and audited")
+for role in (Role.FRONT_DESK, Role.PRACTICE_MANAGER, Role.SYSTEM_ADMIN):
+    actor, client = sign_in(role)
+    for url in (owner_index, owner_url, owner_review):
+        before = events(actor)
+        check(error(client.get(url), 403, b"You do not have access") and denied(actor, before, "VisitNote"),
+              f"{role.label} is denied and ledgered on {resolve(url).url_name}")
 finish()

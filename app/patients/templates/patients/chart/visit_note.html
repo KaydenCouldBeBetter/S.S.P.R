@@ -19,19 +19,22 @@
         <form method="post" class="clinical-form visit-form">
             {% csrf_token %}
             {{ note_form.as_div }}
-            <button class="clinical-button secondary" name="action" value="save_draft">Save draft</button>
-            <button class="clinical-button" name="action" value="save_review">Review and sign</button>
+            {% if can_edit_note %}
+                <button class="clinical-button secondary" name="action" value="save_draft">Save draft</button>
+                <button class="clinical-button" name="action" value="save_review">Review and sign</button>
+            {% endif %}
         </form>
-    {% else %}
+    {% endif %}
+    {% if not can_edit_note %}
         {% include "patients/chart/visit_snapshot.html" %}
     {% endif %}
 
     {% if can_edit_codes and visit_note.Status == 'Signed' %}
-        <details class="visit-codes" {% if results != None or search_form.errors %}open{% endif %}>
+        <details class="visit-codes" {% if results != None or search_form.errors or diagnosis_form %}open{% endif %}>
             <summary>Correct diagnosis codes</summary>
             {% include "patients/chart/visit_diagnoses.html" %}
         </details>
-    {% elif can_edit_codes or corrections %}
+    {% elif can_edit_codes or corrections or diagnosis_form %}
         {% include "patients/chart/visit_diagnoses.html" %}
     {% endif %}
 
@@ -51,7 +54,10 @@
         <form method="post" class="clinical-form visit-form">
             {% csrf_token %}
             {{ addendum_form.as_div }}
-            <button class="clinical-button" name="action" value="add_addendum">Add addendum</button>
+            {% if addendum_receipt %}
+                <input type="hidden" name="receipt" value="{{ addendum_receipt }}">
+                <button class="clinical-button" name="action" value="add_addendum">Add addendum</button>
+            {% endif %}
         </form>
     {% endif %}
 </div>
