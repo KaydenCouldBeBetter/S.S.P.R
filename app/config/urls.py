@@ -3,6 +3,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 
 from accounts.home import home_url
+from accounts.practice_settings_views import practice_settings_page
 
 
 @never_cache
@@ -20,4 +21,5 @@ urlpatterns = [
     path("", staff_home, name="staff_home"),
     path("accounts/", include("accounts.urls")),
     path("patients/", include("patients.urls")),
+    path("settings/", practice_settings_page, name="practice_settings"),
 ]
