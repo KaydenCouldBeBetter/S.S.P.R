@@ -303,6 +303,22 @@ for status in ("InProgress", "Signed"):
     fails(f"an encounter in {status} cannot be cancelled by Front Desk", 50005, desk, cancel_proc,
           **(cancel | {"EncounterId": blocked}))
 
+# The web app leaves an encounter in CheckedIn while care is recorded, so recorded work must block cancellation.
+for work in ("vitals", "note"):
+    started = query("INSERT clinical.Encounter (PatientId, ProviderStaffUserId, CheckedInByStaffUserId, Status, "
+                    "ModifiedByStaffUserId) OUTPUT inserted.EncounterId VALUES (%s, %s, %s, 'CheckedIn', %s)",
+                    [other, doctor[1], desk[1], desk[1]])[0]["EncounterId"]
+    if work == "vitals":
+        succeeds("an MA records vitals on a still-checked-in visit", ma, "usp_Vitals_Save",
+                 EncounterId=started, SystolicMmHg=120, DiastolicMmHg=80, PulseBpm=70)
+    else:
+        succeeds("the provider drafts a note on a still-checked-in visit", doctor, "usp_Note_Save",
+                 EncounterId=started, NoteText="Synthetic draft")
+    fails(f"a checked-in visit with a {work} record cannot be cancelled by Front Desk", 50005, desk, cancel_proc,
+          **(cancel | {"EncounterId": started}))
+    report(query("SELECT Status FROM clinical.Encounter WHERE EncounterId = %s", [started]) == [{"Status": "CheckedIn"}],
+           f"the {work} visit stays checked in")
+
 _, vitals = succeeds("an MA records vitals", ma, "usp_Vitals_Save", ("SavedVitalsId", "int"),
                      EncounterId=encounter, SystolicMmHg=128, DiastolicMmHg=82, PulseBpm=72,
                      TempF=Decimal("98.6"))

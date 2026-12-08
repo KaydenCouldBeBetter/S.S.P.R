@@ -203,6 +203,12 @@ BEGIN
             THROW 50003, 'Encounter not found.', 1;
         IF @Status <> 'CheckedIn'
             THROW 50005, 'The encounter cannot move to that status from its current one.', 1;
+        -- The web app does not move an encounter out of CheckedIn when care starts, so clinical work already
+        -- recorded is the real signal. Those writers lock this same encounter row, so the check is serialized.
+        IF EXISTS (SELECT 1 FROM clinical.Vitals WHERE EncounterId = @EncounterId AND Status = 'Active')
+            OR EXISTS (SELECT 1 FROM clinical.EncounterNote WHERE EncounterId = @EncounterId)
+            OR EXISTS (SELECT 1 FROM clinical.EncounterDiagnosis WHERE EncounterId = @EncounterId AND Status = 'Active')
+            THROW 50005, 'The encounter cannot move to that status from its current one.', 1;
 
         EXEC app.usp_WriteAudit @ActingUserId = @ActingUserId, @EventType = 'Update', @ClientIp = @ClientIp,
              @PatientId = @PatientId, @ObjectType = 'Encounter', @ObjectId = @EncounterId;

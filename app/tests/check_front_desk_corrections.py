@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.validation_local")
-if os.environ.get("DB_NAME") not in {"db_lab2_test", "db_lab2_gap"}:
+if os.environ.get("DB_NAME") not in {"db_lab2_test"}:
     sys.exit("Front Desk correction checks require a disposable lab database.")
 
 import django
@@ -32,7 +32,7 @@ client.get(search)
 check(browser_post(client, search, last_name_prefix=name).status_code == 200, "searches for the fixture")
 check(client.post(open_workspace, {"patient_id": patient_id}).status_code == 403, "requires CSRF to select a patient")
 opened = browser_post(client, open_workspace, patient_id=patient_id)
-check(opened.status_code == 302 and str(patient_id) not in opened.url.split("/")[-2],
+check(opened.status_code == 302 and str(patient_id) not in opened.url.split("/"),
       "selects the patient with an opaque handle")
 workspace = opened.url
 identity = f"{workspace}correct-identity/"

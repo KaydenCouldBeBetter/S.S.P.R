@@ -31,6 +31,8 @@ the first committed state.
   out-of-session handle, a different patient encounter and a wrong-role denial.
 - Kayden can sign in as synthetic Front Desk (rfontaine), open a synthetic
   patient, correct one identity field, then check in and cancel that visit.
-  Expect the corrected value and a cancelled encounter. Have an MA room a new
-  visit before attempting cancellation and confirm Front Desk cannot cancel
-  it. As Billing (sivers), open the same workspace URL and expect a refusal.
+  Expect the corrected value and a cancelled encounter. Have an MA save vitals,
+  or a Provider draft a note, on a new visit before attempting cancellation and
+  confirm Front Desk cannot cancel it. The web app keeps the visit in
+  CheckedIn while care is recorded, so recorded vitals, a note or a diagnosis
+  are what block cancellation. As Billing (sivers), open the same workspace URL and expect a refusal.
