@@ -109,7 +109,7 @@ BEGIN
 
     IF EXISTS (
         SELECT 1 FROM #submitted AS s
-        JOIN (VALUES (N'FollowUpMonths', 1, 24), (N'BpGoalSystolic', 50, 300), (N'BpGoalDiastolic', 20, 200))
+        JOIN (VALUES (N'FollowUpMonths', 1, 24), (N'BpGoalSystolic', 90, 200), (N'BpGoalDiastolic', 50, 130))
             AS limits (SettingKey, Minimum, Maximum) ON limits.SettingKey = s.SettingKey
         CROSS APPLY (VALUES (TRY_CONVERT(int, s.SettingValue))) AS n (Number)
         WHERE n.Number IS NULL OR n.Number NOT BETWEEN limits.Minimum AND limits.Maximum

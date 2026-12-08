@@ -40,10 +40,10 @@ class PracticeSettingsForm(forms.Form):
         widget=forms.TimeInput(format="%H:%M", attrs={"type": "time", "step": "60"}),
     )
     BpGoalSystolic = forms.IntegerField(
-        label="BP goal, systolic", min_value=50, max_value=300, help_text="mmHg",
+        label="BP goal, systolic", min_value=90, max_value=200, help_text="mmHg",
     )
     BpGoalDiastolic = forms.IntegerField(
-        label="BP goal, diastolic", min_value=20, max_value=200, help_text="mmHg",
+        label="BP goal, diastolic", min_value=50, max_value=130, help_text="mmHg",
     )
     FollowUpMonths = forms.IntegerField(
         label="Follow-up due after", min_value=1, max_value=24, help_text="Months without a visit (1–24)",

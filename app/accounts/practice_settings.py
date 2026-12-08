@@ -22,7 +22,7 @@ LABELS = {
     "BpGoalDiastolic": "BP goal, diastolic",
     "FollowUpMonths": "Follow-up due after",
 }
-RANGES = {"BpGoalSystolic": (50, 300), "BpGoalDiastolic": (20, 200), "FollowUpMonths": (1, 24)}
+RANGES = {"BpGoalSystolic": (90, 200), "BpGoalDiastolic": (50, 130), "FollowUpMonths": (1, 24)}
 _READ_SQL = "EXEC api.usp_PracticeSetting_Get @ActingUserId = %s;"
 _SAVE_SQL = """
 EXEC api.usp_PracticeSetting_Save @ActingUserId = %s, @ExpectedVersion = %s, @Settings = %s;

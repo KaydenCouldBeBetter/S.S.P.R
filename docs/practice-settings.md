@@ -15,8 +15,8 @@ exactly the seven allowed keys with string values. Both procedures take
 
 The save validates the name (1–120 UTF-16 units), a catalog time zone,
 same-day office hours (HH:MM, opening before closing), follow-up months
-(1–24), systolic goal (50–300) and diastolic goal (20–200, below systolic).
-The BP bounds come from the existing vitals schema. Save holds update locks
+(1–24), systolic goal (90–200) and diastolic goal (50–130, below systolic), the ranges `rpt.usp_BloodPressureAboveGoal` accepts.
+The BP bounds match the report procedure, so a saved goal can never make RPT-2 fail. Save holds update locks
 on the settings while comparing the version and writing changed rows.
 SQL records one Update/PracticeSetting event for each accepted submission.
 A submission of unchanged values produces no new temporal versions. Both

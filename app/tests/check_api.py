@@ -637,7 +637,7 @@ mark = audit_mark()
 for key, value in (
     ("PracticeName", "\u0000"), ("PracticeName", "X" * 121), ("TimeZone", "Invalid zone"),
     ("OfficeOpen", "24:00"), ("OfficeClose", "07:00"), ("OfficeClose", "18:30:00"),
-    ("BpGoalSystolic", "301"), ("BpGoalDiastolic", "19"), ("BpGoalDiastolic", "139"),
+    ("BpGoalSystolic", "201"), ("BpGoalSystolic", "89"), ("BpGoalDiastolic", "49"), ("BpGoalDiastolic", "131"),
     ("FollowUpMonths", "25"), ("FollowUpMonths", "05"), ("FollowUpMonths", 5),
 ):
     fails(f"invalid {key} is rejected", 50006, manager, settings_save, ExpectedVersion=version,
@@ -680,6 +680,18 @@ succeeds("the manager can submit unchanged settings", manager, settings_save,
          ExpectedVersion=version, Settings=json.dumps(settings))
 report(query("SELECT COUNT(*) AS n FROM history.PracticeSetting")[0]["n"] == mark,
        "unchanged settings add no spurious temporal versions")
+
+# Saved goals feed RPT-2 when it runs with default goals, so every accepted extreme must still run.
+for goal_s, goal_d in (("90", "50"), ("200", "130")):
+    current, _ = succeeds("read settings before the goal limit save", manager, settings_read)
+    succeeds(f"the manager saves the {goal_s}/{goal_d} goal limit", manager, settings_save,
+             ExpectedVersion=bytes(current[0][0]["SettingsVersion"]),
+             Settings=json.dumps(settings | {"BpGoalSystolic": goal_s, "BpGoalDiastolic": goal_d}))
+    succeeds(f"RPT-2 runs with default goals after saving {goal_s}/{goal_d}", doctor,
+             "rpt.usp_BloodPressureAboveGoal")
+current, _ = succeeds("read settings before restoring goals", manager, settings_read)
+succeeds("restore the original goals", manager, settings_save,
+         ExpectedVersion=bytes(current[0][0]["SettingsVersion"]), Settings=json.dumps(settings))
 
 # --- Coverage ---------------------------------------------------------------------------------
 every = {r["name"] for r in query("SELECT SCHEMA_NAME(schema_id) + '.' + name AS name FROM sys.procedures "

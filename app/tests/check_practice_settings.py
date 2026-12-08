@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.validation_local")
-if os.environ.get("DB_NAME") not in {"db_lab2_test", "db_lab2_gap"}:
+if os.environ.get("DB_NAME") not in {"db_lab2_test"}:
     sys.exit("Practice settings checks require a disposable lab database.")
 
 import django
