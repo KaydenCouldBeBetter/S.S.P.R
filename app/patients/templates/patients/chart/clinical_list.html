@@ -1,0 +1,74 @@
+{% extends "patients/chart/base.html" %}
+{% block chart_content %}
+{% url 'patients:chart_section' handle section as list_url %}
+{% if dose_history %}
+    <a href="{{ list_url }}">Back to medications</a>
+    <h2>{{ record.DrugName }} dose history</h2>
+    <p class="stamp">Every version, newest first.</p>
+    <div class="clinical-table"><table>
+        <thead><tr><th>Changed (UTC)</th><th>Dose</th><th>How often</th><th>Status</th><th>Changed by</th><th>Reason</th></tr></thead>
+        <tbody>{% for dose in dose_history %}
+            <tr><td>{{ dose.ChangedAtUtc|date:"m/d/Y H:i" }}</td><td>{{ dose.DoseAmount }} {{ dose.DoseUnit }}</td>
+                <td>{{ dose.Frequency }}</td><td>{{ dose.Status }}</td><td>{{ dose.ChangedBy }}</td>
+                <td>{{ dose.ChangeReason|default:"—" }}</td></tr>
+        {% endfor %}</tbody>
+    </table></div>
+{% elif entry_form %}
+    <a href="{{ list_url }}">Back to {{ section }}</a>
+    {% if receipt %}
+        <h2>Mark entry in error?</h2>
+        <p>{% if section == "medications" %}{{ record.DrugName }}{% else %}{{ record.Allergen }}{% endif %}</p>
+        <p>{{ entry_form.cleaned_data.change_reason }}</p>
+        <form method="post" class="clinical-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="confirm">
+            <input type="hidden" name="record_id" value="{{ record.RecordId }}">
+            <input type="hidden" name="receipt" value="{{ receipt }}">
+            {% for field in entry_form %}{{ field.as_hidden }}{% endfor %}
+            <button class="clinical-button">Confirm mark in error</button>
+            <a href="{{ list_url }}">Cancel</a>
+        </form>
+    {% else %}
+        {% if section == "medications" %}
+            {% if record %}
+                <h2>Change {{ record.DrugName }}</h2>
+                <p>Current dose {{ record.DoseAmount }} {{ record.DoseUnit }}, {{ record.Frequency }}</p>
+            {% else %}<h2>Add a medication</h2>{% endif %}
+        {% else %}
+            {% if record %}<h2>Change {{ record.Allergen }}</h2>{% else %}<h2>Add an allergy</h2>{% endif %}
+        {% endif %}
+        {% include "patients/chart/list_form.html" with form=entry_form %}
+    {% endif %}
+{% else %}
+    <div class="card-title">
+        <h2>{{ title }}</h2>
+        {% if can_write and section == "medications" %}
+            <form method="post">
+                {% csrf_token %}
+                <button class="clinical-button secondary" name="action" value="new">Add medication</button>
+            </form>
+        {% endif %}
+    </div>
+    <p class="stamp">{% if section == "medications" %}Current medications{% else %}Active allergies{% endif %} ({{ active|length }})</p>
+    {% include "patients/chart/list_table.html" with rows=active %}
+    {% if inactive %}
+        <details class="clinical-history">
+            <summary>Show inactive and entered-in-error entries ({{ inactive|length }})</summary>
+            {% include "patients/chart/list_table.html" with rows=inactive %}
+        </details>
+    {% endif %}
+    <div class="clinical-review">
+        <span>{% if stamp %}Last reviewed with the patient {{ stamp.ReviewedAtUtc|date:"m/d/Y H:i" }} UTC by {{ stamp.ReviewedBy }}{% else %}No review recorded.{% endif %}</span>
+        {% if can_write %}
+            <form method="post">
+                {% csrf_token %}
+                <button class="clinical-button secondary" name="action" value="review">Mark list reviewed with patient</button>
+            </form>
+        {% endif %}
+    </div>
+    {% if can_write and allergy_form %}
+        <h3>Add an allergy</h3>
+        {% include "patients/chart/list_form.html" with form=allergy_form %}
+    {% endif %}
+{% endif %}
+{% endblock %}

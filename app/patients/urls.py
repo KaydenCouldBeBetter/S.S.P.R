@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from clinical import chart_views, rooming_views
 
@@ -9,6 +9,7 @@ from .views import patient_search
 app_name = "patients"
 
 urlpatterns = [
+    path("", include("clinical.urls")),
     path("search/", patient_search, name="search"),
     path("chart/open/", chart_views.open_chart, name="open_chart"),
     path("chart/<slug:handle>/", chart_views.chart_workspace, name="chart_summary"),
