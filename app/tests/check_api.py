@@ -304,20 +304,37 @@ for status in ("InProgress", "Signed"):
           **(cancel | {"EncounterId": blocked}))
 
 # The web app leaves an encounter in CheckedIn while care is recorded, so recorded work must block cancellation.
-for work in ("vitals", "note"):
-    started = query("INSERT clinical.Encounter (PatientId, ProviderStaffUserId, CheckedInByStaffUserId, Status, "
-                    "ModifiedByStaffUserId) OUTPUT inserted.EncounterId VALUES (%s, %s, %s, 'CheckedIn', %s)",
-                    [other, doctor[1], desk[1], desk[1]])[0]["EncounterId"]
+def checked_in_visit():
+    return query("INSERT clinical.Encounter (PatientId, ProviderStaffUserId, CheckedInByStaffUserId, Status, "
+                 "ModifiedByStaffUserId) OUTPUT inserted.EncounterId VALUES (%s, %s, %s, 'CheckedIn', %s)",
+                 [other, doctor[1], desk[1], desk[1]])[0]["EncounterId"]
+
+
+for work in ("vitals", "note", "diagnosis"):
+    started = checked_in_visit()
     if work == "vitals":
         succeeds("an MA records vitals on a still-checked-in visit", ma, "usp_Vitals_Save",
                  EncounterId=started, SystolicMmHg=120, DiastolicMmHg=80, PulseBpm=70)
-    else:
+    elif work == "note":
         succeeds("the provider drafts a note on a still-checked-in visit", doctor, "usp_Note_Save",
                  EncounterId=started, NoteText="Synthetic draft")
+    else:
+        succeeds("the provider adds a code on a still-checked-in visit", doctor, "usp_EncounterDiagnosis_Save",
+                 EncounterId=started, DiagnosisCode="I10", Sequence=1)
+    mark = audit_mark()
     fails(f"a checked-in visit with a {work} record cannot be cancelled by Front Desk", 50005, desk, cancel_proc,
           **(cancel | {"EncounterId": started}))
+    report(not audit_since(mark), f"the refused {work} cancellation commits no ledger rows")
     report(query("SELECT Status FROM clinical.Encounter WHERE EncounterId = %s", [started]) == [{"Status": "CheckedIn"}],
            f"the {work} visit stays checked in")
+
+# Entries marked in error no longer count as recorded care.
+started = checked_in_visit()
+_, slip = succeeds("an MA records vitals that turn out wrong", ma, "usp_Vitals_Save", ("SavedVitalsId", "int"),
+                   EncounterId=started, SystolicMmHg=120, DiastolicMmHg=80, PulseBpm=70)
+succeeds("the vitals are marked entered in error", ma, "usp_Vitals_MarkError", VitalsId=slip, Reason="Wrong patient")
+succeeds("a visit whose only vitals are in error can be cancelled", desk, cancel_proc,
+         **(cancel | {"EncounterId": started}))
 
 _, vitals = succeeds("an MA records vitals", ma, "usp_Vitals_Save", ("SavedVitalsId", "int"),
                      EncounterId=encounter, SystolicMmHg=128, DiastolicMmHg=82, PulseBpm=72,
