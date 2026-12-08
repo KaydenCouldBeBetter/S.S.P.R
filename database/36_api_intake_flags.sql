@@ -102,7 +102,7 @@ BEGIN
     EXEC app.usp_RequireActor @ActingUserId = @ActingUserId, @AllowedRoles = 'MedicalAssistant,Nurse,Provider',
          @Operation = 'Flag_Raise', @ClientIp = @ClientIp;
 
-    SET @Note = TRIM(NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + N' ' FROM @Note);
+    SET @Note = TRIM(NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + N' ' FROM @Note COLLATE Latin1_General_100_BIN2);
     IF @Note IS NULL OR DATALENGTH(@Note) NOT BETWEEN 2 AND 1000
         THROW 50006, 'Enter a flag note of up to 500 characters.', 1;
     IF @FlagType IS NULL OR @FlagType COLLATE Latin1_General_100_BIN2 NOT IN ('Medication', 'Allergy')
@@ -119,10 +119,12 @@ BEGIN
         IF (@EncounterId IS NOT NULL AND NOT EXISTS (
                 SELECT 1 FROM clinical.Encounter WHERE EncounterId = @EncounterId AND PatientId = @PatientId))
             OR (@MedicationId IS NOT NULL AND NOT EXISTS (
-                SELECT 1 FROM clinical.Medication WHERE MedicationId = @MedicationId AND PatientId = @PatientId))
+                SELECT 1 FROM clinical.Medication WITH (HOLDLOCK)
+                WHERE MedicationId = @MedicationId AND PatientId = @PatientId AND Status = 'Active'))
             OR (@AllergyId IS NOT NULL AND NOT EXISTS (
-                SELECT 1 FROM clinical.Allergy WHERE AllergyId = @AllergyId AND PatientId = @PatientId))
-            THROW 50006, 'Choose an encounter and item for the selected patient.', 1;
+                SELECT 1 FROM clinical.Allergy WITH (HOLDLOCK)
+                WHERE AllergyId = @AllergyId AND PatientId = @PatientId AND Status = 'Active'))
+            THROW 50006, 'Choose an encounter and an active item for the selected patient.', 1;
 
         INSERT clinical.ReconciliationFlag
             (PatientId, EncounterId, FlagType, MedicationId, AllergyId, Note, RaisedByStaffUserId, ModifiedByStaffUserId)
@@ -189,7 +191,7 @@ BEGIN
     EXEC app.usp_RequireActor @ActingUserId = @ActingUserId, @AllowedRoles = 'Nurse,Provider',
          @Operation = 'Flag_Resolve', @ClientIp = @ClientIp;
 
-    SET @ResolutionNote = TRIM(NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + N' ' FROM @ResolutionNote);
+    SET @ResolutionNote = TRIM(NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + N' ' FROM @ResolutionNote COLLATE Latin1_General_100_BIN2);
     IF @ResolutionNote IS NULL OR DATALENGTH(@ResolutionNote) NOT BETWEEN 2 AND 1000
         THROW 50006, 'Enter a resolution note of up to 500 characters.', 1;
 
