@@ -212,9 +212,12 @@ check(rows[0][:3] == ["Visit date", "Encounter", "Last name"] and len(rows) == 2
       and rows[1][1] == str(encounter_id) and rows[1][2] == "'" + last_name
       and rows[1][6] == "'+SYN0001" and rows[1][7] == "' @GRP",
       "the CSV holds the fixture row and neutralizes formula cells")
-check([row[:3] for row in new_events(billing.actor, before)] == [("ReportRun", "Success", "RPT-3")]
-      and not any(row[0] == "Export" for row in events(billing.actor)),
-      "the CSV comes from one audited RPT-3 call (the web connection cannot write Export)")
+logged = new_events(billing.actor, before)
+check(len(logged) == 1 and logged[0][:5] == ("Export", "Success", "RPT-3", None, None)
+      and re.fullmatch(rf"from=\d{{4}}-\d\d-\d\d; to=\d{{4}}-\d\d-\d\d; provider={provider.pk}; format=csv",
+                       logged[0][5])
+      and last_name not in logged[0][5],
+      "the CSV comes from one RPT-3 call audited as Export, with filters only")
 check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-3 CSV under five seconds ({elapsed:.3f} s)")
 denied(billing, events_url, "RPT-8", "Billing is refused RPT-8 with one AccessDenied row")
 

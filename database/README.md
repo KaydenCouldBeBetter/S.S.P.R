@@ -142,7 +142,7 @@ each patient shown, so RPT-6 won't mention them.
 | Report | Rule chosen here |
 |---|---|
 | RPT-2 | "Above goal" means systolic or diastolic strictly greater than the goal |
-| RPT-3 | Insurance is the plan in effect on the visit date |
+| RPT-3 | Insurance is the plan in effect on the visit date; `@ForExport = 1` (the CSV) is audited as `Export` |
 | RPT-5 | A visit is "new" when the patient has no earlier one |
 | RPT-7 | After hours means outside office hours, or a weekend |
 | RPT-8 | Includes access denials; the System Admin sees no patient identifiers |

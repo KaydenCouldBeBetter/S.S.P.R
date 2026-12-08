@@ -1,7 +1,8 @@
 # Report pages (US-22 to US-26)
 
 The `reports` Django app gives each role the reports in the requirements' report table and
-nothing else. It calls the nine existing `rpt` procedures; it adds no SQL, grants or tables.
+nothing else. It calls the nine existing `rpt` procedures. The only SQL change is an optional
+`@ForExport` flag on RPT-3, so the billing CSV is audited as `Export`. It adds no grants or tables.
 
 | Report | Page | Roles |
 |---|---|---|
@@ -45,10 +46,12 @@ first, or comes first after other leading whitespace. The spreadsheet then shows
 instead of running it as a formula. The response is
 `no-store`, and its file name carries dates only.
 
-**Audit limit:** Wave D said the CSV is audited as `Export`. It is audited as the RPT-3 `ReportRun` of
-the call that produced it. The web connection can log only sign-in and account events through
-`audit.usp_LogSecurityEvent`, and RPT-3 itself writes `ReportRun`. Recording a CSV as `Export`
-needs a SQL change: a flag on RPT-3, or `Export` in the web allowlist. That is Kayden's decision.
+**Audited as Export (Wave D):** the CSV request calls `rpt.usp_BillingEncounters` with
+`@ForExport = 1`. In the same transaction that reads the rows, the procedure writes one `Export`
+row instead of `ReportRun`. Its `Detail` holds only the filters plus `format=csv`, never patient
+data. The web connection's allowlist (`audit.usp_LogSecurityEvent`) is unchanged and still can't
+write `Export`. The flag lives in the procedure that only Billing may run, after its role check,
+so no other caller gains a new event type. Kayden approved this SQL change.
 
 ## Security events
 
