@@ -80,11 +80,15 @@ def chart_workspace(request, handle, section="summary"):
         return _response(_DENIED, 403)
     except (vitals.VitalsUnavailable, vitals.VitalsInvalid):
         return _response(_UNAVAILABLE, 503)
+    return render(request, "patients/chart.html", chart_context(request, handle, section, sections))
+
+
+def chart_context(request, handle, section, sections):
     patient = sections["patient"][0]
     today = timezone.localdate()
     dob = patient["DateOfBirth"]
     age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
-    return render(request, "patients/chart.html", {
+    return {
         **sections,
         "patient": patient,
         "age": age,
@@ -94,4 +98,4 @@ def chart_workspace(request, handle, section="summary"):
         "title": _TABS[section],
         "tabs": _TABS,
         "review_stamps": {review["ListType"]: review for review in sections.get("reviews", [])},
-    })
+    }
