@@ -1,0 +1,200 @@
+"""Verify US-17 over real MFA and CSRF with disposable synthetic visits."""
+
+import re
+import sys
+
+from clinical_fixtures import Role, check, encounter, events, finish, patient, post, query, sign_in, staff
+from django.urls import resolve, reverse
+
+
+def visits(client, patient_id):
+    client.get(reverse("patients:search"))
+    response = post(client, reverse("patients:open_chart"), patient_id=patient_id)
+    if response.status_code != 302:
+        sys.exit("FAIL open a patient chart")
+    handle = resolve(response.url).kwargs["handle"]
+    return reverse("patients:visits", args=[handle])
+
+
+def open_note(client, index, encounter_id):
+    response = post(client, index, encounter_id=encounter_id)
+    if response.status_code != 302:
+        sys.exit("FAIL open a selected encounter")
+    return response.url
+
+
+def child(url, name):
+    return reverse(f"patients:visit_{name}", kwargs=resolve(url).kwargs)
+
+
+def version(encounter_id):
+    return query("SELECT RowVer FROM clinical.EncounterNote WHERE EncounterId = %s", encounter_id)[0][0].hex()
+
+
+def receipt(response):
+    match = re.search(rb'name="receipt" value="([a-z0-9]{32})"', response.content)
+    if response.status_code != 200 or not match:
+        sys.exit("FAIL confirmation page contains a receipt")
+    return match[1].decode()
+
+
+def denied(actor, before, operation, patient_id=None, encounter_id=None):
+    return events(actor)[len(before):] == [("AccessDenied", "Denied", operation, patient_id, encounter_id, None)]
+
+
+owner, owner_client = sign_in(Role.PROVIDER)
+cover, cover_client = sign_in(Role.PROVIDER)
+nurse, nurse_client = sign_in(Role.NURSE)
+ma, ma_client = sign_in(Role.MEDICAL_ASSISTANT)
+billing, billing_client = sign_in(Role.BILLING)
+clerk = staff(Role.FRONT_DESK)
+patient_id = patient(clerk)
+encounter_id = encounter(patient_id, owner, clerk)
+other_encounter = encounter(patient(clerk), owner, clerk)
+owner_index = visits(owner_client, patient_id)
+cover_index = visits(cover_client, patient_id)
+check(owner_client.get(owner_index).status_code == 200, "Provider lists visits through the chart")
+before = events(owner)
+check(post(owner_client, owner_index, encounter_id=other_encounter).status_code == 404
+      and events(owner)[len(before):] == [
+          ("View", "Success", "EncounterList", patient_id, None, None),
+          ("AccessDenied", "Denied", "VisitNote", None, None, None),
+      ], "encounter from another patient is refused and audited before reading its note")
+owner_url = open_note(owner_client, owner_index, encounter_id)
+cover_url = open_note(cover_client, cover_index, encounter_id)
+check(re.fullmatch(r"/patients/chart/[-\w]{24}/visits/[-\w]{24}/", owner_url), "visit URL contains only opaque identifiers")
+before = events(cover)
+check(cover_client.get(owner_url).status_code == 404 and denied(cover, before, "VisitNote"),
+      "visit handle from another session is refused and audited")
+check(owner_client.post(owner_url, {"action": "save_draft"}).status_code == 403, "draft POST requires CSRF")
+draft = {"note": "Synthetic private note", "assessment": "Synthetic assessment", "plan": "Synthetic plan"}
+initial = owner_client.get(owner_url)
+check(initial.status_code == 200 and b"Save draft" in initial.content and "no-store" in initial["Cache-Control"],
+      "assigned Provider sees the uncached draft editor")
+check(post(owner_client, owner_url, action="save_draft", **draft).status_code == 302
+      and ("Create", "Success", "EncounterNote", patient_id, encounter_id, None) in events(owner),
+      "assigned Provider saves and audits the new draft")
+first_version = version(encounter_id)
+readonly = cover_client.get(cover_url)
+check(readonly.status_code == 200 and b"Synthetic private note" in readonly.content
+      and b"Take over this visit" in readonly.content and b"Save draft" not in readonly.content,
+      "covering Provider sees the saved draft and takeover action before assignment")
+
+before = events(cover)
+check(post(cover_client, cover_url, action="save_draft", row_version=first_version, **draft).status_code == 403
+      and denied(cover, before, "Note_Save", patient_id, encounter_id),
+      "SQL denies and audits an unassigned Provider's draft write")
+before = events(cover)
+check(post(cover_client, cover_url, action="save_diagnosis", diagnosis_code="I10", sequence=1).status_code == 403
+      and denied(cover, before, "EncounterDiagnosis_Save", patient_id, encounter_id),
+      "SQL denies and audits an unassigned Provider's diagnosis write before signing")
+lookup = post(owner_client, owner_url, action="lookup", term="I10")
+check(lookup.status_code == 200 and b'Essential (primary) hypertension' in lookup.content
+      and lookup.request["QUERY_STRING"] == ""
+      and ("Search", "Success", "DiagnosisCode", None, None, None) in events(owner),
+      "assigned Provider looks up diagnoses in an audited POST without logging the term")
+check(post(owner_client, owner_url, action="save_diagnosis", diagnosis_code="I10", sequence=1).status_code == 302
+      and ("Create", "Success", "EncounterDiagnosis", patient_id, encounter_id, None) in events(owner),
+      "assigned Provider saves a diagnosis")
+owner_review = child(owner_url, "review")
+owner_receipt = receipt(owner_client.get(owner_review))
+
+takeover_url = child(cover_url, "takeover")
+check(b"Take over this visit?" in cover_client.get(takeover_url).content, "takeover has its own review page")
+check(post(cover_client, takeover_url, reason="Too short").status_code == 400, "takeover rejects a short reason")
+reason = "Synthetic clinician coverage"
+check(post(cover_client, takeover_url, reason=reason).status_code == 302
+      and ("EncounterTakeover", "Success", "Encounter", patient_id, encounter_id, None) in events(cover)
+      and query("SELECT ProviderStaffUserId, ChangeReason FROM clinical.Encounter WHERE EncounterId = %s",
+                encounter_id) == [(cover.pk, reason)],
+      "takeover commits the new owner and reason with the existing ledger event")
+before = events(owner)
+check(post(owner_client, owner_url, action="save_draft", row_version=first_version, **draft).status_code == 403
+      and denied(owner, before, "Note_Save", patient_id, encounter_id),
+      "SQL denies and audits the previous assignee's draft write")
+before = events(owner)
+check(post(owner_client, owner_review, receipt=owner_receipt, row_version=first_version).status_code == 403
+      and denied(owner, before, "Encounter_Sign", patient_id, encounter_id),
+      "SQL denies a former assignee even with a valid pre-takeover confirmation")
+
+updated = {**draft, "note": "Synthetic covering note"}
+review_url = child(cover_url, "review")
+result = post(cover_client, cover_url, action="save_review", row_version=first_version, **updated)
+check(result.status_code == 302 and result.url == review_url
+      and ("Update", "Success", "EncounterNote", patient_id, encounter_id, None) in events(cover),
+      "new owner saves a draft and is sent to a separate sign review")
+check(post(cover_client, cover_url, action="save_draft", row_version=first_version, **draft).status_code == 409,
+      "stale draft update returns a conflict")
+reviewed_version = version(encounter_id)
+review = cover_client.get(review_url)
+old_receipt = receipt(review)
+check(b"Synthetic covering note" in review.content and b"Synthetic plan" in review.content
+      and b"I10" in review.content and reviewed_version.encode() in review.content,
+      "review shows the saved draft, active diagnoses and the exact note version")
+check(post(cover_client, review_url, receipt=old_receipt, row_version=first_version).status_code == 409,
+      "confirmation rejects an altered note version")
+final_draft = {**updated, "note": "Synthetic final signed draft"}
+check(post(cover_client, cover_url, action="save_draft", row_version=reviewed_version, **final_draft).status_code == 302,
+      "new owner saves a later note version before signing")
+check(post(cover_client, review_url, receipt=old_receipt, row_version=reviewed_version).status_code == 409,
+      "SQL rejects signing stale reviewed text")
+signed_version = version(encounter_id)
+token = receipt(cover_client.get(review_url))
+check(post(cover_client, review_url, receipt=token, row_version=signed_version).status_code == 302
+      and ("Update", "Success", "EncounterSignature", patient_id, encounter_id, None) in events(cover),
+      "covering Provider signs the reviewed version and audits the signature")
+check(post(cover_client, review_url, receipt=token, row_version=signed_version).status_code == 409,
+      "sign confirmation cannot be used again")
+check(post(cover_client, cover_url, action="save_draft", row_version=signed_version, **draft).status_code == 409
+      and query("SELECT NoteText FROM clinical.EncounterNote WHERE EncounterId = %s",
+                encounter_id) == [(final_draft["note"],)],
+      "signed draft rejects edits and preserves the original signed text")
+check(post(owner_client, child(owner_url, "takeover"), reason=reason).status_code == 409,
+      "a signed encounter cannot be taken over")
+
+correction_url = child(owner_url, "correction")
+correction = {"diagnosis_code": "I10", "reason": "Synthetic diagnosis correction"}
+before = events(owner)
+response = post(owner_client, correction_url, action="review", **correction)
+mark_token = receipt(response)
+check(not any(event[0] == "Update" for event in events(owner)[len(before):]),
+      "diagnosis correction review creates no mutation")
+check(post(owner_client, correction_url, action="confirm", receipt=mark_token,
+           **{**correction, "reason": "Different synthetic reason"}).status_code == 409,
+      "correction confirmation refuses an altered reason")
+check(post(owner_client, correction_url, action="confirm", receipt=mark_token, **correction).status_code == 302
+      and ("Update", "Success", "EncounterDiagnosis", patient_id, encounter_id, None) in events(owner),
+      "a different Provider can mark a signed encounter diagnosis in error")
+check(post(owner_client, correction_url, action="confirm", receipt=mark_token, **correction).status_code == 409,
+      "correction receipt is single-use")
+check(post(owner_client, owner_url, action="save_diagnosis", diagnosis_code="E11.9", sequence=1).status_code == 302,
+      "a different Provider can add a corrected diagnosis after signature")
+check(post(owner_client, owner_url, action="add_addendum", text="Synthetic dated addendum").status_code == 302,
+      "a different Provider can append an addendum after signature")
+addendum_id, = query("SELECT AddendumId FROM clinical.EncounterAddendum WHERE EncounterId = %s", encounter_id)[0]
+signed_page = owner_client.get(owner_url)
+check(signed_page.status_code == 200 and all(text in signed_page.content for text in (
+    b"Locked", b"Synthetic dated addendum", b"Synthetic Provider", b"UTC", b"Synthetic diagnosis correction",
+)) and b"Save draft" not in signed_page.content
+      and ("Create", "Success", "EncounterAddendum", patient_id, addendum_id, None) in events(owner),
+      "signed visit displays dated attributed addenda and correction history with an audited addendum ID")
+
+nurse_url = open_note(nurse_client, visits(nurse_client, patient_id), encounter_id)
+before = events(nurse)
+nurse_page = nurse_client.get(nurse_url)
+check(nurse_page.status_code == 200 and b"Synthetic final signed draft" in nurse_page.content
+      and b"Add addendum" not in nurse_page.content
+      and ("View", "Success", "EncounterNote", patient_id, encounter_id, None) in events(nurse)[len(before):],
+      "Nurse can read the audited signed note without write controls")
+before = events(nurse)
+check(post(nurse_client, nurse_url, action="add_addendum", text="Synthetic refusal").status_code == 403
+      and denied(nurse, before, "VisitNote"),
+      "Nurse write is denied and audited before reaching the clinical procedures")
+ma_index = visits(ma_client, patient_id)
+before = events(ma)
+check(ma_client.get(ma_index).status_code == 403 and denied(ma, before, "VisitNote"),
+      "MA visit-note access is denied and audited")
+before = events(billing)
+check(billing_client.get(owner_url).status_code == 403 and denied(billing, before, "VisitNote"),
+      "Billing visit-note access is denied and audited")
+finish()

@@ -84,3 +84,16 @@ main { max-width: 72rem; padding: var(--chart-space); }
 .clinical-form fieldset div { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
 .clinical-form .errorlist { color: #b50909; }
 .clinical-form .clinical-button + a { margin-inline-start: .75rem; }
+
+.visit-content { max-width: 61rem; }
+.visit-form { max-width: none; margin-block: 1rem; }
+.clinical-form.visit-form textarea { width: 100%; }
+.visit-form button + button { margin-inline-start: .5rem; }
+.visit-status { padding: 1rem; background: #f0f0f0; }
+.visit-status p { margin: .25rem 0 0; }
+.visit-snapshot dl { margin: 0; }
+.visit-snapshot dt { font-weight: 600; }
+.visit-snapshot dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.visit-snapshot dd + dt { margin-top: 1rem; }
+.visit-codes { margin-block: 1.25rem; }
+.visit-codes summary { color: #005ea2; cursor: pointer; }

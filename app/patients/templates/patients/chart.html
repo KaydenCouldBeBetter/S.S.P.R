@@ -34,7 +34,16 @@
                     {% endfor %}
                 </section>
                 <section class="card">
-                    <h2>Last signed visit{% if note %} · {{ note.0.CheckInAt|date:"m/d/Y" }}{% endif %}</h2>
+                    <div class="card-title">
+                        <h2>Last signed visit{% if note %} · {{ note.0.CheckInAt|date:"m/d/Y" }}{% endif %}</h2>
+                        {% if note %}
+                            <form method="post" action="{% url 'patients:visits' handle %}" class="row-actions">
+                                {% csrf_token %}
+                                <input type="hidden" name="encounter_id" value="{{ note.0.EncounterId }}">
+                                <button>Open note</button>
+                            </form>
+                        {% endif %}
+                    </div>
                     {% for visit in note %}
                         {% if visit.Assessment %}<p><strong>Assessment:</strong> {{ visit.Assessment|linebreaksbr }}</p>{% endif %}
                         {% if visit.PlanText %}<p><strong>Plan:</strong> {{ visit.PlanText|linebreaksbr }}</p>{% endif %}

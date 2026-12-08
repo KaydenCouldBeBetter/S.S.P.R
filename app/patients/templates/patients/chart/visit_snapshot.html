@@ -1,0 +1,11 @@
+<section class="card visit-snapshot" aria-label="Saved visit note">
+    <dl>
+        <dt>Visit note</dt><dd>{{ visit_note.NoteText|default:"—"|linebreaksbr }}</dd>
+        <dt>Assessment</dt><dd>{{ visit_note.Assessment|default:"—"|linebreaksbr }}</dd>
+        <dt>Plan</dt><dd>{{ visit_note.PlanText|default:"—"|linebreaksbr }}</dd>
+        <dt>Diagnosis codes</dt>
+        <dd>{% for diagnosis in diagnoses %}
+            {{ diagnosis.Sequence }}. {{ diagnosis.DiagnosisCode }} {{ diagnosis.Description }}{% if not forloop.last %} · {% endif %}
+        {% empty %}None recorded.{% endfor %}</dd>
+    </dl>
+</section>
