@@ -659,6 +659,8 @@ for key, value in (
 ):
     fails(f"invalid {key} is rejected", 50006, manager, settings_save, ExpectedVersion=version,
           Settings=json.dumps(updated | {key: value}))
+fails("a diastolic goal at or above the systolic goal is rejected", 50006, manager, settings_save,
+      ExpectedVersion=version, Settings=json.dumps(updated | {"BpGoalSystolic": "120", "BpGoalDiastolic": "120"}))
 for details in (
     json.dumps({k: v for k, v in updated.items() if k != "PracticeName"} | {"OtherKey": "x"}),
     json.dumps(updated)[:-1] + ', "PracticeName": "duplicate"}',

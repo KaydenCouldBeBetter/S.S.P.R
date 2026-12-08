@@ -65,6 +65,7 @@ class PracticeSettingsTests(SimpleTestCase):
                 {"OtherSetting": "value"}, {"PracticeName": "🎵" * 61}, {"PracticeName": "Synthetic\0Name"},
                 {"OfficeOpen": time(18)}, {"OfficeOpen": time(8, 0, 1)}, {"FollowUpMonths": 0},
                 {"BpGoalDiastolic": 141}, {"BpGoalSystolic": 301}, {"BpGoalDiastolic": True},
+                {"BpGoalSystolic": 89}, {"BpGoalSystolic": 201}, {"BpGoalDiastolic": 49}, {"BpGoalDiastolic": 131},
             ):
                 with self.subTest(changes=changes):
                     with self.assertRaises(service.SettingsInvalid):
@@ -82,6 +83,17 @@ class PracticeSettingsTests(SimpleTestCase):
         }, zones=zones)
         self.assertFalse(form.is_valid())
         self.assertEqual(set(form.errors), {"TimeZone", "OfficeClose", "BpGoalDiastolic"})
+
+    def test_form_accepts_the_rpt2_goal_limits_and_refuses_values_beyond_them(self):
+        data = _VALUES | {"version": self.version.hex(), "OfficeOpen": "08:00", "OfficeClose": "17:00"}
+        zones = [_VALUES["TimeZone"]]
+        for systolic, diastolic in ((90, 50), (200, 130)):
+            with self.subTest(goal=(systolic, diastolic)):
+                form = PracticeSettingsForm(data | {"BpGoalSystolic": systolic, "BpGoalDiastolic": diastolic}, zones=zones)
+                self.assertTrue(form.is_valid(), form.errors)
+        for field, value in (("BpGoalSystolic", 89), ("BpGoalSystolic", 201), ("BpGoalDiastolic", 49), ("BpGoalDiastolic", 131)):
+            with self.subTest(field=field, value=value):
+                self.assertEqual(set(PracticeSettingsForm(data | {field: value}, zones=zones).errors), {field})
 
     def test_bad_database_result_is_unavailable(self):
         with patch.object(service, "_execute", return_value=([(self.version,)], [], [], [], [])):
