@@ -80,7 +80,7 @@ def _report_view(report):
     def decorate(view):
         @csrf_protect
         def protected(request, *args, **kwargs):
-            selection.drop_legacy(request.session)
+            selection.tidy(request.session)
             try:
                 return view(request, *args, **kwargs)
             except (service.ReportDenied, service.ReportNotFound, service.ReportInvalid,
@@ -293,8 +293,7 @@ def _patient_picker(request, report):
     if action == "find":
         if form.is_valid():
             results = service.find_patients(request.user, **form.cleaned_data, client_ip=client_ip(request))
-            for row in results:
-                row["offer"] = selection.offer_token(request, report.code, row)
+            selection.offer_tokens(request, report.code, results)
         else:
             status = 400
     return render(request, "reports/patient_picker.html", _context(
@@ -343,8 +342,7 @@ def access_by_user(request):
         return render(request, "reports/access_by_user.html", _context(request, report, form=form), status=400)
     patients, totals = service.access_by_user(request.user, **form.cleaned_data, client_ip=client_ip(request))
     # A patient name in these rows can open RPT-6 for that patient without a second lookup.
-    for row in patients:
-        row["offer"] = selection.offer_token(request, service.ACCESS_BY_PATIENT.code, row)
+    selection.offer_tokens(request, service.ACCESS_BY_PATIENT.code, patients)
     summary = {
         "views": sum(row["Actions"] for row in totals if row["EventType"] == "View"),
         "changes": sum(row["Actions"] for row in totals if row["EventType"] in ("Create", "Update")),
@@ -355,7 +353,8 @@ def access_by_user(request):
     staff_name = dict(form.fields["staff_user_id"].choices).get(form.cleaned_data["staff_user_id"], "")
     return render(request, "reports/access_by_user.html", _context(
         request, report, form=form, rows=patients, totals=totals, summary=summary, ran=True,
-        filters=form.cleaned_data, staff_name=staff_name,
+        filters=form.cleaned_data, staff_name=staff_name, linked=selection.MAX_LIVE_OFFERS,
+        unlinked=sum(row["offer"] is None for row in patients),
     ))
 
 

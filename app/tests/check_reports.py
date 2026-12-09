@@ -334,8 +334,10 @@ check(found.status_code == 200 and last_name.encode() in found.content
       "the Practice Manager finds the patient by name and birth date through the audited lookup")
 offer = offer_of(found)
 check(manager.post(access_url, action="choose", patient_id=follow_up_id).status_code == 400
-      and manager.post(access_url, action="choose", offer=offer[:-2] + "xx").status_code == 400,
-      "a patient without a valid signed offer from the lookup cannot be chosen")
+      and manager.post(access_url, action="choose", offer=offer[:-2] + "!!").status_code == 400,
+      "a patient without a live offer from the lookup cannot be chosen")
+check(re.fullmatch(r"[-\w]{24}", offer) and last_name not in offer and birth_date.strftime("%m/%d/%Y") not in offer,
+      "the page carries only a random offer ID, not the patient's name or birth date")
 chosen = manager.post(access_url, action="choose", offer=offer)
 check(chosen.status_code == 302 and re.fullmatch(r"/reports/access-by-patient/[-\w]{24}/", chosen.url),
       "the chosen patient travels as an opaque session handle")
@@ -348,9 +350,9 @@ check(len(logged) == 1 and logged[0][:4] == ("ReportRun", "Success", "RPT-6", pa
       "RPT-6 records the review with the patient")
 check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-6 page under five seconds ({elapsed:.3f} s)")
 replayed = manager.post(access_url, action="choose", offer=offer)
-check(replayed.status_code == 302 and replayed.url != chosen.url,
-      "replaying an offer in the same session only re-selects the patient it offered")
-chosen = replayed
+check(replayed.status_code == 400 and last_name.encode() not in replayed.content
+      and manager.get(chosen.url).status_code == 200,
+      "a used offer is refused without patient data and the earlier choice stands")
 
 # A second authorized session cannot reuse the first session's handle or offer.
 other_manager = Session(Role.PRACTICE_MANAGER)
@@ -364,6 +366,8 @@ replayed_offer = offer_of(manager.post(access_url, action="find", last_name_pref
                                        date_of_birth=birth_date.isoformat()))
 check(other_manager.post(access_url, action="choose", offer=replayed_offer).status_code == 400,
       "another session cannot choose with this session's offer")
+chosen = manager.post(access_url, action="choose", offer=replayed_offer)
+check(chosen.status_code == 302, "the other session's attempt does not use up the offer")
 manager.get(access_url)
 check(manager.get(chosen.url).status_code == 200, "opening the search page does not retire the handle")
 check(manager.client.post(access_url, {"action": "change"}).status_code == 403
