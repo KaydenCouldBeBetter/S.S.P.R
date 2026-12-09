@@ -1,0 +1,24 @@
+main { max-width: 72rem; }
+.app-bar [aria-current=page] { text-decoration-color: #d9e8f6; text-decoration-thickness: .2rem; }
+.worklist-title, .worklist-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem 1rem;
+}
+.worklist-title { justify-content: space-between; align-items: center; }
+.worklist-title h1 { margin-top: 0; }
+.worklist-filter { align-items: end; }
+.worklist-filter div { margin: 0; }
+.worklist-filter select { width: min(16rem, 100%); }
+.worklist-filter button { color: var(--primary); background: #fff; border: 2px solid var(--primary); }
+#queue-order { color: var(--muted); font-size: .9375rem; }
+.signed-visit { background: #f0f0f0; color: var(--muted); }
+.open-worklist-chart {
+    padding: 0;
+    background: transparent;
+    color: var(--primary);
+    font-weight: 400;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: .16em;
+}

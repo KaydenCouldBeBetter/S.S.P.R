@@ -15,6 +15,7 @@ from django.utils.connection import ConnectionDoesNotExist
 from django.views.decorators.debug import sensitive_variables
 
 from accounts.models import Role, StaffUser
+from clinical.amendments import DENIAL_GROUNDS
 from patients import service as patient_search
 
 _ALIASES = {
@@ -450,6 +451,10 @@ def patient_export(actor, *, patient_id, client_ip=None):
     record = dict(zip(EXPORT_SECTIONS, tables))
     if len(record["patient"]) != 1 or record["patient"][0]["PatientId"] != patient_id:
         raise ReportUnavailable(_UNAVAILABLE)
+    for row in record["amendments"]:
+        # Show the denial ground in words, as the chart does, not as its stored code.
+        if row.get("DenialReason"):
+            row["DenialLabel"] = DENIAL_GROUNDS.get(row["DenialReason"], row["DenialReason"])
     return record
 
 

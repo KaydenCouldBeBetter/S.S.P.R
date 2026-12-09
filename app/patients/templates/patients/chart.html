@@ -3,6 +3,7 @@
 {% if section == "summary" %}
     {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
     {% include "patients/chart/flags.html" with raise_view="patients:raise_flag" resolve_view="patients:resolve_flag" %}
+    {% if not is_ma %}<p><a href="{% url 'patients:chart_amendments' handle %}">Chart amendments</a></p>{% endif %}
     <div class="chart-grid">
         <div class="card-column">
             {% include "patients/chart/allergies.html" %}

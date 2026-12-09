@@ -1,0 +1,53 @@
+{% extends "staff/base.html" %}
+{% load static tz reports_nav %}
+{% block title %}Today{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'patients/worklist.css' %}">{% endblock %}
+{% block navigation %}
+    <a href="{% url 'patients:today' %}" aria-current="page">Today</a>
+    <a href="{% url 'patients:search' %}">Patient search</a>
+    {% if request.user|has_reports %}<a href="{% url 'reports:index' %}">Reports</a>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="worklist-title">
+    <h1>Today · {{ practice_date|date:"l, m/d/Y" }}</h1>
+    <a href="{% url 'patients:today' %}{% if mine_only %}?scope=mine{% endif %}">Refresh list</a>
+</div>
+{% if provider %}
+    <form class="worklist-filter" method="get" action="{% url 'patients:today' %}">
+        <div>
+            <label for="worklist-scope">Provider</label>
+            <select name="scope" id="worklist-scope">
+                <option value="all"{% if not mine_only %} selected{% endif %}>All providers</option>
+                <option value="mine"{% if mine_only %} selected{% endif %}>My patients</option>
+            </select>
+        </div>
+        <button type="submit">Show</button>
+    </form>
+{% endif %}
+{% if rows %}
+    <p id="queue-order">{{ rows|length }} visit{{ rows|pluralize }} today. Waiting patients first, oldest check-in first.</p>
+    <div class="table-scroll" role="region" aria-label="Today's visits" tabindex="0">
+        <table aria-describedby="queue-order">
+            <thead><tr>
+                <th scope="col">Checked in</th><th scope="col">Patient</th><th scope="col">DOB (age)</th>
+                <th scope="col">MRN</th><th scope="col">Provider</th><th scope="col">Status</th><th scope="col">Waiting</th>
+            </tr></thead>
+            <tbody>{% localtime off %}{% for row in rows %}
+                <tr{% if row.Status == "Signed" %} class="signed-visit"{% endif %}>
+                    <td>{{ row.CheckInLocal|date:"g:i A" }}</td>
+                    <td><form action="{% url 'patients:open_chart' %}" method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="patient_id" value="{{ row.PatientId }}">
+                        <button class="open-worklist-chart" type="submit">{{ row.LastName }}, {{ row.FirstName }}{% if row.MiddleName %} {{ row.MiddleName }}{% endif %}</button>
+                    </form></td>
+                    <td>{{ row.DateOfBirth|date:"m/d/Y" }} ({{ row.Age }})</td>
+                    <td>{{ row.MRN }}</td><td>{{ row.ProviderName }}</td><td>{{ row.StatusLabel }}</td>
+                    <td>{% if row.MinutesWaiting is not None %}{{ row.MinutesWaiting }} min{% else %}—{% endif %}</td>
+                </tr>
+            {% endfor %}{% endlocaltime %}</tbody>
+        </table>
+    </div>
+{% else %}
+    <p>No check-ins for today{% if mine_only %} assigned to you{% endif %}.</p>
+{% endif %}
+{% endblock %}

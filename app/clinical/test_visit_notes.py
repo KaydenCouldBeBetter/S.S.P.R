@@ -58,6 +58,7 @@ class VisitNoteContractTests(SimpleTestCase):
         self.enterContext(patch.object(visit_views, "_visit_context", return_value={
             "visit_note": {}, "diagnoses": [], "can_edit_note": False, "can_append": True,
         }))
+        self.enterContext(patch.object(visit_views.amendments, "list_amendments", return_value=[]))
         self.enterContext(patch("clinical.intake.get_intake", return_value={}))
         issue = self.enterContext(patch.object(visit_views, "_issue", return_value="fresh-receipt"))
         render = self.enterContext(patch.object(visit_views, "render"))

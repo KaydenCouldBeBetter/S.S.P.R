@@ -27,6 +27,7 @@ django.setup()
 from django.db import DatabaseError, connections, transaction  # noqa: E402
 
 from accounts.models import StaffUser  # noqa: E402
+from check_amendments_worklist import run_checks as run_amendments_worklist_checks  # noqa: E402
 
 failures = 0
 exercised = set()
@@ -892,6 +893,9 @@ succeeds("restore the original goals", manager, settings_save,
          ExpectedVersion=bytes(current[0][0]["SettingsVersion"]), Settings=json.dumps(settings))
 
 # --- Coverage ---------------------------------------------------------------------------------
+run_amendments_worklist_checks(query=query, audit_mark=audit_mark, audit_since=audit_since, succeeds=succeeds,
+                              fails=fails, denied_and_logged=denied_and_logged, report=report, staff=staff,
+                              patient=patient, other=other, encounter=encounter)
 every = {r["name"] for r in query("SELECT SCHEMA_NAME(schema_id) + '.' + name AS name FROM sys.procedures "
                                   "WHERE schema_id IN (SCHEMA_ID('api'), SCHEMA_ID('rpt'))")}
 report(every == exercised, f"all {len(every)} api and rpt procedures were exercised",

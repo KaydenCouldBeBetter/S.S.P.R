@@ -205,6 +205,16 @@ Rebuilds in the required order and, on the test database, runs the tests and sto
 - `api` procedures raise if `@@TRANCOUNT > 0`, so a denial audit row can't be rolled back by a caller.
 - Django's `accounts` app sets `default_auto_field = AutoField`, so `web.StaffUser.id` is `int`.
 
+### `35` and `52` · Amendments and Today
+
+US-21 appends a final amendment decision and audits its generated ID. US-27
+returns the practice date and a queue projection after the count-only audit
+commits. The grant file limits both contracts to their role matrix.
+`tests/t10_permissions.sql` checks the grants and execution. The setup suite
+runs `app/tests/check_amendments_worklist.py` through `check_api.py`,
+covering denied roles, input validation, original note history and queue
+scope. See [the contracts and role walkthrough](../docs/amendments-worklist.md).
+
 ### Encounter intake and reconciliation flags
 
 `36_api_intake_flags.sql` and `51_grants_intake_flags.sql` add the US-12 and
