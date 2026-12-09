@@ -15,6 +15,12 @@
     {% if can_take_over %}
         <p><a href="{% url 'patients:visit_takeover' handle visit %}">Take over this visit</a></p>
     {% endif %}
+    {% if intake.ChiefComplaint or intake.IntakeNotes %}
+        <section class="card" aria-labelledby="visit-intake">
+            <h3 id="visit-intake">Intake</h3>
+            {% include "patients/chart/intake_snapshot.html" %}
+        </section>
+    {% endif %}
     {% if note_form %}
         <form method="post" class="clinical-form visit-form">
             {% csrf_token %}

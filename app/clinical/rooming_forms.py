@@ -5,7 +5,9 @@ from decimal import Decimal
 
 from django import forms
 
+from . import intake, vitals
 from .blood_pressure import BloodPressureFlag, high_blood_pressure_flag
+from .list_forms import ClinicalText
 
 PREGNANT = "pregnant"
 NONPREGNANT = "nonpregnant"
@@ -100,3 +102,23 @@ class VitalsEntryForm(forms.Form):
 class MarkErrorForm(forms.Form):
     vitals_id = forms.IntegerField(min_value=1, max_value=2_147_483_647, widget=forms.HiddenInput)
     reason = forms.CharField(max_length=200, label="Reason")
+
+
+class IntakeForm(forms.Form):
+    """Preserve the period token separately from the optional intake answers."""
+
+    encounter_id = forms.IntegerField(min_value=1, max_value=2_147_483_647, widget=forms.HiddenInput)
+    row_version = forms.CharField(widget=forms.HiddenInput)
+    chief_complaint = ClinicalText(
+        label="Chief complaint", max_length=intake.CHIEF_COMPLAINT_LIMIT, help_text="In the patient’s words",
+    )
+    intake_notes = ClinicalText(
+        label="Intake notes (optional)", max_length=intake.INTAKE_NOTES_LIMIT, required=False,
+        widget=forms.Textarea(attrs={"rows": 4}),
+    )
+
+    def clean_row_version(self):
+        try:
+            return intake.clean_version(self.cleaned_data["row_version"])
+        except vitals.VitalsInvalid:
+            raise forms.ValidationError("Reload the encounter before saving intake.") from None

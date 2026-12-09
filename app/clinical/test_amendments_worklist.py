@@ -185,6 +185,7 @@ class AmendmentWorklistViews(SimpleTestCase):
         note = {"ProviderStaffUserId": 9, "Status": "Signed", "CheckInAt": _AT, "SignedAt": _AT,
                 "NoteText": "Synthetic original note"}
         self.enterContext(patch.object(visit_notes, "read_visit", return_value=({}, note, [], [])))
+        self.enterContext(patch("clinical.intake.get_intake", return_value={}))
         entry = {"EncounterId": 7, "Decision": "Accepted", "AmendmentText": "Synthetic linked correction",
                  "RequestedOn": _TODAY, "RequestedBy": "Synthetic requester", "TargetDescription": "Assessment",
                  "RecordedAtUtc": _AT, "RecordedBy": "Synthetic Provider"}

@@ -1,0 +1,19 @@
+.flag-panel {
+    padding: .875rem 1.25rem;
+    margin-block: 1rem 1.5rem;
+    border: 1px solid #e6d49c;
+    border-left: .3rem solid #ae7100;
+    background: #fff8e2;
+    overflow-wrap: anywhere;
+}
+.flag-panel .card-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem 1rem; }
+.flag-panel h2 { margin: 0; font-size: 1.2rem; }
+.flag-panel .entries { list-style: none; padding: 0; }
+.flag-panel .flag-entry { padding: .625rem 0; border-top: 1px solid #e6d49c; }
+.flag-panel p { margin: .35rem 0; }
+.flag-panel .stamp { color: #565c65; font-size: .875rem; }
+.flag-panel summary { color: #005ea2; cursor: pointer; }
+.flag-panel textarea { display: block; box-sizing: border-box; width: min(100%, 30rem); margin-bottom: .5rem; padding: .45rem; font: inherit; }
+.flag-form fieldset div { display: block; }
+.flag-form fieldset label { display: block; margin-top: .35rem; font-weight: 400; }
+.clinical-form.flag-form textarea { width: 100%; }

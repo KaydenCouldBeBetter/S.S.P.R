@@ -40,8 +40,14 @@
         {% include "patients/chart/list_form.html" with form=entry_form %}
     {% endif %}
 {% else %}
+    {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
     <div class="card-title">
         <h2>{{ title }}</h2>
+        {% if section == "medications" %}
+            <a href="{% url 'patients:flag_medication' handle %}">Flag a difference</a>
+        {% else %}
+            <a href="{% url 'patients:flag_allergy' handle %}">Flag a difference</a>
+        {% endif %}
         {% if can_write and section == "medications" %}
             <form method="post">
                 {% csrf_token %}

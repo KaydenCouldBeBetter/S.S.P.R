@@ -262,15 +262,21 @@ check(summary.status_code == 200 and b"Synthetic private visit note" in summary.
       and "no-store" in summary["Cache-Control"],
       "Provider chart shows the signed note, linked vitals and a private response")
 check(elapsed < 2, f"Provider chart response under two seconds ({elapsed:.3f} s)")
-check(events(web_provider)[len(before):] == [("View", "Success", "PatientSummary", patient_id, None, None)],
-      "Provider chart writes one patient summary ledger entry")
+check(events(web_provider)[len(before):] == [
+          ("View", "Success", "PatientSummary", patient_id, None, None),
+          ("View", "Success", "ReconciliationFlag", patient_id, None, None),
+      ],
+      "Provider chart audits both the summary and open flag list")
 before = events(web_ma)
 ma_handle = room.rstrip("/").rsplit("/", 1)[1]
 ma_summary = ma_client.get(reverse("patients:chart_summary", args=[ma_handle]))
 check(ma_summary.status_code == 200 and b"Synthetic plan" in ma_summary.content
       and b"Synthetic private visit note" not in ma_summary.content
       and b"Synthetic assessment" not in ma_summary.content
-      and events(web_ma)[len(before):] == [("View", "Success", "RoomingView", patient_id, None, None)],
+      and events(web_ma)[len(before):] == [
+          ("View", "Success", "RoomingView", patient_id, None, None),
+          ("View", "Success", "ReconciliationFlag", patient_id, None, None),
+      ],
       "MA chart uses the restricted projection and audits the view")
 
 web_nurse, nurse_client = sign_in(Role.NURSE)
@@ -284,7 +290,10 @@ check(nurse_client.get(chart_url).status_code == 404 and events(web_nurse) == be
       "a handle from another login does not disclose patient data")
 nurse_chart = nurse_client.get(nurse_selection.url)
 check(nurse_chart.status_code == 200 and b"Synthetic private visit note" in nurse_chart.content
-      and events(web_nurse)[len(before):] == [("View", "Success", "PatientSummary", patient_id, None, None)],
+      and events(web_nurse)[len(before):] == [
+          ("View", "Success", "PatientSummary", patient_id, None, None),
+          ("View", "Success", "ReconciliationFlag", patient_id, None, None),
+      ],
       "Nurse can see the signed note through their own audited chart")
 medications = nurse_client.get(nurse_selection.url + "medications/")
 check(medications.status_code == 200 and b"Current medications" in medications.content
@@ -295,3 +304,83 @@ before = events(web_billing)
 check(billing_client.get(chart_url).status_code == 403
       and events(web_billing)[len(before):] == [("AccessDenied", "Denied", "PatientChart", None, None, None)],
       "Billing chart denial writes one patient-free event")
+
+
+# --- US-12 and US-13 through the normal MFA-gated workspace routes -----------------------------
+# Enke might ask whether an MA's flag updates the chart lists. The form writes
+# its own ledger object and the nurse can resolve it independently.
+def select_intake(client, room_url):
+    selection = post(client, room_url, action="select_intake", encounter_id=encounter_id)
+    check(selection.status_code == 302 and selection.url == room_url,
+          "selects intake through a POST and redirects to the opaque rooming URL")
+    return client.get(room_url)
+
+
+def intake_values(client, room_url):
+    response = select_intake(client, room_url)
+    version = re.search(rb'name="row_version" value="([0-9T:.-]+)"', response.content)
+    check(response.status_code == 200 and version is not None, "rooming form carries the exact intake token")
+    return {"action": "save_intake", "encounter_id": encounter_id, "row_version": version[1].decode()}
+
+
+submitted = {**intake_values(ma_client, room), "chief_complaint": "Synthetic intake complaint",
+             "intake_notes": "Synthetic intake answers"}
+before = events(web_ma)
+saved = post(ma_client, room, **submitted)
+check(saved.status_code == 302 and saved.url == room, "MA saves intake and returns to the opaque rooming URL")
+stale = post(ma_client, room, **(submitted | {"intake_notes": "Synthetic stale edits"}))
+check(stale.status_code == 409
+      and all(text in stale.content for text in (b"Currently saved", b"Synthetic intake answers",
+                                                b"Your draft", b"Synthetic stale edits", b"Save my changes"))
+      and b"?encounter=" not in stale.content
+      and [row for row in events(web_ma)[len(before):] if row[0] == "Update"] ==
+      [("Update", "Success", "Encounter", patient_id, encounter_id, None)],
+      "stale intake shows saved and typed values without another write or an encounter query parameter")
+provider_intake = select_intake(provider_client, provider_room)
+check(b"Synthetic intake complaint" in provider_intake.content and b"Synthetic intake answers" in provider_intake.content
+      and b"Save intake" not in provider_intake.content, "Provider sees both saved intake fields in read-only rooming")
+visit_list = reverse("patients:visits", args=[provider_handle])
+visit = post(provider_client, visit_list, encounter_id=encounter_id)
+check(visit.status_code == 302 and b"Synthetic intake complaint" in provider_client.get(visit.url).content,
+      "Provider sees the chief complaint on the normal visit detail page")
+before = events(web_provider)
+check(post(provider_client, provider_room, **submitted).status_code == 403 and events(web_provider)[len(before):] ==
+      [("AccessDenied", "Denied", "Encounter", None, None, None)], "Provider intake POST is refused and audited")
+nurse_handle = nurse_selection.url.rstrip("/").rsplit("/", 1)[1]
+nurse_room = reverse("patients:rooming", args=[nurse_handle])
+check(post(nurse_client, nurse_room, **(submitted | intake_values(nurse_client, nurse_room) |
+                                       {"intake_notes": "Synthetic nurse clarification"})).status_code == 302,
+      "Nurse updates intake with the current token")
+
+medication_id = query(
+    "INSERT clinical.Medication (PatientId, DrugName, DoseAmount, DoseUnit, Route, Frequency, ModifiedByStaffUserId) "
+    "OUTPUT inserted.MedicationId VALUES (%s, N'Synthetic linked drug', 5, 'mg', 'Oral', N'Daily', %s)",
+    patient_id, provider.pk,
+)[0][0]
+raise_url = reverse("patients:rooming_raise_flag", args=[ma_handle])
+flag_data = {"flag_type": "Medication", "item": f"Medication:{medication_id}",
+             "note": "Synthetic discrepancy", "encounter_id": encounter_id}
+flag_form = ma_client.get(raise_url)
+check(flag_form.status_code == 200 and b"Synthetic linked drug 5 mg Oral, Daily" in flag_form.content,
+      "flag form identifies the current medication by name and dose")
+check(ma_client.post(raise_url, flag_data).status_code == 403,
+      "flag form requires CSRF before creating a flag")
+before = events(web_ma)
+check(post(ma_client, raise_url, **flag_data).status_code == 302, "MA sends a flag linked to the encounter and medication")
+created = [row for row in events(web_ma)[len(before):] if row[0] == "Create"]
+check(len(created) == 1 and created[0][:4] == ("Create", "Success", "ReconciliationFlag", patient_id)
+      and created[0][5] is None, "flag creation audits the generated ID without free text")
+flag_id = created[0][4]
+ma_page = ma_client.get(room)
+nurse_page = nurse_client.get(nurse_selection.url)
+check(b"Synthetic discrepancy" in ma_page.content and b"Resolve flag" not in ma_page.content
+      and b"Synthetic discrepancy" in nurse_page.content and b"Resolve flag" in nurse_page.content,
+      "open flag appears in rooming and chart with role-appropriate actions")
+resolution = {"flag_id": flag_id, "resolution_note": "Synthetic resolution"}
+before = events(web_ma)
+check(post(ma_client, reverse("patients:rooming_resolve_flag", args=[ma_handle]), **resolution).status_code == 403
+      and events(web_ma)[len(before):] == [("AccessDenied", "Denied", "ReconciliationFlag", None, None, None)],
+      "MA resolution POST is refused and audited")
+check(post(nurse_client, reverse("patients:resolve_flag", args=[nurse_handle]), **resolution).status_code == 302
+      and b"Synthetic discrepancy" not in nurse_client.get(nurse_selection.url).content
+      and b"Synthetic discrepancy" not in ma_client.get(room).content, "resolved flag leaves both open panels")
