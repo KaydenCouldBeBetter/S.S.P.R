@@ -14,7 +14,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from accounts.models import Role
 from patients.views import PatientSearchExceptionFilter
 
-from . import chart, patient_workspace, vitals
+from . import chart, flags, patient_workspace, vitals
 
 _TABS = {
     "summary": "Summary",
@@ -72,15 +72,21 @@ def chart_workspace(request, handle, section="summary"):
     patient_id = patient_workspace.selected_patient(request.session, handle)
     if patient_id is None or section not in _TABS:
         return _response(_NOT_FOUND, 404)
+    context = {}
     try:
         sections = chart.read_chart(request.user, patient_id=patient_id)
+        if section == "summary":
+            context = {
+                "open_flags": flags.list_flags(request.user, patient_id=patient_id),
+                "can_resolve_flags": request.user.role_code in flags.RESOLVE_ROLES,
+            }
     except vitals.VitalsNotFound:
         return _response(_NOT_FOUND, 404)
     except vitals.VitalsDenied:
         return _response(_DENIED, 403)
     except (vitals.VitalsUnavailable, vitals.VitalsInvalid):
         return _response(_UNAVAILABLE, 503)
-    return render(request, "patients/chart.html", chart_context(request, handle, section, sections))
+    return render(request, "patients/chart.html", {**chart_context(request, handle, section, sections), **context})
 
 
 def chart_context(request, handle, section, sections):

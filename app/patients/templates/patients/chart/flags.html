@@ -1,0 +1,33 @@
+<section class="flag-panel" aria-labelledby="reconciliation-flags">
+    <div class="card-title">
+        <h2 id="reconciliation-flags">Reconciliation flags</h2>
+        <a href="{% url raise_view handle %}">Flag a difference</a>
+    </div>
+    {% if open_flags %}
+        <ul class="entries">
+            {% for flag in open_flags %}
+                <li class="flag-entry">
+                    <strong>{{ flag.FlagType }}{% if flag.LinkedItemName %} · {{ flag.LinkedItemName }}{% endif %}</strong>
+                    <p>{{ flag.Note|linebreaksbr }}</p>
+                    <p class="stamp">Raised {{ flag.RaisedAtUtc|date:"m/d/Y H:i" }} UTC by {{ flag.RaisedByName }}</p>
+                    {% if can_resolve_flags %}
+                        <details>
+                            <summary>Resolve flag</summary>
+                            <form method="post" action="{% url resolve_view handle %}" class="clinical-form" autocomplete="off">
+                                {% csrf_token %}
+                                <input type="hidden" name="flag_id" value="{{ flag.FlagId }}">
+                                <div>
+                                    <label for="resolution-{{ flag.FlagId }}">Resolution note</label>
+                                    <textarea id="resolution-{{ flag.FlagId }}" name="resolution_note" rows="2" maxlength="500" required></textarea>
+                                </div>
+                                <button class="clinical-button secondary">Resolve flag</button>
+                            </form>
+                        </details>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>No open flags.</p>
+    {% endif %}
+</section>

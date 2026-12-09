@@ -301,8 +301,73 @@ for status in ("InProgress", "Signed"):
                     "VALUES (%s, %s, %s, %s, CASE WHEN %s = 'Signed' THEN SYSUTCDATETIME() END, "
                     "CASE WHEN %s = 'Signed' THEN %s END, %s)",
                     [other, doctor[1], desk[1], status, status, status, doctor[1], desk[1]])[0]["EncounterId"]
+    if status == "InProgress":
+        in_progress_visit = blocked
     fails(f"an encounter in {status} cannot be cancelled by Front Desk", 50005, desk, cancel_proc,
           **(cancel | {"EncounterId": blocked}))
+
+# --- Encounter intake (US-12) -----------------------------------------------------------------
+# Enke might ask why the provider cannot overwrite intake. The role may view the
+# exact encounter snapshot, while the save grant and actor check belong to rooming roles.
+get_intake = "usp_Intake_Get"
+save_intake = "usp_Intake_Save"
+for alias, actor_id in (desk, billing, manager, ("rt_sysadmin", staff("itcontract"))):
+    fails(f"{alias} has no intake access", 229, (alias, actor_id), get_intake, EncounterId=encounter)
+    denied_and_logged(f"{alias}'s intake refusal is durable", (ma[0], actor_id), get_intake, EncounterId=encounter)
+
+results, _ = succeeds("MA reads current intake", ma, get_intake, EncounterId=encounter)
+initial = results[0][0]
+submitted = {
+    "EncounterId": encounter, "RowVersion": initial["RowVersion"].isoformat(timespec="milliseconds"),
+    "ChiefComplaint": "Synthetic first complaint", "IntakeNotes": "Synthetic first intake note",
+}
+fails("a Provider cannot save intake", 229, doctor, save_intake, **submitted)
+denied_and_logged("the intake save guard denies a Provider actor", (ma[0], doctor[1]), save_intake, **submitted)
+mark = audit_mark()
+succeeds("MA saves roomed encounter intake", ma, save_intake, **submitted)
+fails("the first intake token is now stale", 50004, ma, save_intake, **submitted)
+rows = audit_since(mark)
+report(len(rows) == 1 and all(rows[0][key] == value for key, value in {
+    "StaffUserId": ma[1], "EventType": "Update", "ObjectType": "Encounter", "ObjectId": encounter,
+    "PatientId": patient, "Outcome": "Success", "Detail": None,
+}.items()), "intake writes one minimal update event across save and stale rejection")
+mark = audit_mark()
+results, _ = succeeds("Provider reads the saved intake", doctor, get_intake, EncounterId=encounter)
+record = results[0][0]
+rows = audit_since(mark)
+report(tuple(record) == ("EncounterId", "PatientId", "Status", "ChiefComplaint", "IntakeNotes", "RowVersion")
+       and record["ChiefComplaint"] == submitted["ChiefComplaint"] and record["IntakeNotes"] == submitted["IntakeNotes"]
+       and record["RowVersion"] > initial["RowVersion"]
+       and len(rows) == 1 and (rows[0]["EventType"], rows[0]["ObjectType"], rows[0]["Detail"]) ==
+       ("View", "Encounter", None), "Provider projection returns the intake and an advanced token after a minimal view event")
+updated = submitted | {
+    "RowVersion": record["RowVersion"].isoformat(timespec="milliseconds"),
+    "IntakeNotes": "Synthetic clarification", "ChangeReason": "Synthetic patient clarification",
+}
+succeeds("Nurse can update intake with the fresh token", nurse, save_intake, **updated)
+history = query("SELECT ChiefComplaint, IntakeNotes, ModifiedByStaffUserId FROM history.Encounter "
+                "WHERE EncounterId = %s AND IntakeNotes IS NOT NULL", [encounter])
+current = query("SELECT IntakeNotes, ChangeReason, ModifiedByStaffUserId FROM clinical.Encounter WHERE EncounterId = %s",
+                [encounter])
+report(history == [{"ChiefComplaint": submitted["ChiefComplaint"], "IntakeNotes": submitted["IntakeNotes"],
+                    "ModifiedByStaffUserId": ma[1]}]
+       and current == [{"IntakeNotes": updated["IntakeNotes"], "ChangeReason": updated["ChangeReason"],
+                        "ModifiedByStaffUserId": nurse[1]}], "intake retains the prior text and records the modifier")
+
+closed_visits = query("SELECT EncounterId, Status, ValidFrom FROM clinical.Encounter WHERE PatientId = %s "
+                      "AND EncounterId IN (%s, %s, %s)", [other, cancellable, in_progress_visit, blocked])
+report({visit["Status"] for visit in closed_visits} == {"InProgress", "Signed", "Cancelled"},
+       "closed intake fixtures cover each disallowed state")
+mark = audit_mark()
+for visit in closed_visits:
+    fails(f"{visit['Status']} intake cannot be saved", 50005, nurse, save_intake,
+          **(submitted | {"EncounterId": visit["EncounterId"],
+                          "RowVersion": visit["ValidFrom"].isoformat(timespec="milliseconds")}))
+fails("intake rejects text wider than SQL permits", 50006, ma, save_intake,
+      **(submitted | {"IntakeNotes": "x" * 2001}))
+with transaction.atomic(using=ma[0]):
+    fails("intake refuses a caller transaction", 50002, ma, save_intake, **submitted)
+report(not audit_since(mark), "closed-state, invalid and caller-transaction intake refusals commit no ledger rows")
 
 # The web app leaves an encounter in CheckedIn while care is recorded, so recorded work must block cancellation.
 def checked_in_visit():
@@ -467,6 +532,89 @@ version = bytes(sets[0][0]["RowVer"])
 resolve = dict(PatientId=patient, ProblemId=problem, DiagnosisCode="I10", OnsetDate=date(2024, 3, 1), Status="Resolved")
 succeeds("a Provider resolves it", doctor, "usp_Problem_Save", RowVer=version, **resolve)
 fails("a stale problem save is rejected", 50004, doctor, "usp_Problem_Save", RowVer=version, **resolve)
+
+# --- Reconciliation flags (US-13) -------------------------------------------------------------
+# Check durable denials through a granted connection because 229 runs before the ledger code.
+# Enke might ask: How do we know a rejected action cannot leave a success event?
+# Every refusal below is checked against its ledger interval.
+raising = {
+    "PatientId": patient, "EncounterId": encounter, "FlagType": "Medication",
+    "MedicationId": medication, "Note": "Synthetic difference ' reported",
+}
+allergy_id = query("SELECT AllergyId FROM clinical.Allergy WHERE PatientId = %s", [patient])[0]["AllergyId"]
+for alias, actor_id in (desk, billing, manager, ("rt_sysadmin", staff("itcontract"))):
+    fails(f"{alias} has no flag access", 229, (alias, actor_id), "usp_Flag_List", PatientId=patient)
+    denied_and_logged(f"{alias}'s flag access refusal is durable", (ma[0], actor_id),
+                      "usp_Flag_Raise", **raising)
+
+mark = audit_mark()
+results, _ = succeeds("MA raises a linked medication flag", ma, "usp_Flag_Raise", **raising)
+flag_id = results[0][0]["NewFlagId"]
+results, _ = succeeds("Nurse raises a linked allergy flag", nurse, "usp_Flag_Raise",
+                       PatientId=patient, FlagType="Allergy", AllergyId=allergy_id, Note="Synthetic allergy report")
+allergy_flag_id = results[0][0]["NewFlagId"]
+results, _ = succeeds("Provider raises a flag for an unlisted item", doctor, "usp_Flag_Raise",
+                       PatientId=patient, FlagType="Medication", Note="Synthetic new item")
+unlisted_id = results[0][0]["NewFlagId"]
+for who in (ma, nurse, doctor):
+    results, _ = succeeds(f"{who[0]} lists the open flags", who, "usp_Flag_List", PatientId=patient)
+    flags = {row["FlagId"]: row for row in results[0]}
+    report(set(flags) == {flag_id, allergy_flag_id, unlisted_id}
+           and flags[flag_id]["LinkedItemName"] == drug["DrugName"]
+           and flags[flag_id]["RaisedByName"] == "Teo Salas"
+           and flags[flag_id]["Note"] == raising["Note"]
+           and flags[allergy_flag_id]["LinkedItemName"] == allergy["Allergen"]
+           and flags[unlisted_id]["LinkedItemName"] is None,
+           f"{who[0]} receives linked and unlinked open flags")
+events = audit_since(mark)
+report([(row["EventType"], row["ObjectType"], row["ObjectId"], row["Detail"]) for row in events] ==
+       [("Create", "ReconciliationFlag", item, None) for item in (flag_id, allergy_flag_id, unlisted_id)] +
+       [("View", "ReconciliationFlag", None, None)] * 3
+       and all(row["PatientId"] == patient and row["Outcome"] == "Success" for row in events),
+       "flag raises and reads write only minimal ledger rows")
+
+resolution = {"FlagId": flag_id, "ResolutionNote": "Synthetic discrepancy reconciled"}
+mark = audit_mark()
+fails("MA cannot resolve flags through its runtime connection", 229, ma, "usp_Flag_Resolve", **resolution)
+denied_and_logged("the resolve guard denies an MA actor", (nurse[0], ma[1]), "usp_Flag_Resolve", **resolution)
+fails("a flag cannot link a medication from another patient", 50006, ma, "usp_Flag_Raise",
+      **(raising | {"PatientId": other, "EncounterId": None}))
+fails("a flag cannot link an allergy from another patient", 50006, ma, "usp_Flag_Raise",
+      PatientId=other, FlagType="Allergy", AllergyId=allergy_id, Note="Synthetic report")
+fails("a flag cannot link an encounter from another patient", 50006, ma, "usp_Flag_Raise",
+      **(raising | {"PatientId": other, "MedicationId": None}))
+fails("a medication link cannot be used for an allergy flag", 50006, ma, "usp_Flag_Raise",
+      **(raising | {"FlagType": "Allergy"}))
+fails("a blank flag note is refused", 50006, ma, "usp_Flag_Raise", **(raising | {"Note": " \t"}))
+fails("an overlong flag note is refused", 50006, ma, "usp_Flag_Raise", **(raising | {"Note": "x" * 501}))
+fails("a blank resolution is refused", 50006, nurse, "usp_Flag_Resolve", **(resolution | {"ResolutionNote": ""}))
+with transaction.atomic(using=ma[0]):
+    fails("flag writes refuse a caller transaction", 50002, ma, "usp_Flag_Raise", **raising)
+report([row["EventType"] for row in audit_since(mark)] == ["AccessDenied"],
+       "rejected flag writes commit no success events")
+
+mark = audit_mark()
+succeeds("Nurse resolves the medication flag", nurse, "usp_Flag_Resolve", **resolution)
+fails("another resolution of the same flag is rejected", 50005, doctor, "usp_Flag_Resolve", **resolution)
+succeeds("Provider resolves the allergy flag", doctor, "usp_Flag_Resolve",
+         FlagId=allergy_flag_id, ResolutionNote="Synthetic allergy reconciled")
+events = audit_since(mark)
+report([(row["EventType"], row["ObjectType"], row["ObjectId"], row["Detail"]) for row in events] ==
+       [("Update", "ReconciliationFlag", item, None) for item in (flag_id, allergy_flag_id)]
+       and all(row["PatientId"] == patient and row["Outcome"] == "Success" for row in events),
+       "only successful resolutions write minimal update events")
+results, _ = succeeds("MA lists remaining open flags", ma, "usp_Flag_List", PatientId=patient)
+report([row["FlagId"] for row in results[0]] == [unlisted_id], "resolved flags leave the open panel")
+results, _ = succeeds("Nurse lists flags including resolved entries", nurse, "usp_Flag_List",
+                       PatientId=patient, IncludeResolved=True)
+resolved_flag = next(row for row in results[0] if row["FlagId"] == flag_id)
+report(resolved_flag["ResolvedByStaffUserId"] == nurse[1] and resolved_flag["ResolvedByName"] == "Jolene Beck"
+       and resolved_flag["ResolvedAtUtc"] is not None and resolved_flag["ResolutionNote"] == resolution["ResolutionNote"],
+       "the resolved projection includes resolution details")
+report(query("SELECT ResolvedAtUtc, ResolutionNote, ModifiedByStaffUserId FROM history.ReconciliationFlag "
+             "WHERE FlagId = %s", [flag_id]) ==
+       [{"ResolvedAtUtc": None, "ResolutionNote": None, "ModifiedByStaffUserId": ma[1]}],
+       "temporal history keeps the original open flag")
 
 # --- Summary, rooming view --------------------------------------------------------------------
 sets, _ = succeeds("a Provider opens the patient summary", doctor, "usp_Patient_GetSummary", PatientId=patient)

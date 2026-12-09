@@ -23,8 +23,10 @@ but `IF OBJECT_ID` guards don't change an existing table: after editing a table,
 | `10`–`13` | `deploy` | Reference, clinical, audit and settings tables | Same |
 | `20_views.sql` | `deploy` | Internal views | Same |
 | `30`–`34` | `deploy` | Security, patient, encounter, clinical and practice settings procedures (40 in `api`) | Same |
+| `36_api_intake_flags.sql` | `deploy` | Encounter intake and reconciliation flag procedures | Same |
 | `40_rpt_reports.sql` | `deploy` | RPT-1 to RPT-9 (`rpt`) | Same |
 | `50_grants.sql` | `deploy` | The access matrix: `EXECUTE` grants per role | Same |
+| `51_grants_intake_flags.sql` | `deploy` | Role-scoped intake and flag `EXECUTE` grants | Same |
 | `60_seed_reference.sql` | `deploy` | Diagnosis codes, payers, practice settings | Same |
 | `61_seed_synthetic.sql` | `deploy` | 1,000 invented patients, 5,000 encounters; generated | Optional |
 | `tests/t10`–`t40` | server admin | Permissions, integrity, security pattern, history, seed | Local only |
@@ -202,3 +204,14 @@ Rebuilds in the required order and, on the test database, runs the tests and sto
 - Wait with `wait_for_sql` (`scripts/lib.sh`): `master` accepts sign-ins before other databases are open.
 - `api` procedures raise if `@@TRANCOUNT > 0`, so a denial audit row can't be rolled back by a caller.
 - Django's `accounts` app sets `default_auto_field = AutoField`, so `web.StaffUser.id` is `int`.
+
+### Encounter intake and reconciliation flags
+
+`36_api_intake_flags.sql` and `51_grants_intake_flags.sql` add the US-12 and
+US-13 procedures and role grants. Intake uses the encounter's temporal period
+start for stale checks. Flags have an independent, audited create and resolve
+lifecycle. See [the contract and manual walkthrough](../docs/intake-flags.md).
+The disposable suite exercises both contracts in `t10_permissions.sql`,
+`t31_intake_flags.sql` and `app/tests/check_api.py`. Run
+`app/tests/check_vitals.py` with the validation settings and disposable
+database for the MFA-gated Django workflow.

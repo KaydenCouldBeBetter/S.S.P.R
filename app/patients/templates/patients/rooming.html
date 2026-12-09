@@ -1,3 +1,4 @@
+{% load static %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -5,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="no-referrer">
     <title>{% if receipt %}Confirm vitals{% else %}Vitals{% endif %}</title>
+    <link rel="stylesheet" href="{% static 'patients/flags.css' %}">
     <style>
         body { margin: 0; color: #1b1b1b; font: 1rem/1.5 "Public Sans", system-ui, sans-serif; }
         header, main { padding: 1rem clamp(1rem, 3vw, 2rem); }
@@ -17,10 +19,16 @@
         fieldset { margin: 1rem 0; padding: .75rem; border: 1px solid #71767a; }
         legend, label { font-weight: 600; }
         label { display: block; }
-        input[type=number], input[type=text], select { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: .5rem; font: inherit; }
+        input[type=number], input[type=text], select, .intake-form textarea { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: .5rem; font: inherit; }
         .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); margin: 1rem 0; }
         button { padding: .5rem 1rem; min-height: 2.75rem; background: #005ea2; color: white; border: 2px solid #005ea2;
                  border-radius: .25rem; font: inherit; font-weight: 700; cursor: pointer; }
+        .intake-form { max-width: 56rem; margin-bottom: 1.25rem; }
+        .intake-form > div { margin-block: .75rem; }
+        .intake-status { padding: .75rem 1rem; background: #f0f0f0; }
+        .intake-form .helptext { color: #565c65; font-size: .875rem; }
+        .intake-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; overflow-wrap: anywhere; }
+        .intake-encounters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
         button.secondary { background: white; color: #005ea2; }
         :focus-visible { outline: 3px solid #2491ff; outline-offset: 3px; }
         .alert { padding: .5rem .75rem; border-left: .35rem solid; margin: .5rem 0; }
@@ -64,6 +72,10 @@
                 <button name="action" value="confirm">Confirm and save</button>
             </form>
         {% else %}
+            {% include "patients/chart/flags.html" with raise_view="patients:rooming_raise_flag" resolve_view="patients:rooming_resolve_flag" %}
+            {% if intake %}
+                {% include "patients/chart/rooming_intake.html" %}
+            {% endif %}
             {% if can_write %}
                 <h2>Record vitals</h2>
                 {% if open_visits %}

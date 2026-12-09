@@ -13,7 +13,7 @@ from django.views.decorators.http import require_http_methods
 from patients.registration_confirmation import claim_confirmation, issue_confirmation
 from patients.views import PatientSearchExceptionFilter
 
-from . import chart, chart_actions, problems, visit_notes
+from . import chart, chart_actions, intake, problems, visit_notes
 from .chart_views import _response, chart_context
 from .problem_forms import DiagnosisSearchForm
 from .visit_forms import (
@@ -186,6 +186,7 @@ def _detail(request, target, patient_id, encounter_id):
     taken_positions = {row["Sequence"] for row in context["diagnoses"]}
     return render(request, "patients/chart/visit_note.html", {
         **context,
+        "intake": intake.get_intake(request.user, patient_id=patient_id, encounter_id=encounter_id),
         "search_form": search,
         "results": results,
         "diagnosis_form": submitted if action == "save_diagnosis" else None,

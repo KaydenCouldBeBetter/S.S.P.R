@@ -1,0 +1,8 @@
+<dl>
+    <dt><strong>Chief complaint</strong></dt>
+    <dd>{{ intake.ChiefComplaint|default:"Not recorded"|linebreaksbr }}</dd>
+    {% if intake.IntakeNotes %}
+        <dt><strong>Intake notes</strong></dt>
+        <dd>{{ intake.IntakeNotes|linebreaksbr }}</dd>
+    {% endif %}
+</dl>
