@@ -75,6 +75,7 @@ the backup file and one for the pages inside it.
 (`db-lab-2-keytest-<pid>`, port 1435), with temporary key folders and a temporary copy of `.env` whose
 key passwords contain `'`, `"`, `$`, `$(`, `\` and spaces. It removes all of them when it ends. It
 covers 19 cases:
+
 - a new export stops before encrypting;
 - a damaged key, a key under another password, half a pair, or a folder in place of a key file is
   refused without changing anything;
@@ -84,7 +85,8 @@ covers 19 cases:
 - wrong existing keys are refused, and `bash -x` prints no password;
 - restores import only what they need, make the imported files private, and remove only their own copies.
 
-Against `296e271` and `311895d` the new cases fail.
+Against `311895d` with a normal `.env`, 6 cases fail. With these passwords, its first step fails.
+
 **Enke might ask:** why load the private key into `tempdb` instead of checking the file? Only SQL
 Server can show that the `.pvk` opens with the password in `.env` and belongs to that certificate. The
 check signs a value with the loaded key and verifies it, then drops the copy.
