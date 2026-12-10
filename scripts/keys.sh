@@ -70,7 +70,7 @@ check_key_pair() {
                         ENCRYPTION BY PASSWORD = N'\$(DB_KEYCHECK_PASSWORD)');
     SELECT CASE WHEN VERIFYSIGNEDBYCERT(CERT_ID(N'$name'), N'db-lab-2',
                        SIGNBYCERT(CERT_ID(N'$name'), N'db-lab-2', N'\$(DB_KEYCHECK_PASSWORD)')) = 1
-                THEN 'pair ok' ELSE 'pair broken' END;" 2>&1) || true
+                THEN 'pair ok' ELSE 'pair broken' END;") || true
   sql sa MSSQL_SA_PASSWORD -d tempdb -Q "IF CERT_ID(N'$name') IS NOT NULL DROP CERTIFICATE $name;" >/dev/null
   unset DB_KEYCHECK_PASSWORD
   podman exec "$CONTAINER" rm -r "$inside"
