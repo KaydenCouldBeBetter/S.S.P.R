@@ -4,9 +4,11 @@
 #   ./scripts/enable_tde.sh                 encrypt db_lab2
 #   ./scripts/enable_tde.sh db_lab2_test    encrypt another lab database
 #
-# Creates db_lab2_tde_cert in master, exports it with its private key to KEY_DIR, and only then gives
-# the database an encryption key and turns encryption on. Without those exported files and
-# DB_TDE_CERT_PASSWORD from .env, neither the database files nor their backups open on another server.
+# Creates db_lab2_tde_cert in master and exports it with its private key to KEY_DIR. A run that exports
+# a new pair stops there: copy KEY_DIR and .env off this computer, then run it again. Later runs check
+# that the exported pair opens with the password in .env, then give the database an encryption key and
+# turn encryption on. Without those files and DB_TDE_CERT_PASSWORD, neither the database files nor their
+# backups open on another server.
 # To turn encryption off again, follow the rollback note in docs/security-recovery-plan.md.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
@@ -21,6 +23,10 @@ ensure_passwords DB_TDE_CERT_PASSWORD
 ensure_master_key
 sql sa MSSQL_SA_PASSWORD -d master -i "$ROOT/database/04_tde_certificate.sql"
 export_certificate "$TDE_CERT" DB_TDE_CERT_PASSWORD
+if [ -n "$EXPORTED_NOW" ]; then
+  echo "Nothing is encrypted yet. Copy $KEYS and .env off this computer, then run this again."
+  exit 0
+fi
 sql sa MSSQL_SA_PASSWORD -d "$DB" -v DB_TDE_CERT_THUMBPRINT="$(file_thumbprint "$KEYS/$TDE_CERT.cer")" \
   -i "$ROOT/database/05_tde_database.sql"
 

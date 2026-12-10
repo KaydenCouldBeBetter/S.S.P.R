@@ -109,18 +109,23 @@ Transparent data encryption (TDE) encrypts the data and log files, and so every 
 1. Adds `DB_TDE_CERT_PASSWORD` to `.env` if missing, and creates master's database master key if missing.
 2. `database/04_tde_certificate.sql`: creates `db_lab2_tde_cert` in master. It is separate from the backup
    certificate so either can be replaced alone.
-3. Exports the certificate and private key to `~/db-lab-2-keys`. It never overwrites a different
-   certificate of the same name.
-4. `database/05_tde_database.sql`: refuses unless the server's certificate matches the exported file's
+3. Exports the certificate and private key to `~/db-lab-2-keys`, through a staging folder, and publishes
+   the pair only when both files are complete. It never overwrites a file, and refuses a folder that
+   holds a different certificate of that name or only half a pair. **A run that exports a new pair
+   stops here,** so the copy off the computer happens before anything is encrypted.
+4. On the next run, proves the exported pair opens with `DB_TDE_CERT_PASSWORD`: it loads the pair into
+   `tempdb` under a throwaway name, signs and verifies a value with it, and drops it.
+5. `database/05_tde_database.sql`: refuses unless the server's certificate matches the exported file's
    thumbprint, then creates the database encryption key and turns encryption on.
-5. Waits until every page is encrypted, then prints the state.
+6. Waits until every page is encrypted, then prints the state.
 
 Steps for `db_lab2` (not yet done):
 
 1. `./scripts/restore_drill.sh log`, so there is a restore point from before the change.
-2. `./scripts/enable_tde.sh`
-3. `./scripts/restore_drill.sh full`, the first full backup of the encrypted database.
-4. Copy `~/db-lab-2-keys` (now four files) and `.env` off this computer.
+2. `./scripts/enable_tde.sh`. It exports the certificate and stops without encrypting.
+3. Copy `~/db-lab-2-keys` (now four files) and `.env` off this computer.
+4. `./scripts/enable_tde.sh` again. It checks the pair and encrypts.
+5. `./scripts/restore_drill.sh full`, the first full backup of the encrypted database.
 
 **Left over.** Log records written before TDE was turned on stay readable in the log file until SQL
 Server reuses that part of the log. In testing, normal write activity with log backups overwrote them.
