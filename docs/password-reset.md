@@ -8,8 +8,12 @@ transaction, and a credential that is shown once.
 > credentials. Reset issues a one-time temporary password that must be changed at next sign-in; no plaintext
 > password is stored or logged. (NFR-02, 164.308(a)(5)(ii)(D))
 
-This story changes no SQL, grants or tables, and adds no migration. The ledger already allows the
-`PasswordReset` event for the web connection, and RPT-8 already lists it.
+Kayden's Wave A design decision adds the time limit: the temporary password is generated and shown once to the
+admin, **expires in 24 hours**, and must be changed at first use.
+
+This story changes no SQL procedure, grant or ledger table. It adds one nullable column,
+`web.StaffUser.TemporaryPasswordIssuedAt` (migration `accounts/0004`), for the 24-hour limit. The ledger already
+allows the `PasswordReset` event for the web connection, and RPT-8 already lists it.
 
 ## Roles
 
@@ -26,17 +30,31 @@ There is no email address, emailed link or self-service reset. The `password/res
 
 1. **Account page** shows **Reset password** for an active account that isn't the admin's own.
 2. **Confirmation page** (`GET /accounts/staff/<id>/reset-password/`) says what will happen and asks for a second
-   click. Opening it writes nothing and stores a fingerprint of the account's current password hash in the admin's
-   session for ten minutes.
-3. **Reset** (`POST` to the same URL, CSRF-protected) runs one transaction. It locks the admin and the target, checks
-   the fingerprint, makes a readable temporary password, stores only its hash, sets the first-change flag and writes
-   the audit row. The response is the hand-off page. The password never appears in a URL, redirect, message,
+   click. Opening it writes nothing. It stores a fingerprint of the account's current password hash and a fresh
+   random nonce in the admin's session for ten minutes, and puts the same nonce in its form as a hidden field.
+   Opening it again issues a new nonce, so only the newest page can be submitted.
+3. **Reset** (`POST` to the same URL, CSRF-protected) first checks that the form's nonce is the session's current
+   one. A mismatch (an older tab) is refused and leaves the newer confirmation alone. Then one transaction locks the
+   admin and the target, checks the fingerprint, makes a readable temporary password, stores only its hash, sets the
+   first-change flag and the issue time, and writes the audit row. The response is the hand-off page. The password never appears in a URL, redirect, message,
    session or log, and the page is `no-store`.
-4. **Hand-off page** shows the password once: four words and a number, such as `maple-river-quartz-lantern-47`.
+4. **Hand-off page** shows the password once: four words and a number, such as `maple-river-quartz-lantern-47`,
+   and the deadline ("Expires 12/11/2026 9:05 PM UTC", 24 hours after it was issued).
    Reloading or going back can't show it again, and a repeated POST doesn't issue another (the confirmation is spent and the fingerprint no longer matches).
 5. **At the staff member's next sign-in:** they sign in with the temporary password, pass the authenticator
    check if they have one, are sent to **Change password** and can reach nothing else until they have set a
-   new one. This is the existing first-sign-in path, unchanged.
+   new one. This is the existing first-sign-in path, with the two rules below.
+6. **The 24-hour limit.** From the deadline on (24 h 0 min 0 s counts as expired) the temporary password is refused
+   at the password step, whether or not the account has an authenticator. `StaffUser.check_password` returns false
+   for it, so every sign-in route refuses it with the same message as a wrong password, counts it toward the
+   lockout, and ledgers `SignInFailed`. The check runs again when a sign-in completes, so a sign-in that began
+   before the deadline can't finish after it. Choosing a new password clears the issue time. A password issued
+   at account creation has no issue time and no deadline: it stays valid until its first use, as before.
+7. **A sign-in that a reset interrupts.** The password step records a fingerprint of the credential it verified.
+   When the sign-in completes (after the authenticator code, or at once without one) the account is read again.
+   If the password hash is no longer the one verified, the account is inactive, the temporary password has
+   expired, or no password was verified in this session, the sign-in is refused: `SignInFailed / Denied` and back
+   to the sign-in page. So a person who passed the password step before a reset can't finish with the old password.
 
 ## Service contract (`accounts.staff_admin.reset_staff_password`)
 
@@ -51,7 +69,9 @@ class create uses), or raises:
 | `StaffAdminConflict` | The target's hash differs from `expected_fingerprint` | Nothing |
 | `StaffAdminUnavailable` | Inside a transaction, database error, or audit failure | Nothing: audit failure rolls back the hash |
 
-On success, in one transaction: `password` is the new hash, `must_change_password` is true, and for an account
+On success, in one transaction: `password` is the new hash, `must_change_password` is true,
+`temporary_password_issued_at` is the current time in whole seconds (the handoff's `expires_at` is 24 hours later),
+and for an account
 **with no authenticator** `last_login` is cleared. That makes the one-use rule for the temporary password apply
 again (it works for one sign-in). Then `audit.usp_LogSecurityEvent` writes
 `PasswordReset / Success / StaffUser / <target id>` with the admin's ID and the client address.
@@ -68,6 +88,9 @@ Changing the hash ends every open session the staff member has, because Django t
 | Not a System Admin (GET or POST) | 403 | `AccessDenied / Denied / StaffAdmin`, one row, no target |
 | POST without a CSRF token | 403 | None |
 | POST without a confirmation, or an expired or other account's | Back to the confirmation page with a message | None |
+| POST from an older confirmation page (its nonce isn't the newest) | Back to the account page: "out of date"; the newer confirmation survives | None |
+| Sign in with a reset password at or after 24 hours | The wrong-password message; counts toward the lockout | `SignInFailed` |
+| Finish a sign-in (authenticator code) after the password was reset or expired | Back to sign-in | `SignInFailed / Denied` |
 | POST again after a reset (refresh, back button) | Back to the confirmation page; it takes a new confirmation | None |
 | Two POSTs at once, or a stale tab | "Changed after you confirmed" on the account page | None; only the first writes |
 | Own account, or a disabled account | Account page with a message | None |
@@ -98,11 +121,20 @@ Synthetic accounts only. Use the System Admin (`itcontract`) and a spare Nurse o
 7. As the Practice Manager, run **Security events** for **Password reset**: one row naming the admin, the account and
    the time, with no password.
 8. As Billing, open `/accounts/staff/<id>/reset-password/`: 403 and one denied row.
+9. Open the confirmation page in two tabs, then press **Reset password** in the first (older) tab: expect "out of date" and no
+   new password. The second tab still works.
+10. The hand-off page shows an expiry 24 hours ahead. (The 24-hour refusal is checked by the automated tests with a
+    controllable clock; to see it by hand, wait, or ask for the issue time to be moved back in the disposable database.)
+11. Start a sign-in as an account with an authenticator, stop at the code page, reset that account in the admin's
+    browser, then enter the code: expect to be sent back to sign-in.
 
 ## Verify
 
 - `cd app && python tests/staff_admin_test.py` checks the service on isolated SQLite with an audit stand-in
-  (hash, flag, rollback on audit failure, refusals, replay) and the word list.
+  (hash, flag, issue time, rollback on audit failure, refusals, replay) and the word list.
+- `cd app && python tests/password_reset_signin_test.py` signs in through the real URLs with a controllable clock:
+  one second before and at the deadline, with and without an authenticator, a sign-in finishing after the deadline,
+  and a reset between the password step and the authenticator code.
 - `cd app && python manage.py test accounts.test_password_reset` checks the pages, CSRF, the confirmation,
   denials and that no page with a form uses `no-referrer`.
 - `python app/tests/check_password_reset.py` on a disposable `db_lab2_<suffix>` database signs in with real MFA,
@@ -120,11 +152,13 @@ Synthetic accounts only. Use the System Admin (`itcontract`) and a spare Nurse o
 
 ## Known limits
 
-- A temporary password has no clock. For an account without an authenticator it works once. For an account with
-  one it keeps working, behind the authenticator and the lockout, until the staff member changes it. A time limit
-  needs an issue-time column and a migration; that is a decision for Kayden.
+- The 24 hours are measured from the recorded issue time on the server's clock. Reset again for a new one.
+- A person already signed in when the deadline passes can still change the temporary password; the change form
+  checks the hash directly. If their session is idle-locked after the deadline, unlocking with the temporary
+  password is refused and they must be reset again.
 - Temporary passwords here are words and a number (about 42 bits). New accounts still get a 32-character random
   string. Both are single-purpose, replaced at first use and never stored in plain form.
 - A reset doesn't unlock the account and doesn't end the person's authenticator enrollment.
+- Two administrators resetting each other's accounts at the same instant could deadlock; one sees an error and nothing changes.
 - The only recovery for a System Admin who forgot their password is another System Admin, or `manage.py changepassword`
   from the server (no audit row), as the recovery plan says.

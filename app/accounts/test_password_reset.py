@@ -6,6 +6,7 @@ The live hash, session and ledger checks run against SQL Server in tests/check_p
 import json
 import re
 import time
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser
@@ -17,6 +18,7 @@ from accounts.models import Role, StaffUser
 from patients.test_search import without_database_mfa_gate
 
 TEMPORARY_PASSWORD = "maple-river-quartz-lantern-47"
+EXPIRES_AT = datetime(2026, 12, 11, 21, 5, tzinfo=timezone.utc)
 FINGERPRINT = "f" * 64
 CSRF_SECRET = "c" * 32
 
@@ -53,7 +55,7 @@ class PasswordResetPageTests(SimpleTestCase):
         return request.user.pk
 
     def issue(self, request, *, target_id, expected_fingerprint):
-        return staff_admin.CreatedStaffAccount(target_id, TEMPORARY_PASSWORD)
+        return staff_admin.CreatedStaffAccount(target_id, TEMPORARY_PASSWORD, EXPIRES_AT)
 
     def post(self, url=None, client=None, **data):
         client = client or self.client
@@ -153,10 +155,14 @@ class PasswordResetPageTests(SimpleTestCase):
         self.reset.assert_not_called()
         self.assertEqual(self.client.session[staff_admin_views.RESET_CONFIRMATION]["nonce"], nonce)
 
-    def test_the_form_carries_the_nonce_and_never_the_fingerprint(self):
+    def test_the_form_carries_the_nonce_and_the_hand_off_shows_the_deadline(self):
         page = self.client.get(self.url)
         self.assertEqual(self.form_nonce(page), self.client.session[staff_admin_views.RESET_CONFIRMATION]["nonce"])
+        self.assertContains(page, "works for 24 hours")
         self.assertNotContains(page, FINGERPRINT)
+        handoff = self.post()
+        self.assertContains(handoff, "Expires 12/11/2026 9:05 PM UTC.")
+        self.assertNotContains(self.client.get(self.detail), "Expires 12/11/2026")
 
     def test_a_confirmed_post_hands_the_password_over_once_in_a_private_response(self):
         response = self.confirm_and_post()

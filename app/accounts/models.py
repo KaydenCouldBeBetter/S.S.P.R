@@ -8,6 +8,7 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.db.models import Q
 
+from .credentials import temporary_password_expired
 from .fields import DateTimeSecondsField, VarCharField
 
 
@@ -57,6 +58,11 @@ class StaffUser(AbstractUser):
         default=False, db_default=False, db_column="MustChangePassword"
     )
 
+    # Set by an admin reset only. A reset password stops working 24 hours later; see accounts/credentials.py.
+    temporary_password_issued_at = DateTimeSecondsField(
+        null=True, blank=True, db_column="TemporaryPasswordIssuedAt"
+    )
+
     objects = StaffUserManager()
 
     EMAIL_FIELD = None
@@ -73,6 +79,15 @@ class StaffUser(AbstractUser):
                 name="CK_StaffUser_NoSuperuser",
             ),
         ]
+
+    def check_password(self, raw_password):
+        """An expired reset password fails exactly like a wrong one, so every sign-in path refuses it.
+
+        Hashing runs first so an expired password can't be told apart by timing. The change-password
+        forms check the hash directly, so a person already signed in can still replace it.
+        """
+        matches = super().check_password(raw_password)
+        return matches and not temporary_password_expired(self)
 
     def clean(self):
         # Skip AbstractUser.clean(), which normalizes the email address that doesn't exist.

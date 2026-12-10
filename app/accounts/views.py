@@ -90,7 +90,8 @@ class AuditedPasswordChangeView(PasswordChangeView):
 
             user.set_password(form.cleaned_data["password1"])
             user.must_change_password = False
-            user.save(update_fields=["password", "must_change_password"])
+            user.temporary_password_issued_at = None
+            user.save(update_fields=["password", "must_change_password", "temporary_password_issued_at"])
             require_security_event(
                 request, "AccountChanged", "Success",
                 user=user, object_type="StaffPassword", object_id=user.pk,

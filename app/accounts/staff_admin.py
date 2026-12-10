@@ -1,7 +1,6 @@
 """US-01, US-02, US-04 and US-05 mutations through Django's web_app connection."""
 
 from functools import wraps
-from hashlib import sha256
 from secrets import token_urlsafe
 
 from allauth.mfa.models import Authenticator
@@ -13,6 +12,7 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from .audit import client_ip
+from .credentials import now as credential_now, password_fingerprint, temporary_password_expires_at
 from .models import Role, StaffUser
 from .staff_passwords import readable_password
 
@@ -40,14 +40,18 @@ class StaffAdminUnavailable(Exception):
 
 
 class CreatedStaffAccount:
-    """The account ID and a one-time, in-memory credential handoff (new account or reset)."""
+    """The account ID and a one-time, in-memory credential handoff (new account or reset).
 
-    __slots__ = ("staff_id", "_temporary_password")
+    `expires_at` is the deadline of a reset password; a new account's password has none.
+    """
+
+    __slots__ = ("staff_id", "_temporary_password", "expires_at")
 
     @sensitive_variables("temporary_password")
-    def __init__(self, staff_id, temporary_password):
+    def __init__(self, staff_id, temporary_password, expires_at=None):
         self.staff_id = staff_id
         self._temporary_password = temporary_password
+        self.expires_at = expires_at
 
     def __repr__(self):
         return f"CreatedStaffAccount(staff_id={self.staff_id!r})"
@@ -208,11 +212,6 @@ def unlock_staff_account(request, *, target_id):
     return True
 
 
-def password_fingerprint(password_hash):
-    """A digest that changes whenever the stored hash does. Kept in the admin's session, never shown."""
-    return sha256(password_hash.encode()).hexdigest()
-
-
 def _resettable(actor_id, target_id, *, lock):
     """The target of a reset: an active account other than the administrator's own."""
     accounts = StaffUser.objects.using(DEFAULT_DB_ALIAS)
@@ -250,7 +249,9 @@ def reset_staff_password(request, *, target_id, expected_fingerprint):
     temporary_password = readable_password()
     target.password = make_password(temporary_password)
     target.must_change_password = True
-    fields = ["password", "must_change_password"]
+    # The 24-hour clock starts when the hash is stored, and ends the password at every sign-in step.
+    target.temporary_password_issued_at = credential_now()
+    fields = ["password", "must_change_password", "temporary_password_issued_at"]
     if not Authenticator.objects.using(DEFAULT_DB_ALIAS).filter(
         user_id=target.pk, type=Authenticator.Type.TOTP
     ).exists():
@@ -258,5 +259,5 @@ def reset_staff_password(request, *, target_id, expected_fingerprint):
         fields.append("last_login")
     target.save(using=DEFAULT_DB_ALIAS, update_fields=fields)
     _audit(request, actor_id, "PasswordReset", "StaffUser", target.pk)
-    return CreatedStaffAccount(target.pk, temporary_password)
+    return CreatedStaffAccount(target.pk, temporary_password, temporary_password_expires_at(target))
 

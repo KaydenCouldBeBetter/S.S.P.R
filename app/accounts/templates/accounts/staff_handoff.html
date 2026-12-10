@@ -15,7 +15,7 @@
     {% if reset %}
         <li>Give the password to {{ staff_name }} in person, after checking who they are.</li>
         <li>Their old password and any open session no longer work.</li>
-        <li>{% if account.has_totp %}They sign in, enter the code from their authenticator, and choose a new password. The temporary password works until they do.{% else %}They sign in with it once, choose a new password, and set up an authenticator. The temporary password works for one sign-in.{% endif %}</li>
+        <li>{% if account.has_totp %}They sign in, enter the code from their authenticator, and choose a new password. The temporary password works until they do, or until it expires.{% else %}They sign in with it once, choose a new password, and set up an authenticator. The temporary password works for one sign-in, and expires if unused.{% endif %}</li>
         <li>This didn’t unlock the account. If it is locked, use Unlock account.</li>
     {% else %}
         <li>Give the password to the staff member in person.</li>
@@ -23,6 +23,7 @@
         <li>At first sign-in, {{ staff_name }} chooses a new password and sets up an authenticator.</li>
     {% endif %}
     </ul>
+    {% if expires_at %}<p class="notice"><strong>Expires {{ expires_at|date:"m/d/Y g:i A" }} UTC.</strong> After that it is refused like a wrong password, and you must reset again.</p>{% endif %}
     <p class="notice"><strong>This password won’t be shown again.</strong></p>
     <a class="button" href="{% url 'staff_admin_detail' account_id %}">Done</a>
 </div>

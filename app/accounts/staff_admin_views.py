@@ -211,5 +211,5 @@ def staff_admin_reset_password(request, staff_id):
     # Return directly after the commit. Do not put the credential in messages, a session or a redirect.
     return render(request, "accounts/staff_handoff.html", {
         "staff_name": account.first_name or account.username, "account_id": account.pk, "account": account,
-        "temporary_password": handoff.take_temporary_password(), "reset": True,
+        "temporary_password": handoff.take_temporary_password(), "expires_at": handoff.expires_at, "reset": True,
     })

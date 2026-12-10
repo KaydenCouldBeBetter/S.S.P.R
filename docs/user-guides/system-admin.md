@@ -12,7 +12,7 @@ on its next click.
 
 **Forgotten password or lost temporary password.** Open the account and select **Reset password**. Read the
 confirmation, check who is asking, and confirm. The new temporary password (four words and a number) is shown
-**once**: give it to the person in person. Their old password and open sessions stop working, and they choose a
+**once**, with its deadline: give it to the person in person. It works for 24 hours. Their old password and open sessions stop working, and they choose a
 new password at their next sign-in. It doesn't unlock the account, so use **Unlock account** too if it is locked.
 You can't reset your own password here: use **Change password**.
 

@@ -334,6 +334,24 @@ class StaffAdminTests(TransactionTestCase):
             self.audit_rows(), [("PasswordReset", "Success", self.admin.pk, "StaffUser", account.pk, "192.0.2.1")]
         )
 
+    def test_reset_starts_a_24_hour_clock_and_creation_does_not(self):
+        issued = timezone.now().replace(microsecond=0)
+        with patch("accounts.staff_admin.credential_now", return_value=issued):
+            handoff = self.reset()
+        account = StaffUser.objects.get(pk=self.target.pk)
+        self.assertEqual(account.temporary_password_issued_at, issued)
+        self.assertEqual(handoff.expires_at, issued + timedelta(hours=24))
+        created = StaffUser.objects.get(pk=create_staff_account(
+            self.request, username="synthetic_untimed", role_code=Role.BILLING).staff_id)
+        self.assertIsNone(created.temporary_password_issued_at)
+        self.assertTrue(created.must_change_password)
+
+    def test_a_rolled_back_reset_leaves_no_issue_time(self):
+        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
+        self.fail_audit = True
+        self.assert_unavailable(reset_staff_password, target_id=self.target.pk, expected_fingerprint=fingerprint)
+        self.assertIsNone(StaffUser.objects.get(pk=self.target.pk).temporary_password_issued_at)
+
     def test_reset_restores_the_one_use_rule_only_for_an_account_without_an_authenticator(self):
         signed_in = timezone.now()
         enrolled = StaffUser.objects.create_user("synthetic_enrolled", role_code=Role.NURSE, last_login=signed_in)

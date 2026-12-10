@@ -8,10 +8,16 @@ from allauth.mfa.adapter import DefaultMFAAdapter
 from allauth.mfa.models import Authenticator
 from django.db import transaction
 from django.shortcuts import redirect
+from django.utils.crypto import constant_time_compare
 
+from .credentials import password_fingerprint, temporary_password_expired
 from .audit import SESSION_LAST_ACTIVE, SESSION_STARTED_AT, SESSION_TOTP_ID, record_security_event, require_security_event
 from .encryption import decrypt_mfa_secret, encrypt_mfa_secret
 from .models import StaffUser
+
+
+# The credential a sign-in verified, kept until the sign-in completes (US-05).
+SESSION_VERIFIED_PASSWORD = "staff_verified_password"
 
 
 def enrolled_totp_id(user):
@@ -34,10 +40,35 @@ class AccountAdapter(DefaultAccountAdapter):
         if not self._login_failed_rl_usage:
             raise self.validation_error("too_many_login_attempts")
 
+    def authenticate(self, request, **credentials):
+        user = super().authenticate(request, **credentials)
+        if user is not None and request is not None and hasattr(request, "session"):
+            # A pending sign-in (password done, authenticator code to come) is tied to this exact credential.
+            request.session[SESSION_VERIFIED_PASSWORD] = {
+                "user_id": user.pk, "fingerprint": password_fingerprint(user.password),
+            }
+        return user
+
+    def _credential_still_valid(self, request, current):
+        """The password this sign-in verified is still the account's password, and a reset one hasn't expired."""
+        verified = request.session.pop(SESSION_VERIFIED_PASSWORD, None)
+        return (
+            isinstance(verified, dict) and verified.get("user_id") == current.pk
+            and isinstance(verified.get("fingerprint"), str)
+            and constant_time_compare(verified["fingerprint"], password_fingerprint(current.password))
+            and not temporary_password_expired(current)
+        )
+
     def login(self, request, user):
         if not user.is_active:
             require_security_event(request, "SignInFailed", "Denied", user=user)
             raise ImmediateHttpResponse(self.respond_user_inactive(request, user))
+
+        # Read the account again: an admin reset after the password step must end this sign-in.
+        current = StaffUser.objects.get(pk=user.pk)
+        if not current.is_active or not self._credential_still_valid(request, current):
+            require_security_event(request, "SignInFailed", "Denied", user=current)
+            raise ImmediateHttpResponse(redirect("account_login"))
 
         totp_id = enrolled_totp_id(user)
         if totp_id is not None:

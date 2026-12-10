@@ -64,6 +64,16 @@ def events(user):
     )
 
 
+def new_events(user, before):
+    return events(user)[len(before):]
+
+
+def failed_sign_ins(user):
+    """Failed password attempts are ledgered under the attempted username, not the staff ID."""
+    return query("SELECT COUNT(*) FROM audit.AuditEvent WHERE EventType = 'SignInFailed' AND Username = %s",
+                 user.username)[0][0]
+
+
 def fresh(user):
     return StaffUser.objects.using("deploy").get(pk=user.pk)
 
@@ -90,13 +100,21 @@ class Browser:
                            re.findall(r'(?:href|action|src)="([^"]*)"', response.content.decode()))
         return response
 
+    nonce = ""
+
     def get(self, url):
-        return self._record(url, self.client.get(url))
+        response = self._record(url, self.client.get(url))
+        found = re.search(rb'name="confirmation" value="([^"]+)"', response.content)
+        if found:
+            self.nonce = found[1].decode()  # what the browser's form would send back
+        return response
 
     def post(self, url, **data):
         if "csrftoken" not in self.client.cookies:
             self.client.get(login)
         data["csrfmiddlewaretoken"] = self.client.cookies["csrftoken"].value
+        if url.endswith("/reset-password/"):
+            data.setdefault("confirmation", self.nonce)
         return self._record(url, self.client.post(url, data))
 
     def sign_in(self, username, password):
@@ -189,6 +207,10 @@ nurse_row = fresh(nurse)
 check(result.status_code == 200 and issued is not None and "no-store" in result["Cache-Control"]
       and not result.has_header("Location") and b"Password reset." in result.content,
       "a confirmed POST shows one readable temporary password in a private response")
+deadline = nurse_row.temporary_password_issued_at + timedelta(hours=24)
+check(nurse_row.temporary_password_issued_at is not None
+      and f"Expires {deadline:%m/%d/%Y %-I:%M %p} UTC.".encode() in result.content,
+      "the hand-off page shows the 24-hour deadline that the database recorded")
 check(nurse_row.check_password(issued) and not nurse_row.check_password(nurse_password) and nurse_row.must_change_password
       and nurse_row.password != hash_before and issued not in nurse_row.password,
       "the database holds only the new hash, the old password is dead and the first-change flag is set")
@@ -196,7 +218,7 @@ check(logged == [("PasswordReset", "Success", "StaffUser", nurse.pk, None, None)
       "exactly one PasswordReset row names the admin and the account, with no Detail")
 check(not any(issued in str(row) for row in query("SELECT * FROM audit.AuditEvent WHERE StaffUserId = %s", admin.pk)),
       "no ledger row holds the password")
-admin_browser.client.get(reset_url(nurse))
+admin_browser.get(reset_url(nurse))
 repeat = admin_browser.post(reset_url(nurse))
 check(repeat.status_code == 200 and temp_password(repeat) not in (None, issued)
       and fresh(nurse).check_password(temp_password(repeat)) and not fresh(nurse).check_password(issued)
@@ -206,14 +228,32 @@ issued = temp_password(repeat)
 
 # A stale confirmation (double click, second tab) cannot replace the issued password ------------------------
 stale = admin_browser.client.session
-stale["staff_reset_confirmation"] = {"staff_id": nurse.pk, "fingerprint": "0" * 64, "issued": time.time()}
+stale["staff_reset_confirmation"] = {
+    "staff_id": nurse.pk, "fingerprint": "0" * 64, "nonce": "n" * 24, "issued": time.time(),
+}
 stale.save()
-conflict = admin_browser.post(reset_url(nurse))
+conflict = admin_browser.post(reset_url(nurse), confirmation="n" * 24)
 check(conflict.status_code == 302 and conflict.url == reverse("staff_admin_detail", args=[nurse.pk])
       and fresh(nurse).check_password(issued) and len([r for r in events(admin) if r[0] == "PasswordReset"]) == 2,
       "a confirmation made for an earlier password hash is refused and changes nothing")
 check(admin_browser.post(reset_url(nurse)).status_code == 302
       and fresh(nurse).check_password(issued), "a POST without a current confirmation is sent back to it")
+
+# An older confirmation page cannot spend a newer one -------------------------------------------------------
+admin_browser.get(reset_url(nurse))
+older = admin_browser.nonce
+admin_browser.get(reset_url(nurse))
+newer = admin_browser.nonce
+before_rows = len([r for r in events(admin) if r[0] == "PasswordReset"])
+refused_old = admin_browser.post(reset_url(nurse), confirmation=older)
+check(older != newer and refused_old.status_code == 302 and refused_old.url == reverse("staff_admin_detail", args=[nurse.pk])
+      and fresh(nurse).check_password(issued) and len([r for r in events(admin) if r[0] == "PasswordReset"]) == before_rows
+      and admin_browser.client.session["staff_reset_confirmation"]["nonce"] == newer,
+      "submitting the older of two confirmation pages is refused and leaves the newer one usable")
+used_new = admin_browser.post(reset_url(nurse), confirmation=newer)
+issued = temp_password(used_new)
+check(used_new.status_code == 200 and issued is not None and fresh(nurse).check_password(issued),
+      "the newer confirmation page then works once")
 
 # Old session, old password, temporary password, authenticator ------------------------------------------------
 dropped = nurse_browser.get(search)
@@ -239,6 +279,78 @@ check([row for row in events(nurse) if row[0] == "AccountChanged"] == [
       "the staff member's change adds one AccountChanged / StaffPassword row")
 late = Browser()
 check(late.sign_in(nurse.username, issued).status_code == 200, "the temporary password stops working once changed")
+
+# The 24-hour deadline, and a sign-in that a reset interrupts ---------------------------------------------------
+def shift_issue_time(user, ago):
+    """Move the recorded issue time back so the real clock is `ago` past it."""
+    StaffUser.objects.using("deploy").filter(pk=user.pk).update(temporary_password_issued_at=timezone.now() - ago)
+
+
+def error_text(response):
+    return " ".join(re.findall(r'class="errorlist[^"]*"[^>]*>(.*?)</ul>', response.content.decode(), re.S))
+
+
+def wrong_password_response(user):
+    return Browser().sign_in(user.username, secrets.token_urlsafe(24))
+
+
+def reset_again(user):
+    admin_browser.get(reset_url(user))
+    return temp_password(admin_browser.post(reset_url(user)))
+
+
+def next_recovery_code(user):
+    return Authenticator.objects.get(user=user, type=Authenticator.Type.RECOVERY_CODES).wrap().get_unused_codes()[0]
+
+
+first_temp = reset_again(nurse)
+shift_issue_time(nurse, timedelta(hours=23, minutes=59))
+pending = Browser()
+step = pending.sign_in(nurse.username, first_temp)
+check(step.status_code == 302 and step.url == reverse("mfa_authenticate"),
+      "an enrolled account's reset password still works at 23 h 59 min, up to the authenticator step")
+before = events(nurse)
+second_temp = reset_again(nurse)
+interrupted = pending.post(reverse("mfa_authenticate"), code=next_recovery_code(nurse))
+check(interrupted.status_code == 302 and interrupted.url == login and "_auth_user_id" not in pending.client.session
+      and [row[:2] for row in new_events(nurse, before)] == [("SignInFailed", "Denied")]
+      and fresh(nurse).check_password(second_temp),
+      "a reset between the password step and the authenticator code ends that sign-in")
+shift_issue_time(nurse, timedelta(hours=24, minutes=1))
+failed_before = failed_sign_ins(nurse)
+expired = Browser().sign_in(nurse.username, second_temp)
+failed_after_expired = failed_sign_ins(nurse)
+wrong = wrong_password_response(nurse)
+check(expired.status_code == 200 and expired.status_code == wrong.status_code and error_text(expired)
+      and error_text(expired) == error_text(wrong)
+      and failed_after_expired == failed_before + 1 and failed_sign_ins(nurse) == failed_before + 2,
+      "an expired reset password is refused with the wrong-password message and ledgered like a wrong one")
+shift_issue_time(nurse, timedelta(hours=23, minutes=59))
+nearly = Browser().sign_in(nurse.username, second_temp)
+check(nearly.status_code == 302 and nearly.url == reverse("mfa_authenticate"),
+      "the same password worked again once its deadline was moved out: only the clock decided")
+
+timed_plain = make_user(Role.FRONT_DESK, secrets.token_urlsafe(24), last_login=timezone.now() - timedelta(days=3))
+timed_temp = reset_again(timed_plain)
+shift_issue_time(timed_plain, timedelta(hours=24, minutes=1))
+late_plain = Browser().sign_in(timed_plain.username, timed_temp)
+wrong = wrong_password_response(timed_plain)
+check(late_plain.status_code == 200 and error_text(late_plain) == error_text(wrong) and error_text(late_plain)
+      and fresh(timed_plain).last_login is None,
+      "an account without an authenticator refuses an expired reset password the same way")
+shift_issue_time(timed_plain, timedelta(hours=23, minutes=59))
+early_plain = Browser().sign_in(timed_plain.username, timed_temp)
+check(early_plain.status_code == 302 and early_plain.url == change,
+      "and accepts it at 23 h 59 min, then holds the session at Change password")
+create_url = reverse("staff_admin_create")
+admin_browser.get(create_url)
+untimed_name = f"untimed_{secrets.token_hex(6)}"
+made = admin_browser.post(create_url, username=untimed_name, role_code=Role.BILLING,
+                          first_name="Synthetic", last_name="Untimed")
+untimed = StaffUser.objects.using("deploy").get(username=untimed_name)
+check(made.status_code == 200 and temp_password(made) is None and b"Expires" not in made.content
+      and untimed.temporary_password_issued_at is None and untimed.must_change_password,
+      "an account-creation password has no deadline and its hand-off page shows none")
 
 # No authenticator: the temporary password works once -----------------------------------------------------------
 plain_password = secrets.token_urlsafe(24)

@@ -45,6 +45,7 @@ Django custom user model (extends AbstractUser, with the inherited email column 
 | DisabledAt              | datetime2(0)  | Yes      |                                                                                                              | —   |                                                               |
 | DisabledByStaffUserId   | int           | Yes      | FK → web.StaffUser                                                                                           | —   |                                                               |
 | MustChangePassword      | bit           | No       | DEFAULT 0                                                                                                    | —   | Set by an admin reset (US-05)                                 |
+| TemporaryPasswordIssuedAt | datetime2(0)  | Yes      |                                                                                                               | —   | Set by an admin reset; password expires 24 h later (US-05)|
 | is_staff, is_superuser  | bit           | No       | Always 0                                                                                                     | —   | Inherited; Django admin is not installed                      |
 | last_login, date_joined | datetimeoffset | Yes / No |                                                                                                              | —   | Inherited                                                     |
 

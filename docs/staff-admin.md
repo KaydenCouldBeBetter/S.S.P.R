@@ -18,8 +18,8 @@ receive a 403 with an `AccessDenied/StaffAdmin` event and no patient data.
   the same transaction as the hash and flag. The session rotates after
   commit. An account with an existing authenticator completes MFA first.
 - **Reset password** (US-05) gives an active account, other than the admin's own, a new readable temporary
-  password (four words and a number) after a confirmation page. The account must choose a new password at its
-  next sign-in. Details, limits and acceptance steps are in [password-reset.md](password-reset.md).
+  password (four words and a number) after a confirmation page. The password expires after 24 hours and the
+  account must choose a new password at its next sign-in. Details, limits and acceptance steps are in [password-reset.md](password-reset.md).
 - **Disable** sets the existing active flag, time, and acting staff ID.
   The next protected request drops the disabled user's session.
 - **Unlock** clears password failure attempts for the selected username and
