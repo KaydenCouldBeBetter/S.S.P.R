@@ -134,7 +134,7 @@ restore() { # <point in time, from "now">
     [[ "$at" < "$stamp" ]] && full="$file"
   done
   [ -n "$full" ] || { echo "No full backup of $DB older than $stop in $OUTSIDE" >&2; exit 1; }
-  local logs=()
+  local logs=() copies=() chain
   for log in "$OUTSIDE/${DB}"_[0-9]*_log.trn; do
     [ -e "$log" ] && [[ "$log" > "$full" ]] || continue
     logs+=("$log")
@@ -143,25 +143,26 @@ restore() { # <point in time, from "now">
   done
   [ -n "$reached" ] || { echo "No log backup taken after $stop. Run: $0 log" >&2; exit 1; }
 
-  # Restore from the copies outside the container, to show those copies are usable.
-  local from="$INSIDE/from_copy"
-  COPIES=()
-  trap 'podman exec "$CONTAINER" rm -f "${COPIES[@]}"' EXIT  # also when a step below stops the restore
-  podman exec "$CONTAINER" mkdir -p "$from"
-  for file in "$full" "${logs[@]}"; do
+  # Restore from the copies outside the container, to show those copies are usable. Each run copies into
+  # its own folder, and removes that folder however the run ends.
+  RESTORE_STAGE=$(inside_tmp restore)
+  trap 'remove_inside "$RESTORE_STAGE"' EXIT
+  local from="$RESTORE_STAGE"
+  chain=("$full" "${logs[@]+"${logs[@]}"}")
+  for file in "${chain[@]}"; do
     podman cp "$file" "$CONTAINER:$from/$(basename "$file")"
     podman exec -u 0 "$CONTAINER" chown mssql "$from/$(basename "$file")"
-    COPIES+=("$from/$(basename "$file")")
+    copies+=("$from/$(basename "$file")")
   done
 
-  import_keys "${COPIES[@]}"
+  import_keys "${copies[@]}"
   sql sa MSSQL_SA_PASSWORD -d master -i "$ROOT/database/00_server_local.sql"
 
   local data=/var/opt/mssql/data
   query "RESTORE DATABASE [$TARGET] FROM DISK = N'$from/$(basename "$full")'
          WITH NORECOVERY, CHECKSUM,
               MOVE N'$DB' TO N'$data/$TARGET.mdf', MOVE N'${DB}_log' TO N'$data/${TARGET}_log.ldf';"
-  for log in "${logs[@]}"; do
+  for log in "${logs[@]+"${logs[@]}"}"; do
     query "RESTORE LOG [$TARGET] FROM DISK = N'$from/$(basename "$log")' WITH NORECOVERY, STOPAT = N'$stop';"
   done
   query "RESTORE DATABASE [$TARGET] WITH RECOVERY; DBCC CHECKDB ([$TARGET]) WITH NO_INFOMSGS;"
