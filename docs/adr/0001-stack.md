@@ -1,6 +1,7 @@
 # ADR 0001: application stack
 
-**Status:** proposed. Final after Prof. Enke's answer on stack constraints.
+**Status:** accepted by Kayden, Dec 9, 2026. No answer from Prof. Enke on stack constraints is recorded.
+Azure deployment is not built yet.
 
 ## Decision
 

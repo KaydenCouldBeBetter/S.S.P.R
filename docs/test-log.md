@@ -187,3 +187,55 @@ checks through MFA, Today, chart selection and a linked amendment, including
 the wrong-role audit rows and a repeated submission. The pre-existing
 `axes.W006` warning appeared. Fedora/Podman and Kayden's dated browser
 walkthrough remain open. See [the role acceptance steps](amendments-worklist.md#manual-acceptance--kayden).
+
+### Dec 9, 2026 · Findings fixes on Fedora
+
+Fedora, rootless Podman, SQL Server 2025 CU11, ODBC Driver 18, Django 6.1.4. Branch `fix/csrf-referrer`,
+based on `4ff3164`; run on the working tree before it was committed.
+
+| Check | Passed | Failed |
+| --- | ---: | ---: |
+| `./scripts/setup_local.sh db_lab2_test` | 842 | 0 |
+| `manage.py test accounts patients clinical reports` (scratch SQLite settings) | 243 | 0 |
+| `app/tests/check_reports.py`, `check_vitals.py` (`db_lab2_test`) | 88, 62 | 0 |
+| `check_visit_note.py`, `check_clinical_lists.py`, `check_problems.py` (`db_lab2_clin`) | 101, 48, 35 | 0 |
+| `auth_audit_test`, `first_signin_password_test`, `session_lock_test`, `staff_admin_test`, `staff_home_test` | 12, 12, 17, 14, 10 | 0 |
+
+The `axes.W006` warning still prints. Lockout is by username on purpose; allauth limits password failures by address.
+
+**CSRF (F1).** Headless Chrome and Firefox posted `Origin: null` under `no-referrer` and the real origin
+under `same-origin`. The new test fails against the old templates.
+
+**Backups.** On `db_lab2_test`: point-in-time restore to the middle value of three, with a newer full backup
+present; then the same restore on an empty temporary container using the exported certificate. The systemd
+service ran once successfully on `db_lab2`. The timed drill by Kayden is not done.
+
+**Security sweep (NFR-19, NFR-20).**
+
+| Check | Result |
+| --- | --- |
+| Each `.env` value against tracked and untracked files and all Git history | None found |
+| Pattern scan for literal passwords, keys and tokens | One false positive (a timestamp named `_TOKEN`) |
+| `manage.py check --deploy` (local settings) | Warnings for HTTPS settings that local settings turn off, and `axes.W006` |
+| `csrf_exempt` use | Report views only; `csrf_protect` is applied after the role check |
+| Dynamic SQL in `database/*.sql` (`EXEC(@`, `sp_executesql`) | None found |
+| SQL Server accepts a connection with encryption optional | **Yes. NFR-09 not met** |
+| Database encrypted at rest | **No. NFR-08 not met for the database** |
+| Dependency vulnerability scan | **Not run** |
+| Independent review of this diff | **Not run** |
+
+Open: the two NFR gaps above. Neither is exposed beyond loopback.
+
+### Acceptance by hand
+
+| # | Account | Date | Result | Notes |
+| --- | --- | --- | --- | --- |
+| 1 | `rfontaine` | | | |
+| 2 | `tsalas` | | | |
+| 3 | `jbeck` | | | |
+| 4 | `mwhitcomb` (visit) | | | |
+| 5 | `mwhitcomb` (amendment, reports) | | | |
+| 6 | `sivers` | | | |
+| 7 | `lmercer` | | | |
+| 8 | `itcontract` | | | |
+| 9 | any (idle lock) | | | |
