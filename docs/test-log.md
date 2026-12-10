@@ -226,6 +226,26 @@ service ran once successfully on `db_lab2`. The timed drill by Kayden is not don
 
 Open: the two NFR gaps above. Neither is exposed beyond loopback.
 
+### Dec 9, 2026 · Form saves in a real browser (F1)
+
+Claude drove the T3 preview browser (Chromium) against `localhost:8001` on `db_lab2_test` at `fcd8345`, with
+throwaway accounts that are now disabled. Forms were filled and submitted by script. **This is not hand
+acceptance, and it did not use `db_lab2` or Firefox.**
+
+| Layout | Saved | Ledger row |
+| --- | --- | --- |
+| Registration | New invented patient | Create Patient |
+| Check-in | Contact, then check-in | Update Patient, Create Encounter |
+| Rooming | Intake | Update Encounter |
+| Chart | Visit note draft | Create EncounterNote |
+| Shared staff layout | Practice settings | Update PracticeSetting |
+| Reports | Visit volume, then a patient export | ReportRun RPT-5, Export RPT-9 |
+| Staff administration | New account | AccountCreated |
+| Session lock | Unlock, with a 15-second idle timeout | SignIn SessionUnlock |
+
+No CSRF refusal. The Front Desk date-of-birth correction was not saved. The `staff_home` fallback page has
+only a sign-out form and no seeded role reaches it.
+
 ### Acceptance by hand
 
 | # | Account | Date | Result | Notes |
