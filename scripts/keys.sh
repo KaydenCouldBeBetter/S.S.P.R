@@ -108,19 +108,27 @@ check_key_pair() {
 # export_certificate <certificate> <password variable>: copy it and its private key out to KEY_DIR, once.
 # Never overwrites: if KEY_DIR holds a different certificate of that name, or half of a pair, older
 # backups may need it. A new pair goes to a staging folder first and is published only when complete.
-# Sets EXPORTED_NOW when it wrote a new pair.
+# Sets EXPORTED_NOW when it wrote a new pair, and CERT_THUMBPRINT to the thumbprint of the pair it checked.
+# An existing pair is copied once into a private snapshot; the thumbprint and the check both come from
+# that snapshot, so later changes to the live files can't change what was checked.
 export_certificate() {
-  local cert="$1" password="$2" cer="$KEYS/$1.cer" pvk="$KEYS/$1.pvk" stage inside file
-  EXPORTED_NOW=""
+  local cert="$1" password="$2" cer="$KEYS/$1.cer" pvk="$KEYS/$1.pvk" stage inside file snap thumbprint
+  EXPORTED_NOW="" CERT_THUMBPRINT=""
   private_dir "$KEYS"
   if [ -e "$cer" ] || [ -e "$pvk" ]; then
     [ -s "$cer" ] && [ -s "$pvk" ] ||
       { echo "$KEYS holds only part of $cert. Find the other file, or move this one aside. Nothing was changed." >&2; exit 1; }
-    [ "$(file_thumbprint "$cer")" = "$(server_thumbprint "$cert")" ] ||
-      { echo "$cer is a different certificate from the server's. Move it aside first." >&2; exit 1; }
     for file in "$cer" "$pvk"; do private_file "$file"; done
-    check_key_pair "$cert" "$password" "$KEYS" ||
-      { echo "$pvk is damaged or doesn't open with $password from .env. Move both files aside to export a new pair." >&2; exit 1; }
+    snap=$(mktemp -d "$KEYS/.check.XXXXXX")
+    cp "$cer" "$snap/$cert.cer" && cp "$pvk" "$snap/$cert.pvk" && chmod 600 "$snap/$cert.cer" "$snap/$cert.pvk" ||
+      { rm -rf "$snap"; echo "Could not copy $cert from $KEYS" >&2; exit 1; }
+    thumbprint=$(file_thumbprint "$snap/$cert.cer")
+    [ "$thumbprint" = "$(server_thumbprint "$cert")" ] ||
+      { rm -rf "$snap"; echo "$cer is a different certificate from the server's. Move it aside first." >&2; exit 1; }
+    check_key_pair "$cert" "$password" "$snap" ||
+      { rm -rf "$snap"; echo "$pvk is damaged or doesn't open with $password from .env. Move both files aside to export a new pair." >&2; exit 1; }
+    rm -rf "$snap"
+    CERT_THUMBPRINT=$thumbprint
     echo "$cert already exported to $KEYS and checked"
     return
   fi
@@ -136,7 +144,8 @@ export_certificate() {
   fi
   chmod 600 "$stage/$cert.cer" "$stage/$cert.pvk"
   remove_inside "$inside" || { rm -rf "$stage"; exit 1; }
-  if ! { [ "$(file_thumbprint "$stage/$cert.cer")" = "$(server_thumbprint "$cert")" ] &&
+  thumbprint=$(file_thumbprint "$stage/$cert.cer")
+  if ! { [ "$thumbprint" = "$(server_thumbprint "$cert")" ] &&
           check_key_pair "$cert" "$password" "$stage"; }; then
     rm -rf "$stage"
     echo "Export of $cert failed. Nothing was published." >&2; exit 1
@@ -149,7 +158,7 @@ export_certificate() {
     rm -rf "$stage"
     echo "$KEYS changed during the export of $cert. Nothing was published." >&2; exit 1
   fi
-  EXPORTED_NOW=1
+  EXPORTED_NOW=1 CERT_THUMBPRINT=$thumbprint
   echo "$cert exported to $KEYS. Keep a copy of it and of .env somewhere else."
 }
 

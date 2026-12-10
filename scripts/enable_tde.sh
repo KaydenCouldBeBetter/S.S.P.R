@@ -27,7 +27,9 @@ if [ -n "$EXPORTED_NOW" ]; then
   echo "Nothing is encrypted yet. Copy $KEYS and .env off this computer, then run this again."
   exit 0
 fi
-thumbprint=$(file_thumbprint "$KEYS/$TDE_CERT.cer")
+# Use the thumbprint of the pair that was checked, never a fresh read of the live file.
+thumbprint=$CERT_THUMBPRINT
+[ -z "${KEYS_TEST_HOOK:-}" ] || "$KEYS_TEST_HOOK" after-key-check  # scripts/check_tde_keys.sh only
 sql sa MSSQL_SA_PASSWORD -d "$DB" -v DB_TDE_CERT_THUMBPRINT="$thumbprint" -i "$ROOT/database/05_tde_database.sql"
 
 # Encryption runs in the background; state 3 means every page is encrypted.
