@@ -50,6 +50,35 @@ ensure_master_key() {
            CREATE MASTER KEY ENCRYPTION BY PASSWORD = N'\$(DB_BACKUP_MASTERKEY_PASSWORD)';"
 }
 
+# check_key_pair <certificate> <password variable> <folder>: prove the pair in <folder> is whole and opens
+# with the password in .env. It loads the pair into tempdb under a throwaway name, signs and verifies a
+# value with the private key, and drops it again. Matching .cer files alone prove nothing about the .pvk.
+check_key_pair() {
+  local cert="$1" password="$2" dir="$3" name="keycheck_$$" inside="$INSIDE/keycheck_$$" file out
+  [ -s "$dir/$cert.cer" ] && [ -s "$dir/$cert.pvk" ] && [ -n "${!password:-}" ] || return 1
+  podman exec "$CONTAINER" mkdir -p "$inside"
+  for file in "$cert.cer" "$cert.pvk"; do
+    podman cp "$dir/$file" "$CONTAINER:$inside/$file"
+    podman exec -u 0 "$CONTAINER" chown mssql "$inside/$file"
+  done
+  # tempdb has no master key, so a throwaway password protects the private key while it is loaded.
+  DB_KEYCHECK_PASSWORD="Aa1_$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+  export DB_KEYCHECK_PASSWORD
+  out=$(sql sa MSSQL_SA_PASSWORD -d tempdb -h -1 -W -Q "SET NOCOUNT ON;
+    CREATE CERTIFICATE $name FROM FILE = N'$inside/$cert.cer'
+      WITH PRIVATE KEY (FILE = N'$inside/$cert.pvk', DECRYPTION BY PASSWORD = N'\$($password)',
+                        ENCRYPTION BY PASSWORD = N'\$(DB_KEYCHECK_PASSWORD)');
+    SELECT CASE WHEN VERIFYSIGNEDBYCERT(CERT_ID(N'$name'), N'db-lab-2',
+                       SIGNBYCERT(CERT_ID(N'$name'), N'db-lab-2', N'\$(DB_KEYCHECK_PASSWORD)')) = 1
+                THEN 'pair ok' ELSE 'pair broken' END;" 2>&1) || true
+  sql sa MSSQL_SA_PASSWORD -d tempdb -Q "IF CERT_ID(N'$name') IS NOT NULL DROP CERTIFICATE $name;" >/dev/null
+  unset DB_KEYCHECK_PASSWORD
+  podman exec "$CONTAINER" rm -r "$inside"
+  [ "$out" = "pair ok" ] && return 0
+  printf '%s\n' "$out" | grep -E '^(Msg|The |Cannot|pair)' >&2 || true
+  return 1
+}
+
 # export_certificate <certificate> <password variable>: copy it and its private key out to KEY_DIR, once.
 # Never overwrites: if KEY_DIR holds a different certificate of that name, or half of a pair, older
 # backups may need it. A new pair goes to a staging folder first and is published only when complete.
@@ -64,7 +93,9 @@ export_certificate() {
     [ "$(file_thumbprint "$cer")" = "$(server_thumbprint "$cert")" ] ||
       { echo "$cer is a different certificate from the server's. Move it aside first." >&2; exit 1; }
     for file in "$cer" "$pvk"; do private_file "$file"; done
-    echo "$cert already exported to $KEYS"
+    check_key_pair "$cert" "$password" "$KEYS" ||
+      { echo "$pvk is damaged or doesn't open with $password from .env. Move both files aside to export a new pair." >&2; exit 1; }
+    echo "$cert already exported to $KEYS and checked"
     return
   fi
   stage=$(mktemp -d "$KEYS/.export.XXXXXX")
@@ -77,7 +108,8 @@ export_certificate() {
     chmod 600 "$stage/$file"
   done
   podman exec "$CONTAINER" rm -r "$inside"
-  if ! { [ -s "$stage/$cert.pvk" ] && [ "$(file_thumbprint "$stage/$cert.cer")" = "$(server_thumbprint "$cert")" ]; }; then
+  if ! { [ "$(file_thumbprint "$stage/$cert.cer")" = "$(server_thumbprint "$cert")" ] &&
+          check_key_pair "$cert" "$password" "$stage"; }; then
     rm -rf "$stage"
     echo "Export of $cert failed. Nothing was published." >&2; exit 1
   fi
