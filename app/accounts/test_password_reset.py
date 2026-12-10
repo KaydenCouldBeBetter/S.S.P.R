@@ -4,6 +4,7 @@ The live hash, session and ledger checks run against SQL Server in tests/check_p
 """
 
 import json
+import re
 import time
 from unittest.mock import patch
 
@@ -58,7 +59,13 @@ class PasswordResetPageTests(SimpleTestCase):
         client = client or self.client
         client.cookies["csrftoken"] = CSRF_SECRET
         data["csrfmiddlewaretoken"] = CSRF_SECRET
+        # Like the real form, send the nonce of the latest confirmation page unless a test says otherwise.
+        slot = client.session.get(staff_admin_views.RESET_CONFIRMATION)
+        data.setdefault("confirmation", slot["nonce"] if slot else "")
         return client.post(url or self.url, data)
+
+    def form_nonce(self, response):
+        return re.search(r'name="confirmation" value="([^"]+)"', response.content.decode())[1]
 
     def confirm_and_post(self):
         self.client.get(self.url)
@@ -122,6 +129,34 @@ class PasswordResetPageTests(SimpleTestCase):
         session.save()
         self.assertRedirects(self.post(), self.url, fetch_redirect_response=False)
         self.reset.assert_not_called()
+
+    def test_an_older_confirmation_page_cannot_spend_a_newer_one(self):
+        first = self.form_nonce(self.client.get(self.url))
+        second = self.form_nonce(self.client.get(self.url))
+        self.assertNotEqual(first, second)
+        refused = self.post(confirmation=first)
+        self.assertRedirects(refused, self.detail, fetch_redirect_response=False)
+        self.assertContains(self.client.get(self.detail), "That confirmation page is out of date.")
+        self.reset.assert_not_called()
+        self.assertEqual(self.client.session[staff_admin_views.RESET_CONFIRMATION]["nonce"], second,
+                         "The newer confirmation must survive the refused submit.")
+        # The page that is current still works, once.
+        done = self.post(confirmation=second)
+        self.assertContains(done, TEMPORARY_PASSWORD)
+        self.reset.assert_called_once()
+
+    def test_a_missing_or_wrong_nonce_is_refused_without_spending_the_confirmation(self):
+        nonce = self.form_nonce(self.client.get(self.url))
+        for submitted in ("", "x" * 24, nonce[:-1]):
+            with self.subTest(nonce=submitted):
+                self.assertRedirects(self.post(confirmation=submitted), self.detail, fetch_redirect_response=False)
+        self.reset.assert_not_called()
+        self.assertEqual(self.client.session[staff_admin_views.RESET_CONFIRMATION]["nonce"], nonce)
+
+    def test_the_form_carries_the_nonce_and_never_the_fingerprint(self):
+        page = self.client.get(self.url)
+        self.assertEqual(self.form_nonce(page), self.client.session[staff_admin_views.RESET_CONFIRMATION]["nonce"])
+        self.assertNotContains(page, FINGERPRINT)
 
     def test_a_confirmed_post_hands_the_password_over_once_in_a_private_response(self):
         response = self.confirm_and_post()

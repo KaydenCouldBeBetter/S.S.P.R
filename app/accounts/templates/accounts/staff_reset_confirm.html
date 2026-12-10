@@ -12,6 +12,7 @@
 </ul>
 <form class="actions" method="post" action="{% url 'staff_admin_reset_password' account.pk %}">
     {% csrf_token %}
+    <input type="hidden" name="confirmation" value="{{ confirmation }}">
     <button class="button danger" type="submit">Reset password</button>
     <a href="{% url 'staff_admin_detail' account.pk %}">Cancel</a>
 </form>

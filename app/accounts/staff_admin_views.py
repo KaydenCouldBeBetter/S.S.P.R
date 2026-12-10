@@ -2,6 +2,7 @@
 
 import time
 from functools import wraps
+from secrets import token_urlsafe
 
 from allauth.mfa.models import Authenticator
 from django.contrib import messages
@@ -12,6 +13,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.debug import SafeExceptionReporterFilter
@@ -162,6 +164,7 @@ def _reset_confirmation_is_current(confirmation, staff_id):
     return (
         type(issued) in (int, float) and 0 <= time.time() - issued < RESET_CONFIRMATION_SECONDS
         and confirmation.get("staff_id") == staff_id and isinstance(confirmation.get("fingerprint"), str)
+        and isinstance(confirmation.get("nonce"), str)
     )
 
 
@@ -170,23 +173,32 @@ def _reset_confirmation_is_current(confirmation, staff_id):
 def staff_admin_reset_password(request, staff_id):
     """Confirm, then issue a temporary password that is shown once in this response only.
 
-    The confirmation page remembers a fingerprint of the account's password hash. The reset runs only if the
-    hash still matches, so a double click, a refresh or a second admin can't issue a second password.
+    The confirmation page remembers a fingerprint of the account's password hash and a nonce that is also in its
+    form. The reset runs only if the form's nonce is the latest one and the hash still matches, so a double
+    click, a refresh, an older tab or a second admin can't issue a second password or spend a newer confirmation.
     """
     account = get_object_or_404(_accounts(), pk=staff_id)
     try:
         if request.method != "POST":
             fingerprint = staff_admin.reset_fingerprint(request, target_id=staff_id)
+            nonce = token_urlsafe(18)
             request.session[RESET_CONFIRMATION] = {
-                "staff_id": staff_id, "fingerprint": fingerprint, "issued": time.time(),
+                "staff_id": staff_id, "fingerprint": fingerprint, "nonce": nonce, "issued": time.time(),
             }
-            return render(request, "accounts/staff_reset_confirm.html", {"account": account})
+            return render(request, "accounts/staff_reset_confirm.html", {"account": account, "confirmation": nonce})
 
-        # One use: the confirmation is spent whether or not the reset goes through.
-        confirmation = request.session.pop(RESET_CONFIRMATION, None)
+        confirmation = request.session.get(RESET_CONFIRMATION)
         if not _reset_confirmation_is_current(confirmation, staff_id):
+            request.session.pop(RESET_CONFIRMATION, None)
             messages.info(request, "Confirm the password reset again.")
             return redirect("staff_admin_reset_password", staff_id=staff_id)
+        submitted = request.POST.get("confirmation", "")
+        if not constant_time_compare(submitted, confirmation["nonce"]):
+            # An older page. Leave the newer confirmation alone: it is still the one to submit.
+            messages.error(request, "That confirmation page is out of date. Open Reset password again.")
+            return redirect("staff_admin_detail", staff_id=staff_id)
+        # One use: the confirmation is spent whether or not the reset goes through.
+        request.session.pop(RESET_CONFIRMATION, None)
         handoff = staff_admin.reset_staff_password(
             request, target_id=staff_id, expected_fingerprint=confirmation["fingerprint"],
         )
