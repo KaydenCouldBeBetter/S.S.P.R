@@ -417,7 +417,7 @@ def list_cancellable_check_ins(actor, *, patient_id):
 def cancel_check_in(actor, *, patient_id, encounter_id, change_reason):
     """Cancel an encounter only if it belongs to this patient and no care has been recorded.
 
-    The list below shows every CheckedIn visit; SQL still refuses one that has vitals, a note or a code."""
+    The list below shows every CheckedIn visit; SQL still refuses one that has intake, vitals, a note or a code."""
     actor_id = require_front_desk_actor(actor)
     invalid = "Choose a check-in and a cancellation reason."
     if not _is_id(patient_id) or not _is_id(encounter_id) or not any(change_reason == code for code, _ in CANCELLATION_REASONS):

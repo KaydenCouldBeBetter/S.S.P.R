@@ -377,9 +377,14 @@ def checked_in_visit():
                  [other, doctor[1], desk[1], desk[1]])[0]["EncounterId"]
 
 
-for work in ("vitals", "note", "diagnosis"):
+for work in ("intake", "vitals", "note", "diagnosis"):
     started = checked_in_visit()
-    if work == "vitals":
+    if work == "intake":
+        results, _ = succeeds("an MA reads intake on a still-checked-in visit", ma, "usp_Intake_Get", EncounterId=started)
+        succeeds("an MA saves intake on a still-checked-in visit", ma, "usp_Intake_Save", EncounterId=started,
+                 RowVersion=results[0][0]["RowVersion"].isoformat(timespec="milliseconds"),
+                 ChiefComplaint="Synthetic complaint", IntakeNotes="Synthetic note")
+    elif work == "vitals":
         succeeds("an MA records vitals on a still-checked-in visit", ma, "usp_Vitals_Save",
                  EncounterId=started, SystolicMmHg=120, DiastolicMmHg=80, PulseBpm=70)
     elif work == "note":

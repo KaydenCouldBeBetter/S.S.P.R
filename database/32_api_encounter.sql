@@ -176,7 +176,7 @@ BEGIN
     COMMIT TRANSACTION;
 END;
 GO
--- Front Desk can undo a check-in until care is recorded: no active vitals, note or diagnosis yet.
+-- Front Desk can undo a check-in until care is recorded: no intake, active vitals, note or diagnosis yet.
 CREATE OR ALTER PROCEDURE api.usp_Encounter_CancelCheckIn
     @ActingUserId int,
     @PatientId    int,
@@ -205,7 +205,9 @@ BEGIN
             THROW 50005, 'The encounter cannot move to that status from its current one.', 1;
         -- The web app does not move an encounter out of CheckedIn when care starts, so clinical work already
         -- recorded is the real signal. Those writers lock this same encounter row, so the check is serialized.
-        IF EXISTS (SELECT 1 FROM clinical.Vitals WHERE EncounterId = @EncounterId AND Status = 'Active')
+        IF EXISTS (SELECT 1 FROM clinical.Encounter WHERE EncounterId = @EncounterId
+                   AND (ChiefComplaint IS NOT NULL OR IntakeNotes IS NOT NULL))
+            OR EXISTS (SELECT 1 FROM clinical.Vitals WHERE EncounterId = @EncounterId AND Status = 'Active')
             OR EXISTS (SELECT 1 FROM clinical.EncounterNote WHERE EncounterId = @EncounterId)
             OR EXISTS (SELECT 1 FROM clinical.EncounterDiagnosis WHERE EncounterId = @EncounterId AND Status = 'Active')
             THROW 50005, 'The encounter cannot move to that status from its current one.', 1;

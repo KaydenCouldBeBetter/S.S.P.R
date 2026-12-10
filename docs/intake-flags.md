@@ -108,11 +108,10 @@ chart card and disclosure controls.
 
 ### Integration note
 
-The existing Front Desk cancellation procedure checks for vitals, a visit
-note, or active diagnosis codes before allowing cancellation of a CheckedIn
-encounter. It does not check the two intake fields. If intake alone should
-prevent cancellation, extend `api.usp_Encounter_CancelCheckIn` under a separate
-change to check those fields while holding its existing encounter lock.
+Front Desk cannot cancel a checked-in visit once intake is saved (Kayden, Dec 9, 2026).
+`api.usp_Encounter_CancelCheckIn` checks the chief complaint and intake notes, with vitals, the visit
+note and active diagnosis codes, while it holds the encounter lock. Intake cannot be cleared after it is
+saved, because a chief complaint is required, so such a visit stays open.
 
 ### Implementation notes
 
