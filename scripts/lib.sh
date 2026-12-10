@@ -2,7 +2,7 @@
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ -f "$ROOT/.env" ] || { echo "Missing .env: run python3 scripts/make_env.py" >&2; exit 1; }
 set -a; . "$ROOT/.env"; set +a
-SQLCMD=/opt/mssql-tools18/bin/sqlcmd
+SQLCMD="${SQLCMD:-/opt/mssql-tools18/bin/sqlcmd}"
 
 # sql <user> <password-variable-name> [sqlcmd args...]
 # The password goes through SQLCMDPASSWORD so it never appears in the process list.
