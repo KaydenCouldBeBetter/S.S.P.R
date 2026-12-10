@@ -20,6 +20,21 @@ from .models import StaffUser
 SESSION_VERIFIED_PASSWORD = "staff_verified_password"
 
 
+def credential_is_current(session, current, *, consume):
+    """The password this sign-in verified is still the account's password, and a reset one hasn't expired.
+
+    `consume` removes the record, which the final check does. The check before an authenticator code is
+    validated only looks, so it can refuse without spending anything.
+    """
+    verified = session.pop(SESSION_VERIFIED_PASSWORD, None) if consume else session.get(SESSION_VERIFIED_PASSWORD)
+    return (
+        isinstance(verified, dict) and verified.get("user_id") == current.pk
+        and isinstance(verified.get("fingerprint"), str)
+        and constant_time_compare(verified["fingerprint"], password_fingerprint(current.password))
+        and not temporary_password_expired(current)
+    )
+
+
 def enrolled_totp_id(user):
     return Authenticator.objects.filter(user=user, type=Authenticator.Type.TOTP).values_list(
         "pk", flat=True
@@ -49,26 +64,19 @@ class AccountAdapter(DefaultAccountAdapter):
             }
         return user
 
-    def _credential_still_valid(self, request, current):
-        """The password this sign-in verified is still the account's password, and a reset one hasn't expired."""
-        verified = request.session.pop(SESSION_VERIFIED_PASSWORD, None)
-        return (
-            isinstance(verified, dict) and verified.get("user_id") == current.pk
-            and isinstance(verified.get("fingerprint"), str)
-            and constant_time_compare(verified["fingerprint"], password_fingerprint(current.password))
-            and not temporary_password_expired(current)
-        )
+    def _may_sign_in(self, request, user, current, totp_id):
+        """The final check, made under the account's row lock, so nothing can change before the session exists."""
+        if not current.is_active or not credential_is_current(request.session, current, consume=True):
+            return False
+        if current.must_change_password and totp_id is None:
+            # New accounts have no last_login until Django's first successful sign-in.
+            return current.last_login is None and current.password == user.password
+        return True
 
     def login(self, request, user):
         if not user.is_active:
             require_security_event(request, "SignInFailed", "Denied", user=user)
             raise ImmediateHttpResponse(self.respond_user_inactive(request, user))
-
-        # Read the account again: an admin reset after the password step must end this sign-in.
-        current = StaffUser.objects.get(pk=user.pk)
-        if not current.is_active or not self._credential_still_valid(request, current):
-            require_security_event(request, "SignInFailed", "Denied", user=current)
-            raise ImmediateHttpResponse(redirect("account_login"))
 
         totp_id = enrolled_totp_id(user)
         if totp_id is not None:
@@ -79,17 +87,12 @@ class AccountAdapter(DefaultAccountAdapter):
                 # Enrollment may have completed in a separate browser during sign-in.
                 raise ImmediateHttpResponse(redirect("account_login"))
 
-        if user.must_change_password and totp_id is None:
-            return self._login_with_temporary_password(request, user)
-        self._finish_login(request, user, totp_id)
-
-    def _login_with_temporary_password(self, request, user):
         with transaction.atomic():
+            # Read the account again, locked: an admin reset, a password change or the 24-hour deadline after
+            # the password step must end this sign-in, and the SignIn row and session follow in the same step.
             current = StaffUser.objects.select_for_update().get(pk=user.pk)
-            # New accounts have no last_login until Django's first successful sign-in.
-            if (current.is_active and current.must_change_password and current.last_login is None
-                    and current.password == user.password):
-                self._finish_login(request, user, None)
+            if self._may_sign_in(request, user, current, totp_id):
+                self._finish_login(request, user, totp_id)
                 return
         require_security_event(request, "SignInFailed", "Denied", user=current)
         raise ImmediateHttpResponse(redirect("account_login"))

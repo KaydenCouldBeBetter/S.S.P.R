@@ -33,6 +33,7 @@ from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value  # noqa
 from django.contrib.auth import SESSION_KEY  # noqa: E402
 from django.contrib.auth.hashers import make_password  # noqa: E402
 from django.core.cache import cache  # noqa: E402
+from django.db.models import QuerySet  # noqa: E402
 from django.db import connection  # noqa: E402
 from django.test import Client, RequestFactory, TransactionTestCase  # noqa: E402
 from django.test.runner import DiscoverRunner  # noqa: E402
@@ -229,6 +230,58 @@ class ResetSignInTests(TransactionTestCase):
         self.assertRedirects(done, LOGIN_URL, fetch_redirect_response=False)
         self.assertNotIn(SESSION_KEY, client.session)
         self.assertEqual(self.events("SignInFailed"), before + 1)
+        self.assertEqual(self.events("SignIn"), signed_in)
+
+    def lock_then(self, change):
+        """Run `change` at the instant the final check takes the account's row lock."""
+        original = QuerySet.select_for_update
+
+        def spy(queryset, *args, **kwargs):
+            change()
+            return original(queryset, *args, **kwargs)
+
+        return patch.object(QuerySet, "select_for_update", spy)
+
+    def test_a_deadline_that_passes_before_the_row_lock_refuses_an_unenrolled_account(self):
+        self.issue_reset(last_login=None)
+        self.clock = ISSUED + DAY - SECOND
+        signed_in = self.events("SignIn")
+
+        def pass_deadline():
+            self.clock = ISSUED + DAY
+
+        with self.lock_then(pass_deadline):
+            client, response = self.sign_in(self.temporary)
+        self.assertRedirects(response, LOGIN_URL, fetch_redirect_response=False)
+        self.assertNotIn(SESSION_KEY, client.session)
+        self.assertEqual(self.events("SignIn"), signed_in, "No SignIn / Success for an expired credential.")
+        self.assertEqual(self.events("SignInFailed"), 1)
+
+    def test_a_deadline_that_passes_before_the_row_lock_refuses_an_enrolled_account_too(self):
+        self.enroll()
+        self.issue_reset()
+        self.clock = ISSUED + DAY - SECOND
+        client, response = self.sign_in(self.temporary)
+        self.assertRedirects(response, MFA_URL, fetch_redirect_response=False)
+        signed_in, failed = self.events("SignIn"), self.events("SignInFailed")
+
+        def pass_deadline():
+            self.clock = ISSUED + DAY
+
+        with self.lock_then(pass_deadline):
+            done = client.post(MFA_URL, {"code": self.next_code()})
+        self.assertRedirects(done, LOGIN_URL, fetch_redirect_response=False)
+        self.assertNotIn(SESSION_KEY, client.session)
+        self.assertEqual((self.events("SignIn"), self.events("SignInFailed")), (signed_in, failed + 1))
+
+    def test_a_credential_replaced_before_the_row_lock_refuses_the_sign_in(self):
+        self.issue_reset(last_login=None)
+        signed_in = self.events("SignIn")
+        replace = lambda: self.issue_reset(password="a-newer-temporary-password-12", last_login=None)  # noqa: E731
+        with self.lock_then(replace):
+            client, response = self.sign_in(self.temporary)
+        self.assertRedirects(response, LOGIN_URL, fetch_redirect_response=False)
+        self.assertNotIn(SESSION_KEY, client.session)
         self.assertEqual(self.events("SignIn"), signed_in)
 
     # A reset that lands between the password step and the authenticator code ---------------------------------
