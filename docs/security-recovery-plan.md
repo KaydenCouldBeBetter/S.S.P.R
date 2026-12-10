@@ -7,10 +7,10 @@ safeguards. All data is synthetic. The reference practice, Hollow Pine Family Me
 
 | Asset | Where | Holds patient data |
 |---|---|---|
-| Database `db_lab2` (clinical, history, audit) | SQL Server 2025 container, local volume | Yes |
+| Database `db_lab2` (clinical, history, audit) | SQL Server 2025 container, local volume; TDE once `enable_tde.sh` has run (section 5) | Yes |
 | Django sessions and staff accounts | `web` schema in the same database | Sessions are encrypted; accounts are staff data |
 | Backups | `~/db-lab-2-backups`, AES-256 encrypted | Yes |
-| Backup certificate and `.env` | `~/db-lab-2-keys`, repository folder (not in Git) | No, but they open the data |
+| Backup and TDE certificates, and `.env` | `~/db-lab-2-keys`, repository folder (not in Git) | No, but they open the data |
 | Printed records, billing CSV | Wherever staff save them | Yes, and outside the system's control |
 
 Diagram: [architecture and data flow](design/architecture.md).
@@ -29,8 +29,8 @@ Diagram: [architecture and data flow](design/architecture.md).
 | Changed or deleted audit rows | Append-only ledger tables | No separate server audit; ledger verification is not scheduled |
 | Mistake or corruption | Temporal history, no hard deletes, point-in-time restore | Up to 30 minutes between log backups |
 | Ransomware or lost computer | Encrypted backups kept outside the database volume | **Backups, keys and `.env` are on the same computer. No off-computer copy.** |
-| Disk or database file theft | Backups are encrypted; the database listens on loopback only | **Database files are not encrypted at rest** (NFR-08) |
-| Network interception | Database connections from the app are encrypted; the app listens on loopback only | **Local web traffic is plain HTTP; SQL Server still accepts unencrypted connections** (NFR-09) |
+| Disk or database file theft | TDE encrypts data and log files (AES-256); backups are encrypted; the database listens on loopback only | Log records written before TDE stay readable until overwritten (section 5). The certificates sit on the same computer |
+| Network interception | SQL Server forces encryption (TLS 1.2+) and refuses clients that won't encrypt; the app listens on loopback only | **Local web traffic is plain HTTP.** Local database clients don't verify the server's certificate (section 5) |
 
 ## 3. Access control and review
 
@@ -49,8 +49,8 @@ Diagram: [architecture and data flow](design/architecture.md).
 | Item | Setting |
 |---|---|
 | Schedule | systemd user timer, every 30 minutes: first run of each UTC day is a full backup, later runs are log backups |
-| Encryption | AES-256 with server certificate `db_lab2_backup_cert` |
-| Keys | Certificate and private key in `~/db-lab-2-keys`; their passwords in `.env` |
+| Encryption | AES-256 with server certificate `db_lab2_backup_cert`; the pages inside are also TDE-encrypted once TDE is on |
+| Keys | `db_lab2_backup_cert` and `db_lab2_tde_cert`, each with its private key, in `~/db-lab-2-keys`; their passwords in `.env` |
 | Check | `RESTORE VERIFYONLY` after every backup |
 | Retention | Nothing is pruned. A full backup is about 19 MB a day |
 | Monitoring | None. Check `journalctl --user -u db-lab-2-backup.service` each working day |
@@ -66,7 +66,9 @@ Diagram: [architecture and data flow](design/architecture.md).
 ### Restore onto a new computer
 
 Needs the backup folder, the key folder and `.env`. Without all three the backups cannot be read, so keep a
-copy of the key folder and `.env` somewhere other than the computer they protect.
+copy of the key folder and `.env` somewhere other than the computer they protect. The restore loads both
+certificates from the key folder; a TDE backup without `db_lab2_tde_cert` stops with "Cannot find server
+certificate with thumbprint".
 
 1. Install the prerequisites in the [README](../README.md) and copy the three items into place.
 2. `./scripts/start_sql.sh`
@@ -75,10 +77,65 @@ copy of the key folder and `.env` somewhere other than the computer they protect
 4. Start the app, sign in, open a recently seen patient and check the access log.
 5. `./scripts/restore_drill.sh schedule`
 
-Tested Dec 9, 2026 on an empty temporary server with test-database backups. The timed drill on `db_lab2`
-by Kayden is in [the drill](demo-drill.md) and not yet done.
+Tested Dec 9, 2026 on an empty temporary server with test-database backups. Repeated Dec 10 with a
+TDE-encrypted test database: point-in-time restore on the same server and on an empty server, which
+refused the restore until the TDE certificate was loaded. The timed drill on `db_lab2` by Kayden is in
+[the drill](demo-drill.md) and not yet done.
 
-## 5. Emergency-access procedure (NFR-14, 164.312(a)(2)(ii))
+## 5. Encryption in transit and at rest (NFR-09, NFR-08)
+
+### In transit
+
+`database/server/mssql.conf`, mounted read-only into the container by `compose.yaml`, sets
+`forceencryption = 1` and `tlsprotocols = 1.2,1.3`. Every connection is encrypted, whatever the client
+asks for. A client that can't encrypt is refused at pre-login. `app/tests/check_transport_encryption.py`
+checks this in every `setup_local.sh db_lab2_test` run, and checks that each Django database alias sets
+`Encrypt=yes`.
+
+**Trust choice.** The server uses the self-signed certificate SQL Server makes at startup. Local clients
+(`config.settings.local`, `migration_local`, and `sqlcmd -N -C` in the scripts) set `Encrypt=yes` with
+`TrustServerCertificate=yes`: traffic is encrypted, but the client doesn't check who it is talking to. This
+is accepted because the port is bound to 127.0.0.1. Anyone who can intercept loopback traffic already
+controls the computer and `.env`. The serving and migration settings for Azure (`base`, `migration`)
+validate the certificate. Pinning a project certificate (`Encrypt=strict` with `ServerCertificate=`) is
+possible later. It needs a certificate file mounted into the container: SQL Server 2025 refuses strict
+connections with its self-signed certificate.
+
+### At rest
+
+Transparent data encryption (TDE) encrypts the data and log files, and so every backup, with AES-256.
+`./scripts/enable_tde.sh [database]` (default `db_lab2`) does it in this order, and is safe to run again:
+
+1. Adds `DB_TDE_CERT_PASSWORD` to `.env` if missing, and creates master's database master key if missing.
+2. `database/04_tde_certificate.sql`: creates `db_lab2_tde_cert` in master. It is separate from the backup
+   certificate so either can be replaced alone.
+3. Exports the certificate and private key to `~/db-lab-2-keys`. It never overwrites a different
+   certificate of the same name.
+4. `database/05_tde_database.sql`: refuses unless the server's certificate matches the exported file's
+   thumbprint, then creates the database encryption key and turns encryption on.
+5. Waits until every page is encrypted, then prints the state.
+
+Steps for `db_lab2` (not yet done):
+
+1. `./scripts/restore_drill.sh log`, so there is a restore point from before the change.
+2. `./scripts/enable_tde.sh`
+3. `./scripts/restore_drill.sh full`, the first full backup of the encrypted database.
+4. Copy `~/db-lab-2-keys` (now four files) and `.env` off this computer.
+
+**Left over.** Log records written before TDE was turned on stay readable in the log file until SQL
+Server reuses that part of the log. In testing, normal write activity with log backups overwrote them.
+Database pages that were copied, freed or swapped before encryption are not covered. Neither is the
+container's memory.
+
+### Rollback
+
+- **Force encryption:** remove the `mssql.conf` line from `compose.yaml` and run `./scripts/start_sql.sh`.
+  Clients need no change; they already ask for encryption.
+- **TDE:** `ALTER DATABASE [db_lab2] SET ENCRYPTION OFF;`, wait until `sys.dm_database_encryption_keys`
+  shows state 1, then `USE db_lab2; DROP DATABASE ENCRYPTION KEY;`. Keep `db_lab2_tde_cert` in master
+  and in the key folder for as long as any backup taken while TDE was on is kept: those backups need it.
+
+## 6. Emergency-access procedure (NFR-14, 164.312(a)(2)(ii))
 
 The database has break-glass procedures and the reports show their use, but there is **no break-glass
 screen** (US-20). Until there is one, a nurse or medical assistant who urgently needs more of a chart than
@@ -97,7 +154,7 @@ Nobody shares a password or uses another person's session, in an emergency or ot
 If no account can administer staff, whoever holds `.env` can reset a password from the server with
 `manage.py changepassword`. Record who did it and why: this path writes no audit row.
 
-## 6. Emergency-mode operation (164.308(a)(7)(ii)(C))
+## 7. Emergency-mode operation (164.308(a)(7)(ii)(C))
 
 When the application or database is unavailable:
 
@@ -111,7 +168,7 @@ When the application or database is unavailable:
    once checked.
 6. Record the cause, the data lost and the times.
 
-## 7. Incident response
+## 8. Incident response
 
 1. **Contain:** disable the account, stop the app, or disconnect the computer.
 2. **Preserve:** take a log backup; do not delete anything.
@@ -120,7 +177,7 @@ When the application or database is unavailable:
    with legal advice.
 5. **Recover and review:** restore if needed, rotate the passwords in `.env`, write down what changed.
 
-## 8. Practice responsibilities (not done by software)
+## 9. Practice responsibilities (not done by software)
 
 Staff training and sanctions, physical and workstation security, malware protection, a signed business
 associate agreement with any hosting provider, an off-site copy of backups and keys, and a yearly review of

@@ -19,6 +19,7 @@ but `IF OBJECT_ID` guards don't change an existing table: after editing a table,
 |---|---|---|---|
 | `00_server_local.sql`, `01_database.sql` | server admin | Allow contained users; create the database | Skipped: the database is created with the Azure CLI |
 | `02_schemas.sql`, `03_principals.sql` | server admin | Schemas, seven roles, contained users | Same |
+| `04_tde_certificate.sql`, `05_tde_database.sql` | server admin, through `scripts/enable_tde.sh` only | TDE certificate in master; database encryption key; encryption on (NFR-08) | Skipped: Azure encrypts with a service-managed key |
 | `manage.py migrate`, `manage.py seed_staff` | `deploy` | Django tables in `web`; synthetic staff | Same |
 | `10`–`13` | `deploy` | Reference, clinical, audit and settings tables | Same |
 | `20_views.sql` | `deploy` | Internal views | Same |
@@ -39,6 +40,36 @@ through real MFA sessions. It verifies the rendered response and the committed
 ledger event on `db_lab2_test`. Enke might ask why the test runs with two
 roles. Front Desk proves an allowed search, and Practice Manager proves that an
 authenticated user can still be refused and audited.
+
+## Encryption in transit and at rest (NFR-09, NFR-08)
+
+Procedure, trust choice and rollback: [security plan, section 5](../docs/security-recovery-plan.md).
+
+**`server/mssql.conf`** is mounted read-only into the container. It forces encryption on every
+connection and allows only TLS 1.2 and 1.3. A mounted file, rather than `mssql-conf set` inside the
+container, keeps the setting in Git, applies it to a new empty server on its first start, and leaves
+the container no way to change it. `scripts/verify_empty_server.sh` mounts the same file.
+**Enke might ask:** if the client doesn't check the certificate, what does this stop? Passive
+capture of the traffic. It doesn't stop someone who can impersonate the server, but on 127.0.0.1 that
+person already controls the computer.
+
+**`app/tests/check_transport_encryption.py`** proves the setting from outside. It speaks raw TDS: a
+pre-login that says "I can't encrypt", then a plain-text sign-in with a made-up account. A server that
+forces encryption answers ENCRYPT_REQ and drops the sign-in unread. It also checks that a driver asking
+for `Encrypt=no` gets an encrypted session anyway, and that every Django database alias sets
+`Encrypt=yes`. Against a container without `mssql.conf`, the first four checks fail.
+**Enke might ask:** why not just connect with `Encrypt=no`? Because a server that forces encryption
+encrypts that session anyway, so the connection succeeds. Only a client that can't encrypt shows the
+refusal.
+
+**`scripts/enable_tde.sh`, `04_tde_certificate.sql`, `05_tde_database.sql`** turn on transparent data
+encryption for one lab database. The certificate is exported before any data is encrypted with it, and
+`05` refuses unless the server's certificate has the thumbprint of the exported file. The shared
+certificate steps are in `scripts/keys.sh`, which `restore_drill.sh` also uses. A restore on a new
+server loads both the backup and the TDE certificate.
+**Enke might ask:** the backups were already encrypted, so what does TDE add? It protects the live
+data and log files and the container volume. And a backup now needs two certificates to open: one for
+the backup file and one for the pages inside it.
 
 ## MFA encryption cutover
 
