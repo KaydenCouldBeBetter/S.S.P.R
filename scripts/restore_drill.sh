@@ -49,7 +49,7 @@ backup() { # <DATABASE|LOG> <suffix>
   query "BACKUP $1 [$DB] TO DISK = N'$INSIDE/$file'
            WITH CHECKSUM, INIT, ENCRYPTION (ALGORITHM = AES_256, SERVER CERTIFICATE = $BACKUP_CERT);
          RESTORE VERIFYONLY FROM DISK = N'$INSIDE/$file' WITH CHECKSUM;"
-  mkdir -p -m 700 "$OUTSIDE"
+  private_dir "$OUTSIDE"
   podman cp "$CONTAINER:$INSIDE/$file" "$OUTSIDE/$file.part"
   chmod 600 "$OUTSIDE/$file.part"
   mv "$OUTSIDE/$file.part" "$OUTSIDE/$file"
@@ -146,7 +146,7 @@ restore() { # <point in time, from "now">
 
 # One backup at a time, so a scheduled run and a manual one cannot interleave the log chain.
 case "${1:-}" in
-  full|log|auto) mkdir -p -m 700 "$OUTSIDE"; exec 9>"$OUTSIDE/.lock"; flock -w 600 9 ;;
+  full|log|auto) private_dir "$OUTSIDE"; exec 9>"$OUTSIDE/.lock"; flock -w 600 9 ;;
 esac
 
 case "${1:-}" in

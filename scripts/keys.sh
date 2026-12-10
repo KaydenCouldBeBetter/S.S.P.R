@@ -30,6 +30,20 @@ ensure_passwords() {
   set -a; . "$ROOT/.env"; set +a
 }
 
+# private_dir <folder>: create it, or check an existing one is ours, and make it 0700. ("mkdir -p -m 700"
+# would leave an existing folder's mode as it was.)
+private_dir() {
+  mkdir -p "$1"
+  [ -O "$1" ] || { echo "$1 is not owned by $(id -un)" >&2; exit 1; }
+  chmod 700 "$1"
+}
+
+# private_file <file>: check it is ours and make it 0600.
+private_file() {
+  [ -O "$1" ] || { echo "$1 is not owned by $(id -un)" >&2; exit 1; }
+  chmod 600 "$1"
+}
+
 ensure_master_key() {
   ensure_passwords DB_BACKUP_MASTERKEY_PASSWORD
   query "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = N'##MS_DatabaseMasterKey##')
@@ -43,6 +57,8 @@ export_certificate() {
   if [ -s "$KEYS/$cert.cer" ] && [ -s "$KEYS/$cert.pvk" ]; then
     [ "$(file_thumbprint "$KEYS/$cert.cer")" = "$(server_thumbprint "$cert")" ] ||
       { echo "$KEYS/$cert.cer is a different certificate from the server's. Move it aside first." >&2; exit 1; }
+    private_dir "$KEYS"
+    for file in "$cert.cer" "$cert.pvk"; do private_file "$KEYS/$file"; done
     echo "$cert already exported to $KEYS"
     return
   fi
@@ -50,7 +66,7 @@ export_certificate() {
   podman exec "$CONTAINER" mkdir -p "$inside"
   query "BACKUP CERTIFICATE $cert TO FILE = N'$inside/$cert.cer'
            WITH PRIVATE KEY (FILE = N'$inside/$cert.pvk', ENCRYPTION BY PASSWORD = N'\$($password)');"
-  mkdir -p -m 700 "$KEYS"
+  private_dir "$KEYS"
   for file in "$cert.cer" "$cert.pvk"; do
     podman cp "$CONTAINER:$inside/$file" "$KEYS/$file"
     chmod 600 "$KEYS/$file"
