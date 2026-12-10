@@ -1,5 +1,6 @@
 """US-01, US-02, US-04 and US-05 mutations through Django's web_app connection."""
 
+from datetime import timedelta
 from functools import wraps
 from secrets import token_urlsafe
 
@@ -9,11 +10,12 @@ from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import DEFAULT_DB_ALIAS, Error, connections, transaction
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.views.decorators.debug import sensitive_variables
 
 from .audit import client_ip
 from .credentials import now as credential_now, password_fingerprint, temporary_password_expires_at
-from .models import Role, StaffUser
+from .models import Role, StaffResetConfirmation, StaffUser
 from .staff_passwords import readable_password
 
 _UNAVAILABLE = "Staff administration is temporarily unavailable."
@@ -228,24 +230,56 @@ def _resettable(actor_id, target_id, *, lock):
     return target
 
 
-def reset_fingerprint(request, *, target_id):
-    """Fingerprint of an active, other account's current password hash, for the confirmation page."""
+RESET_CONFIRMATION_MINUTES = 10
+
+
+@sensitive_variables()
+def open_reset_confirmation(request, *, target_id):
+    """Start a confirmation for one active, other account and return its nonce for the page's form.
+
+    Opening again for the same account replaces the nonce, so only the newest page can be submitted.
+    Confirmations for other accounts are untouched.
+    """
     actor_id = require_staff_admin(request)
-    return password_fingerprint(_resettable(actor_id, target_id, lock=False).password)
+    try:
+        target = _resettable(actor_id, target_id, lock=False)
+        nonce = token_urlsafe(18)
+        StaffResetConfirmation.objects.using(DEFAULT_DB_ALIAS).update_or_create(
+            admin_id=actor_id, target_id=target.pk,
+            defaults={"nonce": nonce, "fingerprint": password_fingerprint(target.password), "issued_at": credential_now()},
+        )
+    except (Error, ImproperlyConfigured):
+        pass
+    else:
+        return nonce
+    raise StaffAdminUnavailable(_UNAVAILABLE)
 
 
 @_mutation
 @sensitive_variables()
-def reset_staff_password(request, *, target_id, expected_fingerprint):
+def reset_staff_password(request, *, target_id, confirmation):
     """Replace an account's password with a one-time temporary one, returning the handoff after the audit commits.
+
+    `confirmation` is the nonce from open_reset_confirmation. It is spent in the same transaction as the reset.
 
     The new hash, the first-change flag and the PasswordReset event commit together. An account without an
     authenticator also gets `last_login` cleared, so the one-use rule for a temporary password applies again.
     """
     actor_id = require_staff_admin(request, lock=True)
     target = _resettable(actor_id, target_id, lock=True)
-    if not isinstance(expected_fingerprint, str) or password_fingerprint(target.password) != expected_fingerprint:
+    # The confirmation is read and spent under the target's row lock, in this transaction. A nonce that doesn't
+    # match changes nothing, so an older page can't spend a newer confirmation for this or any other account.
+    row = StaffResetConfirmation.objects.using(DEFAULT_DB_ALIAS).select_for_update().filter(
+        admin_id=actor_id, target_id=target.pk,
+    ).first()
+    if (
+        row is None or not isinstance(confirmation, str) or not constant_time_compare(row.nonce, confirmation)
+        or credential_now() - row.issued_at >= timedelta(minutes=RESET_CONFIRMATION_MINUTES)
+    ):
+        raise StaffAdminConflict("That confirmation is out of date or was already used.")
+    if row.fingerprint != password_fingerprint(target.password):
         raise StaffAdminConflict("The account changed after you confirmed.")
+    row.delete()
     temporary_password = readable_password()
     target.password = make_password(temporary_password)
     target.must_change_password = True
@@ -260,4 +294,3 @@ def reset_staff_password(request, *, target_id, expected_fingerprint):
     target.save(using=DEFAULT_DB_ALIAS, update_fields=fields)
     _audit(request, actor_id, "PasswordReset", "StaffUser", target.pk)
     return CreatedStaffAccount(target.pk, temporary_password, temporary_password_expires_at(target))
-

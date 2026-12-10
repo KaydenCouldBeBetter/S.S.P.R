@@ -34,7 +34,7 @@ from django.utils import timezone  # noqa: E402
 
 from accounts.audit import normalize_attempted_username  # noqa: E402
 from accounts.forms import StaffAccountCreateForm  # noqa: E402
-from accounts.models import Role, StaffLockoutWindow, StaffUser  # noqa: E402
+from accounts.models import Role, StaffLockoutWindow, StaffResetConfirmation, StaffUser  # noqa: E402
 from accounts.staff_admin import (  # noqa: E402
     StaffAccountNotFound,
     StaffAdminConflict,
@@ -44,7 +44,7 @@ from accounts.staff_admin import (  # noqa: E402
     create_staff_account,
     disable_staff_account,
     password_fingerprint,
-    reset_fingerprint,
+    open_reset_confirmation,
     reset_staff_password,
     unlock_staff_account,
 )
@@ -305,8 +305,8 @@ class StaffAdminTests(TransactionTestCase):
     # US-05: admin-issued temporary password --------------------------------------------------------------
     def reset(self, target=None, **kwargs):
         target = target or self.target
-        fingerprint = reset_fingerprint(self.request, target_id=target.pk)
-        return reset_staff_password(self.request, target_id=target.pk, expected_fingerprint=fingerprint, **kwargs)
+        nonce = open_reset_confirmation(self.request, target_id=target.pk)
+        return reset_staff_password(self.request, target_id=target.pk, confirmation=nonce, **kwargs)
 
     def test_reset_commits_hash_flag_and_audit_before_handoff(self):
         old_hash = self.target.password
@@ -347,9 +347,9 @@ class StaffAdminTests(TransactionTestCase):
         self.assertTrue(created.must_change_password)
 
     def test_a_rolled_back_reset_leaves_no_issue_time(self):
-        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
+        nonce = open_reset_confirmation(self.request, target_id=self.target.pk)
         self.fail_audit = True
-        self.assert_unavailable(reset_staff_password, target_id=self.target.pk, expected_fingerprint=fingerprint)
+        self.assert_unavailable(reset_staff_password, target_id=self.target.pk, confirmation=nonce)
         self.assertIsNone(StaffUser.objects.get(pk=self.target.pk).temporary_password_issued_at)
 
     def test_reset_restores_the_one_use_rule_only_for_an_account_without_an_authenticator(self):
@@ -379,20 +379,20 @@ class StaffAdminTests(TransactionTestCase):
             for target, error in ((self.admin, StaffAdminInvalid), (disabled, StaffAdminInvalid)):
                 with self.subTest(target=target.username):
                     with self.assertRaises(error):
-                        reset_staff_password(self.request, target_id=target.pk, expected_fingerprint="x")
+                        reset_staff_password(self.request, target_id=target.pk, confirmation="x")
                     with self.assertRaises(error):
-                        reset_fingerprint(self.request, target_id=target.pk)
+                        open_reset_confirmation(self.request, target_id=target.pk)
             for target_id in (None, "2", True, 0, 2**31, self.target.pk + 100):
                 with self.subTest(target_id=target_id):
                     with self.assertRaises(StaffAccountNotFound):
-                        reset_staff_password(self.request, target_id=target_id, expected_fingerprint="x")
+                        reset_staff_password(self.request, target_id=target_id, confirmation="x")
                     with self.assertRaises(StaffAccountNotFound):
-                        reset_fingerprint(self.request, target_id=target_id)
+                        open_reset_confirmation(self.request, target_id=target_id)
             generate.assert_not_called()
         self.assertEqual(self.audit_attempts, [])
 
     def test_reset_is_refused_for_everyone_but_an_active_system_admin(self):
-        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
+        nonce = open_reset_confirmation(self.request, target_id=self.target.pk)
         before = StaffUser.objects.get(pk=self.target.pk).password
         manager = StaffUser.objects.create_user("synthetic_manager", role_code=Role.PRACTICE_MANAGER)
         stale_admin = StaffUser.objects.create_user("synthetic_stale", role_code=Role.SYSTEM_ADMIN)
@@ -401,32 +401,87 @@ class StaffAdminTests(TransactionTestCase):
             request = self.request_for(actor)
             with self.subTest(actor=actor):
                 with self.assertRaises(StaffAdminDenied):
-                    reset_staff_password(request, target_id=self.target.pk, expected_fingerprint=fingerprint)
+                    reset_staff_password(request, target_id=self.target.pk, confirmation=nonce)
                 with self.assertRaises(StaffAdminDenied):
-                    reset_fingerprint(request, target_id=self.target.pk)
+                    open_reset_confirmation(request, target_id=self.target.pk)
         self.assertEqual(StaffUser.objects.get(pk=self.target.pk).password, before)
         self.assertEqual(self.audit_attempts, [])
 
-    def test_reset_runs_once_per_confirmation_and_refuses_a_changed_account(self):
-        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
-        self.assertEqual(fingerprint, password_fingerprint(StaffUser.objects.get(pk=self.target.pk).password))
-        self.assertNotIn(StaffUser.objects.get(pk=self.target.pk).password, fingerprint)
-        first = reset_staff_password(self.request, target_id=self.target.pk, expected_fingerprint=fingerprint)
+    def test_reset_spends_its_confirmation_and_a_replay_issues_nothing(self):
+        nonce = open_reset_confirmation(self.request, target_id=self.target.pk)
+        row = StaffResetConfirmation.objects.get(admin_id=self.admin.pk, target_id=self.target.pk)
+        self.assertEqual(row.nonce, nonce)
+        self.assertEqual(row.fingerprint, password_fingerprint(StaffUser.objects.get(pk=self.target.pk).password))
+        self.assertNotIn(StaffUser.objects.get(pk=self.target.pk).password, row.fingerprint)
+        first = reset_staff_password(self.request, target_id=self.target.pk, confirmation=nonce)
         issued = first.take_temporary_password()
-        for stale in (fingerprint, "", None, 5):
-            with self.subTest(fingerprint=stale), self.assertRaises(StaffAdminConflict):
-                reset_staff_password(self.request, target_id=self.target.pk, expected_fingerprint=stale)
+        self.assertFalse(StaffResetConfirmation.objects.exists(), "The confirmation is spent with the reset.")
+        for stale in (nonce, "", None, 5):
+            with self.subTest(confirmation=stale), self.assertRaises(StaffAdminConflict):
+                reset_staff_password(self.request, target_id=self.target.pk, confirmation=stale)
         account = StaffUser.objects.get(pk=self.target.pk)
         self.assertTrue(account.check_password(issued), "A refused replay must not replace the issued password.")
-        self.assertNotEqual(reset_fingerprint(self.request, target_id=self.target.pk), fingerprint)
         self.assertEqual(len(self.audit_rows()), 1)
 
+    def test_an_older_page_for_the_same_account_cannot_spend_the_newer_confirmation(self):
+        older = open_reset_confirmation(self.request, target_id=self.target.pk)
+        newer = open_reset_confirmation(self.request, target_id=self.target.pk)
+        self.assertNotEqual(older, newer)
+        self.assertEqual(StaffResetConfirmation.objects.count(), 1, "One confirmation per administrator and account.")
+        with self.assertRaises(StaffAdminConflict):
+            reset_staff_password(self.request, target_id=self.target.pk, confirmation=older)
+        self.assertEqual(StaffResetConfirmation.objects.get().nonce, newer, "The refused submit must not touch it.")
+        self.assertEqual(self.audit_attempts, [])
+        self.assertIsNotNone(
+            reset_staff_password(self.request, target_id=self.target.pk, confirmation=newer).take_temporary_password())
+
+    def test_a_page_for_one_account_cannot_spend_or_displace_another_accounts_confirmation(self):
+        other = StaffUser.objects.create_user("synthetic_other", role_code=Role.BILLING)
+        for_target = open_reset_confirmation(self.request, target_id=self.target.pk)
+        for_other = open_reset_confirmation(self.request, target_id=other.pk)
+        # The first page's nonce, sent for the second account, and the reverse.
+        for account, nonce in ((other, for_target), (self.target, for_other)):
+            with self.subTest(account=account.username), self.assertRaises(StaffAdminConflict):
+                reset_staff_password(self.request, target_id=account.pk, confirmation=nonce)
+        self.assertEqual(
+            {row.target_id: row.nonce for row in StaffResetConfirmation.objects.all()},
+            {self.target.pk: for_target, other.pk: for_other}, "Both confirmations must survive.",
+        )
+        self.assertIsNotNone(
+            reset_staff_password(self.request, target_id=other.pk, confirmation=for_other).take_temporary_password())
+        self.assertEqual(StaffResetConfirmation.objects.get().nonce, for_target)
+
+    def test_confirmations_belong_to_one_administrator(self):
+        second_admin = StaffUser.objects.create_user("synthetic_admin_two", role_code=Role.SYSTEM_ADMIN)
+        mine = open_reset_confirmation(self.request, target_id=self.target.pk)
+        theirs = open_reset_confirmation(self.request_for(second_admin), target_id=self.target.pk)
+        self.assertEqual(StaffResetConfirmation.objects.count(), 2)
+        with self.assertRaises(StaffAdminConflict):
+            reset_staff_password(self.request_for(second_admin), target_id=self.target.pk, confirmation=mine)
+        with self.assertRaises(StaffAdminConflict):
+            reset_staff_password(self.request, target_id=self.target.pk, confirmation=theirs)
+
+    def test_a_confirmation_expires_after_ten_minutes(self):
+        issued = timezone.now().replace(microsecond=0)
+        with patch("accounts.staff_admin.credential_now", return_value=issued):
+            nonce = open_reset_confirmation(self.request, target_id=self.target.pk)
+        for offset, works in ((timedelta(minutes=9, seconds=59), True), (timedelta(minutes=10), False)):
+            with self.subTest(offset=offset), patch("accounts.staff_admin.credential_now", return_value=issued + offset):
+                if works:
+                    continue
+                with self.assertRaises(StaffAdminConflict):
+                    reset_staff_password(self.request, target_id=self.target.pk, confirmation=nonce)
+        with patch("accounts.staff_admin.credential_now", return_value=issued + timedelta(minutes=9, seconds=59)):
+            self.assertIsNotNone(
+                reset_staff_password(self.request, target_id=self.target.pk, confirmation=nonce)
+                .take_temporary_password())
+
     def test_a_password_change_after_confirmation_blocks_the_reset(self):
-        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
+        nonce = open_reset_confirmation(self.request, target_id=self.target.pk)
         self.target.set_password("synthetic-chosen-password")
         self.target.save()
         with self.assertRaises(StaffAdminConflict):
-            reset_staff_password(self.request, target_id=self.target.pk, expected_fingerprint=fingerprint)
+            reset_staff_password(self.request, target_id=self.target.pk, confirmation=nonce)
         self.assertTrue(StaffUser.objects.get(pk=self.target.pk).check_password("synthetic-chosen-password"))
         self.assertEqual(self.audit_attempts, [])
 
@@ -435,9 +490,9 @@ class StaffAdminTests(TransactionTestCase):
         self.target.set_password("synthetic-old-password")
         self.target.last_login = signed_in
         self.target.save()
-        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
+        nonce = open_reset_confirmation(self.request, target_id=self.target.pk)
         self.fail_audit = True
-        self.assert_unavailable(reset_staff_password, target_id=self.target.pk, expected_fingerprint=fingerprint)
+        self.assert_unavailable(reset_staff_password, target_id=self.target.pk, confirmation=nonce)
         account = StaffUser.objects.get(pk=self.target.pk)
         self.assertTrue(account.check_password("synthetic-old-password"))
         self.assertFalse(account.must_change_password)
@@ -447,17 +502,17 @@ class StaffAdminTests(TransactionTestCase):
         self.fail_audit = False
         self.assertIsNotNone(
             reset_staff_password(self.request, target_id=self.target.pk,
-                                 expected_fingerprint=fingerprint).take_temporary_password()
+                                 confirmation=nonce).take_temporary_password()
         )
 
     def test_reset_commit_failure_and_outer_transactions_return_no_handoff(self):
-        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
+        nonce = open_reset_confirmation(self.request, target_id=self.target.pk)
         before = StaffUser.objects.get(pk=self.target.pk).password
         with patch.object(connection, "commit", side_effect=DatabaseError("synthetic private diagnostics")):
-            self.assert_unavailable(reset_staff_password, target_id=self.target.pk, expected_fingerprint=fingerprint)
+            self.assert_unavailable(reset_staff_password, target_id=self.target.pk, confirmation=nonce)
         self.assertEqual(StaffUser.objects.get(pk=self.target.pk).password, before)
         with transaction.atomic(), patch("accounts.staff_admin.readable_password") as generate:
-            self.assert_unavailable(reset_staff_password, target_id=self.target.pk, expected_fingerprint=fingerprint)
+            self.assert_unavailable(reset_staff_password, target_id=self.target.pk, confirmation=nonce)
             generate.assert_not_called()
         self.assertEqual(self.audit_rows(), [])
 

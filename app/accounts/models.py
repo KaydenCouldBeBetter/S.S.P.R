@@ -104,3 +104,23 @@ class StaffLockoutWindow(models.Model):
     failures = models.JSONField(default=list)
     expires_at = models.DateTimeField(db_index=True)
     locked_until = models.DateTimeField(null=True, blank=True)
+
+
+class StaffResetConfirmation(models.Model):
+    """The latest open "Reset password" confirmation of one administrator for one account (US-05).
+
+    Held in the database, not the session: the session backend saves the whole session on every request, so a
+    stale save could bring an older nonce back. Opening the page replaces the row for that pair; submitting
+    deletes it in the same transaction as the reset, and only if the nonce matches. Another account's row is
+    never touched. The fingerprint is a digest of the password hash seen when the page was opened.
+    """
+
+    admin_id = models.IntegerField(db_column="AdminStaffUserId")
+    target_id = models.IntegerField(db_column="TargetStaffUserId")
+    nonce = models.CharField(max_length=24, db_column="Nonce")
+    fingerprint = models.CharField(max_length=64, db_column="Fingerprint")
+    issued_at = models.DateTimeField(db_column="IssuedAt")
+
+    class Meta:
+        db_table = "StaffResetConfirmation"
+        constraints = [models.UniqueConstraint(fields=["admin_id", "target_id"], name="UQ_StaffResetConfirmation_Pair")]

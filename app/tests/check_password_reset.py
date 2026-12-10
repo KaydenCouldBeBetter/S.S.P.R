@@ -35,7 +35,7 @@ from django.test import Client  # noqa: E402
 from django.urls import reverse  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
-from accounts.models import Role, StaffLockoutWindow, StaffUser  # noqa: E402
+from accounts.models import Role, StaffLockoutWindow, StaffResetConfirmation, StaffUser  # noqa: E402
 
 visited = []
 login = reverse("account_login")
@@ -179,8 +179,9 @@ check(reset_url(nurse).encode() in detail.content and b"Reset password" in detai
 own = admin_browser.get(reverse("staff_admin_detail", args=[admin.pk]))
 check(reset_url(admin).encode() not in own.content, "the admin's own account page offers no reset")
 bare = admin_browser.post(reset_url(nurse))
-check(bare.status_code == 302 and bare.url == reset_url(nurse) and fresh(nurse).password == hash_before
-      and events(admin) == before_admin, "a reset POST with no confirmation is sent back to the confirmation page")
+check(bare.status_code == 302 and bare.url == reverse("staff_admin_detail", args=[nurse.pk])
+      and fresh(nurse).password == hash_before and events(admin) == before_admin,
+      "a reset POST with no confirmation is sent back to the account page and changes nothing")
 page = admin_browser.get(reset_url(nurse))
 check(page.status_code == 200 and b"shown once" in page.content and b"doesn\xe2\x80\x99t unlock the account" in page.content
       and b"Cancel" in page.content and b"no-referrer" not in page.content
@@ -227,11 +228,10 @@ check(repeat.status_code == 200 and temp_password(repeat) not in (None, issued)
 issued = temp_password(repeat)
 
 # A stale confirmation (double click, second tab) cannot replace the issued password ------------------------
-stale = admin_browser.client.session
-stale["staff_reset_confirmation"] = {
-    "staff_id": nurse.pk, "fingerprint": "0" * 64, "nonce": "n" * 24, "issued": time.time(),
-}
-stale.save()
+StaffResetConfirmation.objects.using("deploy").update_or_create(
+    admin_id=admin.pk, target_id=nurse.pk,
+    defaults={"nonce": "n" * 24, "fingerprint": "0" * 64, "issued_at": timezone.now()},
+)
 conflict = admin_browser.post(reset_url(nurse), confirmation="n" * 24)
 check(conflict.status_code == 302 and conflict.url == reverse("staff_admin_detail", args=[nurse.pk])
       and fresh(nurse).check_password(issued) and len([r for r in events(admin) if r[0] == "PasswordReset"]) == 2,
@@ -248,8 +248,17 @@ before_rows = len([r for r in events(admin) if r[0] == "PasswordReset"])
 refused_old = admin_browser.post(reset_url(nurse), confirmation=older)
 check(older != newer and refused_old.status_code == 302 and refused_old.url == reverse("staff_admin_detail", args=[nurse.pk])
       and fresh(nurse).check_password(issued) and len([r for r in events(admin) if r[0] == "PasswordReset"]) == before_rows
-      and admin_browser.client.session["staff_reset_confirmation"]["nonce"] == newer,
+      and StaffResetConfirmation.objects.using("deploy").get(admin_id=admin.pk, target_id=nurse.pk).nonce == newer,
       "submitting the older of two confirmation pages is refused and leaves the newer one usable")
+# A page for one account can't spend or displace another account's confirmation.
+spare = make_user(Role.NURSE, secrets.token_urlsafe(24))
+admin_browser.get(reset_url(spare))
+spare_nonce = admin_browser.nonce
+cross = admin_browser.post(reset_url(nurse), confirmation=spare_nonce)
+rows = {row.target_id: row.nonce for row in StaffResetConfirmation.objects.using("deploy").filter(admin_id=admin.pk)}
+check(cross.status_code == 302 and rows.get(nurse.pk) == newer and rows.get(spare.pk) == spare_nonce
+      and fresh(nurse).check_password(issued),
+      "another account's nonce is refused and both accounts' confirmations survive")
 used_new = admin_browser.post(reset_url(nurse), confirmation=newer)
 issued = temp_password(used_new)
 check(used_new.status_code == 200 and issued is not None and fresh(nurse).check_password(issued),
@@ -311,7 +320,10 @@ check(step.status_code == 302 and step.url == reverse("mfa_authenticate"),
       "an enrolled account's reset password still works at 23 h 59 min, up to the authenticator step")
 before = events(nurse)
 second_temp = reset_again(nurse)
-interrupted = pending.post(reverse("mfa_authenticate"), code=next_recovery_code(nurse))
+spare_code = next_recovery_code(nurse)
+interrupted = pending.post(reverse("mfa_authenticate"), code=spare_code)
+check(spare_code in Authenticator.objects.get(user=nurse, type=Authenticator.Type.RECOVERY_CODES)
+      .wrap().get_unused_codes(), "the refused sign-in did not use up the recovery code that was submitted")
 check(interrupted.status_code == 302 and interrupted.url == login and "_auth_user_id" not in pending.client.session
       and [row[:2] for row in new_events(nurse, before)] == [("SignInFailed", "Denied")]
       and fresh(nurse).check_password(second_temp),
