@@ -38,9 +38,9 @@ sql_escape() {
 }
 
 # private_dir <folder>: create it, or check an existing one is ours, and make it 0700. ("mkdir -p -m 700"
-# would leave an existing folder's mode as it was.)
+# would leave an existing folder's mode as it was.) umask 077 keeps a new folder private from the start.
 private_dir() {
-  mkdir -p "$1"
+  (umask 077 && mkdir -p "$1")
   [ -O "$1" ] || { echo "$1 is not owned by $(id -un)" >&2; exit 1; }
   chmod 700 "$1"
 }
@@ -49,6 +49,19 @@ private_dir() {
 private_file() {
   [ -O "$1" ] || { echo "$1 is not owned by $(id -un)" >&2; exit 1; }
   chmod 600 "$1"
+}
+
+# inside_tmp <prefix>: a new folder in the container, for this run only.
+inside_tmp() {
+  podman exec "$CONTAINER" mkdir -p "$INSIDE" && podman exec "$CONTAINER" mktemp -d "$INSIDE/$1.XXXXXX"
+}
+
+# remove_inside <folder>: delete a folder made by inside_tmp, and nothing else. Says so if it can't.
+remove_inside() {
+  [[ "$1" == "$INSIDE"/* && "${1#"$INSIDE"/}" =~ ^[a-z]+\.[A-Za-z0-9]{6}$ ]] ||
+    { echo "Refusing to remove '$1' in $CONTAINER" >&2; return 1; }
+  podman exec "$CONTAINER" rm -rf -- "$1" ||
+    { echo "Could not remove $1 in $CONTAINER. Remove it by hand." >&2; return 1; }
 }
 
 ensure_master_key() {
@@ -62,13 +75,15 @@ ensure_master_key() {
 # with the password in .env. It loads the pair into tempdb under a throwaway name, signs and verifies a
 # value with the private key, and drops it again. Matching .cer files alone prove nothing about the .pvk.
 check_key_pair() {
-  local cert="$1" password="$2" dir="$3" name="keycheck_$$" inside="$INSIDE/keycheck_$$" file out
+  local cert="$1" password="$2" dir="$3" name inside file out cleanup=0
   [ -s "$dir/$cert.cer" ] && [ -s "$dir/$cert.pvk" ] && [ -n "${!password:-}" ] || return 1
   sql_escape "$password"
-  podman exec "$CONTAINER" mkdir -p "$inside"
+  name="keycheck_$(python3 -c 'import secrets; print(secrets.token_hex(6))')"
+  # Callers test this function's status, which turns set -e off inside it: every step is checked here.
+  inside=$(inside_tmp keycheck) || { echo "Could not make a folder in $CONTAINER" >&2; exit 1; }
   for file in "$cert.cer" "$cert.pvk"; do
-    podman cp "$dir/$file" "$CONTAINER:$inside/$file"
-    podman exec -u 0 "$CONTAINER" chown mssql "$inside/$file"
+    podman cp "$dir/$file" "$CONTAINER:$inside/$file" && podman exec -u 0 "$CONTAINER" chown mssql "$inside/$file" ||
+      { remove_inside "$inside"; echo "Could not copy $file into $CONTAINER" >&2; exit 1; }
   done
   # tempdb has no master key, so a throwaway password protects the private key while it is loaded.
   DB_KEYCHECK_PASSWORD="Aa1_$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
@@ -80,9 +95,11 @@ check_key_pair() {
     SELECT CASE WHEN VERIFYSIGNEDBYCERT(CERT_ID(N'$name'), N'db-lab-2',
                        SIGNBYCERT(CERT_ID(N'$name'), N'db-lab-2', N'\$(DB_KEYCHECK_PASSWORD)')) = 1
                 THEN 'pair ok' ELSE 'pair broken' END;") || true
-  sql sa MSSQL_SA_PASSWORD -d tempdb -Q "IF CERT_ID(N'$name') IS NOT NULL DROP CERTIFICATE $name;" >/dev/null
+  sql sa MSSQL_SA_PASSWORD -d tempdb -Q "IF CERT_ID(N'$name') IS NOT NULL DROP CERTIFICATE $name;" >/dev/null || cleanup=1
   unset DB_KEYCHECK_PASSWORD
-  podman exec "$CONTAINER" rm -r "$inside"
+  remove_inside "$inside" || cleanup=1
+  [ "$cleanup" = 0 ] ||
+    { echo "Cleanup after the key check failed: drop certificate $name in tempdb and remove $inside by hand." >&2; exit 1; }
   [ "$out" = "pair ok" ] && return 0
   printf '%s\n' "$out" | grep -E '^(Msg|The |Cannot|pair)' >&2 || true
   return 1
@@ -109,15 +126,16 @@ export_certificate() {
   fi
   stage=$(mktemp -d "$KEYS/.export.XXXXXX")
   sql_escape "$password"
-  inside="$INSIDE/keys_$$"
-  podman exec "$CONTAINER" mkdir -p "$inside"
-  query "BACKUP CERTIFICATE $cert TO FILE = N'$inside/$cert.cer'
-           WITH PRIVATE KEY (FILE = N'$inside/$cert.pvk', ENCRYPTION BY PASSWORD = N'\$(${password}_SQL)');"
-  for file in "$cert.cer" "$cert.pvk"; do
-    podman cp "$CONTAINER:$inside/$file" "$stage/$file"
-    chmod 600 "$stage/$file"
-  done
-  podman exec "$CONTAINER" rm -r "$inside"
+  inside=$(inside_tmp export)
+  if ! { query "BACKUP CERTIFICATE $cert TO FILE = N'$inside/$cert.cer'
+                  WITH PRIVATE KEY (FILE = N'$inside/$cert.pvk', ENCRYPTION BY PASSWORD = N'\$(${password}_SQL)');" &&
+         podman cp "$CONTAINER:$inside/$cert.cer" "$stage/$cert.cer" &&
+         podman cp "$CONTAINER:$inside/$cert.pvk" "$stage/$cert.pvk"; }; then
+    remove_inside "$inside"; rm -rf "$stage"
+    echo "Export of $cert failed. Nothing was published." >&2; exit 1
+  fi
+  chmod 600 "$stage/$cert.cer" "$stage/$cert.pvk"
+  remove_inside "$inside" || { rm -rf "$stage"; exit 1; }
   if ! { [ "$(file_thumbprint "$stage/$cert.cer")" = "$(server_thumbprint "$cert")" ] &&
           check_key_pair "$cert" "$password" "$stage"; }; then
     rm -rf "$stage"
@@ -137,18 +155,23 @@ export_certificate() {
 
 # import_certificate <certificate> <password variable>: load an exported certificate into a new server.
 import_certificate() {
-  local cert="$1" password="$2" file
+  local cert="$1" password="$2" file inside
   [ -f "$KEYS/$cert.cer" ] && [ -f "$KEYS/$cert.pvk" ] || { echo "$cert files missing from $KEYS" >&2; exit 1; }
   [ -n "${!password:-}" ] || { echo "$password missing from .env; it must be the one used at export" >&2; exit 1; }
+  private_dir "$KEYS"
+  for file in "$cert.cer" "$cert.pvk"; do private_file "$KEYS/$file"; done
   ensure_master_key
   sql_escape "$password"
-  podman exec "$CONTAINER" mkdir -p "$INSIDE/keys"
+  inside=$(inside_tmp import)
   for file in "$cert.cer" "$cert.pvk"; do
-    podman cp "$KEYS/$file" "$CONTAINER:$INSIDE/keys/$file"
-    podman exec -u 0 "$CONTAINER" chown mssql "$INSIDE/keys/$file"
+    podman cp "$KEYS/$file" "$CONTAINER:$inside/$file" && podman exec -u 0 "$CONTAINER" chown mssql "$inside/$file" ||
+      { remove_inside "$inside"; echo "Could not copy $file into $CONTAINER" >&2; exit 1; }
   done
-  query "CREATE CERTIFICATE $cert FROM FILE = N'$INSIDE/keys/$cert.cer'
-           WITH PRIVATE KEY (FILE = N'$INSIDE/keys/$cert.pvk', DECRYPTION BY PASSWORD = N'\$(${password}_SQL)');"
-  podman exec "$CONTAINER" rm "$INSIDE/keys/$cert.cer" "$INSIDE/keys/$cert.pvk"
+  if ! query "CREATE CERTIFICATE $cert FROM FILE = N'$inside/$cert.cer'
+                WITH PRIVATE KEY (FILE = N'$inside/$cert.pvk', DECRYPTION BY PASSWORD = N'\$(${password}_SQL)');"; then
+    remove_inside "$inside"
+    echo "Import of $cert failed. The copies in $CONTAINER were removed." >&2; exit 1
+  fi
+  remove_inside "$inside"
   echo "Imported $cert"
 }
