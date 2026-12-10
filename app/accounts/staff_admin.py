@@ -1,8 +1,10 @@
-"""US-01, US-02 and US-04 mutations through Django's web_app connection."""
+"""US-01, US-02, US-04 and US-05 mutations through Django's web_app connection."""
 
 from functools import wraps
+from hashlib import sha256
 from secrets import token_urlsafe
 
+from allauth.mfa.models import Authenticator
 from axes.handlers.proxy import AxesProxyHandler
 from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ImproperlyConfigured, ValidationError
@@ -12,6 +14,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from .audit import client_ip
 from .models import Role, StaffUser
+from .staff_passwords import readable_password
 
 _UNAVAILABLE = "Staff administration is temporarily unavailable."
 
@@ -28,12 +31,16 @@ class StaffAccountNotFound(Exception):
     """The target staff account could not be found."""
 
 
+class StaffAdminConflict(Exception):
+    """The account changed after the administrator confirmed the action."""
+
+
 class StaffAdminUnavailable(Exception):
     """The service could not confirm the audited change."""
 
 
 class CreatedStaffAccount:
-    """The new account ID and a one-time, in-memory credential handoff."""
+    """The account ID and a one-time, in-memory credential handoff (new account or reset)."""
 
     __slots__ = ("staff_id", "_temporary_password")
 
@@ -199,3 +206,57 @@ def unlock_staff_account(request, *, target_id):
         return False
     _audit(request, actor_id, "AccountChanged", "StaffUnlock", target.pk)
     return True
+
+
+def password_fingerprint(password_hash):
+    """A digest that changes whenever the stored hash does. Kept in the admin's session, never shown."""
+    return sha256(password_hash.encode()).hexdigest()
+
+
+def _resettable(actor_id, target_id, *, lock):
+    """The target of a reset: an active account other than the administrator's own."""
+    accounts = StaffUser.objects.using(DEFAULT_DB_ALIAS)
+    if lock:
+        accounts = accounts.select_for_update()
+    target = accounts.only("username", "password", "is_active").filter(pk=target_id).first() \
+        if _valid_staff_id(target_id) else None
+    if target is None:
+        raise StaffAccountNotFound("Staff account was not found.")
+    if target.pk == actor_id:
+        raise StaffAdminInvalid("Use Change password to change your own password.")
+    if not target.is_active:
+        raise StaffAdminInvalid("This account is disabled, so its password can't be reset.")
+    return target
+
+
+def reset_fingerprint(request, *, target_id):
+    """Fingerprint of an active, other account's current password hash, for the confirmation page."""
+    actor_id = require_staff_admin(request)
+    return password_fingerprint(_resettable(actor_id, target_id, lock=False).password)
+
+
+@_mutation
+@sensitive_variables()
+def reset_staff_password(request, *, target_id, expected_fingerprint):
+    """Replace an account's password with a one-time temporary one, returning the handoff after the audit commits.
+
+    The new hash, the first-change flag and the PasswordReset event commit together. An account without an
+    authenticator also gets `last_login` cleared, so the one-use rule for a temporary password applies again.
+    """
+    actor_id = require_staff_admin(request, lock=True)
+    target = _resettable(actor_id, target_id, lock=True)
+    if not isinstance(expected_fingerprint, str) or password_fingerprint(target.password) != expected_fingerprint:
+        raise StaffAdminConflict("The account changed after you confirmed.")
+    temporary_password = readable_password()
+    target.password = make_password(temporary_password)
+    target.must_change_password = True
+    fields = ["password", "must_change_password"]
+    if not Authenticator.objects.using(DEFAULT_DB_ALIAS).filter(
+        user_id=target.pk, type=Authenticator.Type.TOTP
+    ).exists():
+        target.last_login = None
+        fields.append("last_login")
+    target.save(using=DEFAULT_DB_ALIAS, update_fields=fields)
+    _audit(request, actor_id, "PasswordReset", "StaffUser", target.pk)
+    return CreatedStaffAccount(target.pk, temporary_password)
+

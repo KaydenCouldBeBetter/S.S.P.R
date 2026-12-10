@@ -17,6 +17,9 @@
 {% if account.account_status == "locked" %}
     <p><a class="button secondary" href="{% url 'staff_admin_unlock' account.pk %}">Unlock account</a></p>
 {% endif %}
+{% if account.is_active and account.pk != request.user.pk %}
+    <p><a class="button secondary" href="{% url 'staff_admin_reset_password' account.pk %}">Reset password</a></p>
+{% endif %}
 {% if account.is_active %}
     <p><a class="button danger" href="{% url 'staff_admin_disable' account.pk %}">Disable account</a></p>
 {% else %}

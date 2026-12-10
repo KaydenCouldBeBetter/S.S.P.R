@@ -1,4 +1,4 @@
-# Staff administration (US-01, US-02, US-04)
+# Staff administration (US-01, US-02, US-04, US-05)
 
 System Admin manages staff through Django's `web_app` connection. The
 documented web-schema boundary keeps staff password handling in Django.
@@ -17,6 +17,9 @@ receive a 403 with an `AccessDenied/StaffAdmin` event and no patient data.
   the app. The password change writes `AccountChanged/StaffPassword` in
   the same transaction as the hash and flag. The session rotates after
   commit. An account with an existing authenticator completes MFA first.
+- **Reset password** (US-05) gives an active account, other than the admin's own, a new readable temporary
+  password (four words and a number) after a confirmation page. The account must choose a new password at its
+  next sign-in. Details, limits and acceptance steps are in [password-reset.md](password-reset.md).
 - **Disable** sets the existing active flag, time, and acting staff ID.
   The next protected request drops the disabled user's session.
 - **Unlock** clears password failure attempts for the selected username and

@@ -3,7 +3,7 @@
 {% block title %}Temporary password{% endblock %}
 {% block main %}
 <div class="form-width">
-    <p class="notice" role="status">Account created.</p>
+    <p class="notice" role="status">{% if reset %}Password reset.{% else %}Account created.{% endif %}</p>
     <h1>Give {{ staff_name }} this temporary password</h1>
     <div class="secret">
         <strong>Temporary password</strong>
@@ -12,9 +12,16 @@
         <span id="copy-status" role="status"></span>
     </div>
     <ul>
+    {% if reset %}
+        <li>Give the password to {{ staff_name }} in person, after checking who they are.</li>
+        <li>Their old password and any open session no longer work.</li>
+        <li>{% if account.has_totp %}They sign in, enter the code from their authenticator, and choose a new password. The temporary password works until they do.{% else %}They sign in with it once, choose a new password, and set up an authenticator. The temporary password works for one sign-in.{% endif %}</li>
+        <li>This didn’t unlock the account. If it is locked, use Unlock account.</li>
+    {% else %}
         <li>Give the password to the staff member in person.</li>
         <li>The password is valid until the first successful sign-in.</li>
         <li>At first sign-in, {{ staff_name }} chooses a new password and sets up an authenticator.</li>
+    {% endif %}
     </ul>
     <p class="notice"><strong>This password won’t be shown again.</strong></p>
     <a class="button" href="{% url 'staff_admin_detail' account_id %}">Done</a>

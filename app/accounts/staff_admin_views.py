@@ -1,5 +1,6 @@
 """System Admin account pages. Clinical data is outside this workspace."""
 
+import time
 from functools import wraps
 
 from allauth.mfa.models import Authenticator
@@ -22,6 +23,8 @@ from .audit import AuthAuditUnavailable, require_security_event
 from .forms import StaffAccountCreateForm
 from .models import Role, StaffLockoutWindow, StaffUser
 
+RESET_CONFIRMATION = "staff_reset_confirmation"
+RESET_CONFIRMATION_SECONDS = 10 * 60
 _STATUS_LABELS = {
     "active": "Active",
     "locked": "Locked",
@@ -152,3 +155,49 @@ def staff_admin_action(request, staff_id, action):
         messages.info(request, message)
         return redirect("staff_admin_detail", staff_id=staff_id)
     return render(request, "accounts/staff_confirm.html", {"account": account, "action": action})
+
+
+def _reset_confirmation_is_current(confirmation, staff_id):
+    issued = confirmation.get("issued") if isinstance(confirmation, dict) else None
+    return (
+        type(issued) in (int, float) and 0 <= time.time() - issued < RESET_CONFIRMATION_SECONDS
+        and confirmation.get("staff_id") == staff_id and isinstance(confirmation.get("fingerprint"), str)
+    )
+
+
+@_admin_view
+@require_http_methods(["GET", "HEAD", "POST"])
+def staff_admin_reset_password(request, staff_id):
+    """Confirm, then issue a temporary password that is shown once in this response only.
+
+    The confirmation page remembers a fingerprint of the account's password hash. The reset runs only if the
+    hash still matches, so a double click, a refresh or a second admin can't issue a second password.
+    """
+    account = get_object_or_404(_accounts(), pk=staff_id)
+    try:
+        if request.method != "POST":
+            fingerprint = staff_admin.reset_fingerprint(request, target_id=staff_id)
+            request.session[RESET_CONFIRMATION] = {
+                "staff_id": staff_id, "fingerprint": fingerprint, "issued": time.time(),
+            }
+            return render(request, "accounts/staff_reset_confirm.html", {"account": account})
+
+        # One use: the confirmation is spent whether or not the reset goes through.
+        confirmation = request.session.pop(RESET_CONFIRMATION, None)
+        if not _reset_confirmation_is_current(confirmation, staff_id):
+            messages.info(request, "Confirm the password reset again.")
+            return redirect("staff_admin_reset_password", staff_id=staff_id)
+        handoff = staff_admin.reset_staff_password(
+            request, target_id=staff_id, expected_fingerprint=confirmation["fingerprint"],
+        )
+    except staff_admin.StaffAdminInvalid as error:
+        messages.error(request, str(error))
+        return redirect("staff_admin_detail", staff_id=staff_id)
+    except staff_admin.StaffAdminConflict:
+        messages.error(request, "This account's password changed after you confirmed. Check it, then confirm again.")
+        return redirect("staff_admin_detail", staff_id=staff_id)
+    # Return directly after the commit. Do not put the credential in messages, a session or a redirect.
+    return render(request, "accounts/staff_handoff.html", {
+        "staff_name": account.first_name or account.username, "account_id": account.pk, "account": account,
+        "temporary_password": handoff.take_temporary_password(), "reset": True,
+    })

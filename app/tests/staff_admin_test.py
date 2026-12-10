@@ -22,6 +22,7 @@ settings.configure(
 django.setup()
 
 from allauth.core.internal import ratelimit  # noqa: E402
+from allauth.mfa.models import Authenticator  # noqa: E402
 from axes.models import AccessAttempt  # noqa: E402
 from django.contrib.auth.models import AnonymousUser  # noqa: E402
 from django.core.cache import cache  # noqa: E402
@@ -36,13 +37,18 @@ from accounts.forms import StaffAccountCreateForm  # noqa: E402
 from accounts.models import Role, StaffLockoutWindow, StaffUser  # noqa: E402
 from accounts.staff_admin import (  # noqa: E402
     StaffAccountNotFound,
+    StaffAdminConflict,
     StaffAdminDenied,
     StaffAdminInvalid,
     StaffAdminUnavailable,
     create_staff_account,
     disable_staff_account,
+    password_fingerprint,
+    reset_fingerprint,
+    reset_staff_password,
     unlock_staff_account,
 )
+from accounts import staff_passwords  # noqa: E402
 
 
 class StaffAdminTests(TransactionTestCase):
@@ -295,6 +301,168 @@ class StaffAdminTests(TransactionTestCase):
             self.assert_unavailable(unlock_staff_account, target_id=self.target.pk)
             generate.assert_not_called()
         self.assertEqual(self.audit_attempts, [])
+
+    # US-05: admin-issued temporary password --------------------------------------------------------------
+    def reset(self, target=None, **kwargs):
+        target = target or self.target
+        fingerprint = reset_fingerprint(self.request, target_id=target.pk)
+        return reset_staff_password(self.request, target_id=target.pk, expected_fingerprint=fingerprint, **kwargs)
+
+    def test_reset_commits_hash_flag_and_audit_before_handoff(self):
+        old_hash = self.target.password
+        self.target.set_password("synthetic-old-password")
+        self.target.must_change_password = False
+        self.target.last_login = timezone.now()
+        self.target.save()
+        session_hash = StaffUser.objects.get(pk=self.target.pk).get_session_auth_hash()
+        handoff = self.reset()
+        password = handoff.take_temporary_password()
+        self.assertFalse(connection.in_atomic_block)
+        self.assertRegex(password, r"^[a-z]{4,8}(-[a-z]{4,8}){3}-[1-9][0-9]$")
+        self.assertNotIn(password, repr(handoff))
+        self.assertIsNone(handoff.take_temporary_password())
+        account = StaffUser.objects.get(pk=self.target.pk)
+        self.assertEqual(handoff.staff_id, account.pk)
+        self.assertTrue(account.must_change_password)
+        self.assertTrue(account.check_password(password))
+        self.assertFalse(account.check_password("synthetic-old-password"))
+        self.assertNotEqual(account.password, password, "The database stored a plaintext credential.")
+        self.assertNotEqual(account.password, old_hash)
+        self.assertNotEqual(account.get_session_auth_hash(), session_hash, "Open sessions must end.")
+        self.assertEqual((account.role_code, account.is_active), (Role.NURSE, True))
+        self.assertEqual(
+            self.audit_rows(), [("PasswordReset", "Success", self.admin.pk, "StaffUser", account.pk, "192.0.2.1")]
+        )
+
+    def test_reset_restores_the_one_use_rule_only_for_an_account_without_an_authenticator(self):
+        signed_in = timezone.now()
+        enrolled = StaffUser.objects.create_user("synthetic_enrolled", role_code=Role.NURSE, last_login=signed_in)
+        Authenticator.objects.create(user=enrolled, type=Authenticator.Type.TOTP, data={})
+        StaffUser.objects.filter(pk=self.target.pk).update(last_login=signed_in)
+        self.reset(self.target)
+        self.reset(enrolled)
+        self.assertIsNone(StaffUser.objects.get(pk=self.target.pk).last_login)
+        self.assertEqual(StaffUser.objects.get(pk=enrolled.pk).last_login, signed_in)
+        self.assertEqual(Authenticator.objects.filter(user=enrolled).count(), 1, "The authenticator must stay.")
+
+    def test_reset_leaves_lockout_attempts_and_other_accounts_alone(self):
+        self.seed_attempts(self.target)
+        other = StaffUser.objects.create_user("synthetic_other", role_code=Role.BILLING)
+        other_hash = other.password
+        self.reset()
+        self.assertEqual(StaffLockoutWindow.objects.count(), 1)
+        self.assertEqual(AccessAttempt.objects.count(), 1)
+        self.assertEqual(StaffUser.objects.get(pk=other.pk).password, other_hash)
+        self.assertEqual(StaffUser.objects.get(pk=self.admin.pk).password, self.admin.password)
+
+    def test_reset_refuses_the_admin_a_disabled_account_and_bad_ids_without_a_password(self):
+        disabled = StaffUser.objects.create_user("synthetic_disabled", role_code=Role.NURSE, is_active=False)
+        with patch("accounts.staff_admin.readable_password") as generate:
+            for target, error in ((self.admin, StaffAdminInvalid), (disabled, StaffAdminInvalid)):
+                with self.subTest(target=target.username):
+                    with self.assertRaises(error):
+                        reset_staff_password(self.request, target_id=target.pk, expected_fingerprint="x")
+                    with self.assertRaises(error):
+                        reset_fingerprint(self.request, target_id=target.pk)
+            for target_id in (None, "2", True, 0, 2**31, self.target.pk + 100):
+                with self.subTest(target_id=target_id):
+                    with self.assertRaises(StaffAccountNotFound):
+                        reset_staff_password(self.request, target_id=target_id, expected_fingerprint="x")
+                    with self.assertRaises(StaffAccountNotFound):
+                        reset_fingerprint(self.request, target_id=target_id)
+            generate.assert_not_called()
+        self.assertEqual(self.audit_attempts, [])
+
+    def test_reset_is_refused_for_everyone_but_an_active_system_admin(self):
+        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
+        before = StaffUser.objects.get(pk=self.target.pk).password
+        manager = StaffUser.objects.create_user("synthetic_manager", role_code=Role.PRACTICE_MANAGER)
+        stale_admin = StaffUser.objects.create_user("synthetic_stale", role_code=Role.SYSTEM_ADMIN)
+        StaffUser.objects.filter(pk=stale_admin.pk).update(role_code=Role.NURSE)
+        for actor in (AnonymousUser(), self.target, manager, stale_admin):
+            request = self.request_for(actor)
+            with self.subTest(actor=actor):
+                with self.assertRaises(StaffAdminDenied):
+                    reset_staff_password(request, target_id=self.target.pk, expected_fingerprint=fingerprint)
+                with self.assertRaises(StaffAdminDenied):
+                    reset_fingerprint(request, target_id=self.target.pk)
+        self.assertEqual(StaffUser.objects.get(pk=self.target.pk).password, before)
+        self.assertEqual(self.audit_attempts, [])
+
+    def test_reset_runs_once_per_confirmation_and_refuses_a_changed_account(self):
+        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
+        self.assertEqual(fingerprint, password_fingerprint(StaffUser.objects.get(pk=self.target.pk).password))
+        self.assertNotIn(StaffUser.objects.get(pk=self.target.pk).password, fingerprint)
+        first = reset_staff_password(self.request, target_id=self.target.pk, expected_fingerprint=fingerprint)
+        issued = first.take_temporary_password()
+        for stale in (fingerprint, "", None, 5):
+            with self.subTest(fingerprint=stale), self.assertRaises(StaffAdminConflict):
+                reset_staff_password(self.request, target_id=self.target.pk, expected_fingerprint=stale)
+        account = StaffUser.objects.get(pk=self.target.pk)
+        self.assertTrue(account.check_password(issued), "A refused replay must not replace the issued password.")
+        self.assertNotEqual(reset_fingerprint(self.request, target_id=self.target.pk), fingerprint)
+        self.assertEqual(len(self.audit_rows()), 1)
+
+    def test_a_password_change_after_confirmation_blocks_the_reset(self):
+        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
+        self.target.set_password("synthetic-chosen-password")
+        self.target.save()
+        with self.assertRaises(StaffAdminConflict):
+            reset_staff_password(self.request, target_id=self.target.pk, expected_fingerprint=fingerprint)
+        self.assertTrue(StaffUser.objects.get(pk=self.target.pk).check_password("synthetic-chosen-password"))
+        self.assertEqual(self.audit_attempts, [])
+
+    def test_a_late_audit_failure_keeps_the_old_password_and_signin_state(self):
+        signed_in = timezone.now()
+        self.target.set_password("synthetic-old-password")
+        self.target.last_login = signed_in
+        self.target.save()
+        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
+        self.fail_audit = True
+        self.assert_unavailable(reset_staff_password, target_id=self.target.pk, expected_fingerprint=fingerprint)
+        account = StaffUser.objects.get(pk=self.target.pk)
+        self.assertTrue(account.check_password("synthetic-old-password"))
+        self.assertFalse(account.must_change_password)
+        self.assertEqual(account.last_login, signed_in)
+        self.assertEqual(self.audit_rows(), [])
+        self.assertEqual([attempt[0] for attempt in self.audit_attempts], ["PasswordReset"])
+        self.fail_audit = False
+        self.assertIsNotNone(
+            reset_staff_password(self.request, target_id=self.target.pk,
+                                 expected_fingerprint=fingerprint).take_temporary_password()
+        )
+
+    def test_reset_commit_failure_and_outer_transactions_return_no_handoff(self):
+        fingerprint = reset_fingerprint(self.request, target_id=self.target.pk)
+        before = StaffUser.objects.get(pk=self.target.pk).password
+        with patch.object(connection, "commit", side_effect=DatabaseError("synthetic private diagnostics")):
+            self.assert_unavailable(reset_staff_password, target_id=self.target.pk, expected_fingerprint=fingerprint)
+        self.assertEqual(StaffUser.objects.get(pk=self.target.pk).password, before)
+        with transaction.atomic(), patch("accounts.staff_admin.readable_password") as generate:
+            self.assert_unavailable(reset_staff_password, target_id=self.target.pk, expected_fingerprint=fingerprint)
+            generate.assert_not_called()
+        self.assertEqual(self.audit_rows(), [])
+
+
+class ReadablePasswordTests(SimpleTestCase):
+    def test_the_word_list_is_large_unique_and_easy_to_say(self):
+        words = staff_passwords.WORDS
+        self.assertGreaterEqual(len(words), 512)
+        self.assertEqual(len(set(words)), len(words))
+        self.assertTrue(all(word.isascii() and word.isalpha() and word.islower() and 4 <= len(word) <= 8
+                            for word in words))
+
+    def test_a_password_is_four_listed_words_and_a_two_digit_number_from_secrets(self):
+        with patch("accounts.staff_passwords.choice", side_effect=lambda words: words[0]) as pick, \
+                patch("accounts.staff_passwords.randbelow", return_value=7) as number:
+            password = staff_passwords.readable_password()
+        self.assertEqual(password, "-".join([staff_passwords.WORDS[0]] * 4) + "-17")
+        self.assertEqual(pick.call_count, staff_passwords.WORD_COUNT)
+        number.assert_called_once_with(90)
+        for _ in range(200):
+            *words, digits = staff_passwords.readable_password().split("-")
+            self.assertTrue(all(word in staff_passwords.WORDS for word in words) and len(words) == 4)
+            self.assertTrue(10 <= int(digits) <= 99)
 
 
 class StaffAccountCreateFormTests(SimpleTestCase):

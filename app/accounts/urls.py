@@ -12,6 +12,8 @@ urlpatterns = [
          {"action": "disable"}, name="staff_admin_disable"),
     path("staff/<int:staff_id>/unlock/", staff_admin_views.staff_admin_action,
          {"action": "unlock"}, name="staff_admin_unlock"),
+    path("staff/<int:staff_id>/reset-password/", staff_admin_views.staff_admin_reset_password,
+         name="staff_admin_reset_password"),
     path("2fa/totp/activate/", AuditedActivateTOTPView.as_view(), name="mfa_activate_totp"),
     path("2fa/authenticate/", AuditedAuthenticateView.as_view(), name="mfa_authenticate"),
     path("password/change/", AuditedPasswordChangeView.as_view(), name="account_change_password"),
