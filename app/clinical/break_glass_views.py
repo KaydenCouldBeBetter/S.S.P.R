@@ -162,9 +162,6 @@ def break_glass_reason(request, handle):
                 )
                 # The hold lives outside the session, so ending it can't be undone by a stale session save.
                 break_glass_hold.open_hold(entry_id, request.user.pk)
-                replaced = request.session.get(state.ACTIVE)
-                if isinstance(replaced, dict) and type(replaced.get("break_glass_id")) is int:
-                    break_glass_hold.close_hold(replaced["break_glass_id"], request.user.pk)
             except vitals.VitalsInvalid:
                 form.add_error("reason", f"Give a reason of at least {break_glass.REASON_MIN} characters.")
             except vitals.VitalsNotFound:

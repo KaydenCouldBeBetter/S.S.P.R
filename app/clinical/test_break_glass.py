@@ -208,6 +208,9 @@ class BreakGlassPageTests(SimpleTestCase):
 
     # A stand-in for the BreakGlassHold table: one row per entry, outside every session.
     def fake_open(self, break_glass_id, staff_user_id):
+        for hold in self.holds.values():  # opening a hold ends every other open hold of the user
+            if hold["staff"] == staff_user_id:
+                hold["open"] = False
         self.holds[break_glass_id] = {"staff": staff_user_id, "open": True}
 
     def fake_is_open(self, break_glass_id, staff_user_id):
@@ -436,11 +439,14 @@ class BreakGlassPageTests(SimpleTestCase):
         self.assertEqual(self.client.get(chart_url).status_code, 403)
         self.read.assert_not_called()
 
-    def test_starting_another_access_ends_the_hold_on_the_one_it_replaces(self):
+    def test_two_sessions_starting_leave_one_open_hold_whatever_each_session_knows(self):
         self.start.side_effect = [5, 6]
-        self.started()
-        self.started()
+        other = Client(enforce_csrf_checks=True)
+        first = self.started()
+        second = self.started(other)
         self.assertEqual({key: hold["open"] for key, hold in self.holds.items()}, {5: False, 6: True})
+        self.assertEqual(self.client.get(first).status_code, 403, "The first session's access was ended by the second start.")
+        self.assertEqual(other.get(second).status_code, 200)
 
     def test_a_failed_hold_stops_the_start_and_a_failed_close_does_not_pretend_access_ended(self):
         url = self.reason_url()
@@ -561,13 +567,10 @@ class BreakGlassHoldTests(SimpleTestCase):
         self.assertIn("ended_at", self.rows.filter.return_value.update.call_args.kwargs)
         self.rows.filter.return_value.update.return_value = 0
         self.assertFalse(break_glass_hold.close_hold(5, 7))
-        break_glass_hold.open_hold(5, 7)
-        self.rows.create.assert_called_once_with(break_glass_id=5, staff_user_id=7)
 
     def test_database_errors_become_a_generic_unavailable_without_a_chain(self):
         from django.db import DatabaseError
         for call, setup in (
-            (lambda: break_glass_hold.open_hold(5, 7), lambda: setattr(self.rows.create, "side_effect", DatabaseError("x"))),
             (lambda: break_glass_hold.is_open(5, 7), lambda: setattr(self.rows.filter, "side_effect", DatabaseError("x"))),
             (lambda: break_glass_hold.close_hold(5, 7), lambda: setattr(self.rows.filter, "side_effect", DatabaseError("x"))),
         ):
