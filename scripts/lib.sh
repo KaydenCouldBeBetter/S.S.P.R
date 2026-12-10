@@ -1,4 +1,6 @@
 # Shared helpers. Source this; don't run it.
+# Everything after this line handles passwords, so tracing stays off even under "bash -x".
+{ set +x; } 2>/dev/null
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ -f "$ROOT/.env" ] || { echo "Missing .env: run python3 scripts/make_env.py" >&2; exit 1; }
 set -a; . "$ROOT/.env"; set +a
