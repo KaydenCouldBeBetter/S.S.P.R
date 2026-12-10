@@ -35,11 +35,15 @@ keys() {
 }
 
 # tde_thumbprints <backup file in the container>...: the TDE certificates those backups need, if any.
+# With the certificate on the server, FILELISTONLY lists it in TDEThumbprint. Without it, FILELISTONLY
+# fails with Msg 33111, which names the thumbprint.
 tde_thumbprints() {
-  local file
+  local file out
   for file in "$@"; do
-    sql sa MSSQL_SA_PASSWORD -d master -s '|' -W -Q "SET NOCOUNT ON; RESTORE FILELISTONLY FROM DISK = N'$file';" |
+    out=$(sql sa MSSQL_SA_PASSWORD -d master -s '|' -W -Q "SET NOCOUNT ON; RESTORE FILELISTONLY FROM DISK = N'$file';") || true
+    printf '%s\n' "$out" |
       awk -F'|' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "TDEThumbprint") c = i; next } c && $c ~ /^0x/ { print $c }'
+    printf '%s\n' "$out" | sed -n "s/^Cannot find server certificate with thumbprint '\(0x[0-9A-F]*\)'.*/\1/p"
   done | sort -u
 }
 
