@@ -71,6 +71,16 @@ server loads both the backup and the TDE certificate.
 data and log files and the container volume. And a backup now needs two certificates to open: one for
 the backup file and one for the pages inside it.
 
+**`scripts/check_tde_keys.sh`** tests the key handling on its own throwaway server (`db-lab-2-keytest`,
+port 1435) with temporary key folders, then removes them. It covers 13 cases. A new export stops before
+encrypting. A truncated private key, a key exported under another password, and half a pair are each
+refused without changing any file. Reused key files are made private. An AES-128 key, or one under another
+certificate, is refused. A backup chain from before TDE restores despite a stray TDE file, and a TDE
+chain needs the whole pair. Against the first version of these scripts (`296e271`), 9 cases fail.
+**Enke might ask:** why load the private key into `tempdb` instead of checking the file? Only SQL
+Server can show that the `.pvk` opens with the password in `.env` and belongs to that certificate. The
+check signs a value with the loaded key and verifies it, then drops the copy.
+
 ## MFA encryption cutover
 
 1. Put the app in maintenance and stop all workers and jobs that can write the staff authentication tables. Drain in-flight requests before migrating. An old worker can write a plaintext factor that the new app cannot read.
