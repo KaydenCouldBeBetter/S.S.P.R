@@ -2,8 +2,9 @@
 # Everything after this line handles passwords, so tracing stays off even under "bash -x".
 { set +x; } 2>/dev/null
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-[ -f "$ROOT/.env" ] || { echo "Missing .env: run python3 scripts/make_env.py" >&2; exit 1; }
-set -a; . "$ROOT/.env"; set +a
+ENV_FILE="${ENV_FILE:-$ROOT/.env}"  # scripts/check_tde_keys.sh points this at a temporary copy
+[ -f "$ENV_FILE" ] || { echo "Missing .env: run python3 scripts/make_env.py" >&2; exit 1; }
+set -a; . "$ENV_FILE"; set +a
 SQLCMD="${SQLCMD:-/opt/mssql-tools18/bin/sqlcmd}"
 
 # sql <user> <password-variable-name> [sqlcmd args...]

@@ -2,7 +2,8 @@
 #
 # Each certificate is protected by master's database master key and exported, with its private key, to
 # KEY_DIR. The passwords are in .env and reach sqlcmd as scripting variables, so they stay out of the
-# process list. A new server needs the exported files and the same .env to read backups or encrypted data.
+# process list. Inside N'...' each one is used as <NAME>_SQL, a copy with every ' doubled (sql_escape).
+# A new server needs the exported files and the same .env to read backups or encrypted data.
 CONTAINER="${CONTAINER:-db-lab-2-sql}"
 [[ "$CONTAINER" == db-lab-2-* ]] || { echo "Only db-lab-2-* containers" >&2; exit 1; }
 INSIDE=/var/opt/mssql/backup
@@ -23,11 +24,17 @@ ensure_passwords() {
   local name
   for name in "$@"; do
     if [ -z "${!name:-}" ]; then
-      printf '%s=Aa1_%s\n' "$name" "$(python3 -c 'import secrets; print(secrets.token_hex(24))')" >>"$ROOT/.env"
+      printf '%s=Aa1_%s\n' "$name" "$(python3 -c 'import secrets; print(secrets.token_hex(24))')" >>"$ENV_FILE"
       echo "Added $name to .env"
     fi
   done
-  set -a; . "$ROOT/.env"; set +a
+  set -a; . "$ENV_FILE"; set +a
+}
+
+# sql_escape <variable>...: export <variable>_SQL, the value with each ' doubled, for N'$(<variable>_SQL)'.
+sql_escape() {
+  local name quote="'"
+  for name in "$@"; do export "${name}_SQL=${!name//$quote/$quote$quote}"; done
 }
 
 # private_dir <folder>: create it, or check an existing one is ours, and make it 0700. ("mkdir -p -m 700"
@@ -46,8 +53,9 @@ private_file() {
 
 ensure_master_key() {
   ensure_passwords DB_BACKUP_MASTERKEY_PASSWORD
+  sql_escape DB_BACKUP_MASTERKEY_PASSWORD
   query "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = N'##MS_DatabaseMasterKey##')
-           CREATE MASTER KEY ENCRYPTION BY PASSWORD = N'\$(DB_BACKUP_MASTERKEY_PASSWORD)';"
+           CREATE MASTER KEY ENCRYPTION BY PASSWORD = N'\$(DB_BACKUP_MASTERKEY_PASSWORD_SQL)';"
 }
 
 # check_key_pair <certificate> <password variable> <folder>: prove the pair in <folder> is whole and opens
@@ -56,6 +64,7 @@ ensure_master_key() {
 check_key_pair() {
   local cert="$1" password="$2" dir="$3" name="keycheck_$$" inside="$INSIDE/keycheck_$$" file out
   [ -s "$dir/$cert.cer" ] && [ -s "$dir/$cert.pvk" ] && [ -n "${!password:-}" ] || return 1
+  sql_escape "$password"
   podman exec "$CONTAINER" mkdir -p "$inside"
   for file in "$cert.cer" "$cert.pvk"; do
     podman cp "$dir/$file" "$CONTAINER:$inside/$file"
@@ -66,7 +75,7 @@ check_key_pair() {
   export DB_KEYCHECK_PASSWORD
   out=$(sql sa MSSQL_SA_PASSWORD -d tempdb -h -1 -W -Q "SET NOCOUNT ON;
     CREATE CERTIFICATE $name FROM FILE = N'$inside/$cert.cer'
-      WITH PRIVATE KEY (FILE = N'$inside/$cert.pvk', DECRYPTION BY PASSWORD = N'\$($password)',
+      WITH PRIVATE KEY (FILE = N'$inside/$cert.pvk', DECRYPTION BY PASSWORD = N'\$(${password}_SQL)',
                         ENCRYPTION BY PASSWORD = N'\$(DB_KEYCHECK_PASSWORD)');
     SELECT CASE WHEN VERIFYSIGNEDBYCERT(CERT_ID(N'$name'), N'db-lab-2',
                        SIGNBYCERT(CERT_ID(N'$name'), N'db-lab-2', N'\$(DB_KEYCHECK_PASSWORD)')) = 1
@@ -99,10 +108,11 @@ export_certificate() {
     return
   fi
   stage=$(mktemp -d "$KEYS/.export.XXXXXX")
+  sql_escape "$password"
   inside="$INSIDE/keys_$$"
   podman exec "$CONTAINER" mkdir -p "$inside"
   query "BACKUP CERTIFICATE $cert TO FILE = N'$inside/$cert.cer'
-           WITH PRIVATE KEY (FILE = N'$inside/$cert.pvk', ENCRYPTION BY PASSWORD = N'\$($password)');"
+           WITH PRIVATE KEY (FILE = N'$inside/$cert.pvk', ENCRYPTION BY PASSWORD = N'\$(${password}_SQL)');"
   for file in "$cert.cer" "$cert.pvk"; do
     podman cp "$CONTAINER:$inside/$file" "$stage/$file"
     chmod 600 "$stage/$file"
@@ -131,13 +141,14 @@ import_certificate() {
   [ -f "$KEYS/$cert.cer" ] && [ -f "$KEYS/$cert.pvk" ] || { echo "$cert files missing from $KEYS" >&2; exit 1; }
   [ -n "${!password:-}" ] || { echo "$password missing from .env; it must be the one used at export" >&2; exit 1; }
   ensure_master_key
+  sql_escape "$password"
   podman exec "$CONTAINER" mkdir -p "$INSIDE/keys"
   for file in "$cert.cer" "$cert.pvk"; do
     podman cp "$KEYS/$file" "$CONTAINER:$INSIDE/keys/$file"
     podman exec -u 0 "$CONTAINER" chown mssql "$INSIDE/keys/$file"
   done
   query "CREATE CERTIFICATE $cert FROM FILE = N'$INSIDE/keys/$cert.cer'
-           WITH PRIVATE KEY (FILE = N'$INSIDE/keys/$cert.pvk', DECRYPTION BY PASSWORD = N'\$($password)');"
+           WITH PRIVATE KEY (FILE = N'$INSIDE/keys/$cert.pvk', DECRYPTION BY PASSWORD = N'\$(${password}_SQL)');"
   podman exec "$CONTAINER" rm "$INSIDE/keys/$cert.cer" "$INSIDE/keys/$cert.pvk"
   echo "Imported $cert"
 }
