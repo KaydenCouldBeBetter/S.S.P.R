@@ -105,6 +105,9 @@ check_key_pair() {
   return 1
 }
 
+# is_published <name> <staged file>: the name is a regular file, not a link, and is the staged file.
+is_published() { [ -f "$1" ] && [ ! -L "$1" ] && [ "$1" -ef "$2" ]; }
+
 # export_certificate <certificate> <password variable>: copy it and its private key out to KEY_DIR, once.
 # Never overwrites: if KEY_DIR holds a different certificate of that name, or half of a pair, older
 # backups may need it. A new pair goes to a staging folder first and is published only when complete.
@@ -115,9 +118,11 @@ export_certificate() {
   local cert="$1" password="$2" cer="$KEYS/$1.cer" pvk="$KEYS/$1.pvk" stage inside file snap thumbprint
   EXPORTED_NOW="" CERT_THUMBPRINT=""
   private_dir "$KEYS"
-  if [ -e "$cer" ] || [ -e "$pvk" ]; then
-    [ -s "$cer" ] && [ -s "$pvk" ] ||
-      { echo "$KEYS holds only part of $cert. Find the other file, or move this one aside. Nothing was changed." >&2; exit 1; }
+  if [ -e "$cer" ] || [ -e "$pvk" ] || [ -L "$cer" ] || [ -L "$pvk" ]; then
+    for file in "$cer" "$pvk"; do
+      [ -f "$file" ] && [ ! -L "$file" ] && [ -s "$file" ] ||
+        { echo "$KEYS holds only part of $cert, or $file is not a regular file. Nothing was changed." >&2; exit 1; }
+    done
     for file in "$cer" "$pvk"; do private_file "$file"; done
     snap=$(mktemp -d "$KEYS/.check.XXXXXX")
     cp "$cer" "$snap/$cert.cer" && cp "$pvk" "$snap/$cert.pvk" && chmod 600 "$snap/$cert.cer" "$snap/$cert.pvk" ||
@@ -150,11 +155,20 @@ export_certificate() {
     rm -rf "$stage"
     echo "Export of $cert failed. Nothing was published." >&2; exit 1
   fi
-  # ln refuses an existing name, so a file that appeared in the meantime is never replaced.
-  if ln "$stage/$cert.pvk" "$pvk" && ln "$stage/$cert.cer" "$cer"; then
+  # Publish without replacing or nesting anything: both names must still be free, ln refuses an existing
+  # name, and afterwards both names must be regular files that are the staged files themselves. ln would
+  # put a link inside a name that became a folder, so anything else is undone.
+  [ -z "${KEYS_TEST_HOOK:-}" ] || "$KEYS_TEST_HOOK" before-publish  # scripts/check_tde_keys.sh only
+  if [ ! -e "$pvk" ] && [ ! -L "$pvk" ] && [ ! -e "$cer" ] && [ ! -L "$cer" ] &&
+     ln "$stage/$cert.pvk" "$pvk" && ln "$stage/$cert.cer" "$cer" &&
+     is_published "$pvk" "$stage/$cert.pvk" && is_published "$cer" "$stage/$cert.cer"; then
     rm -rf "$stage"
   else
-    [ "$pvk" -ef "$stage/$cert.pvk" ] && rm "$pvk"
+    for file in "$pvk" "$pvk/$cert.pvk" "$cer" "$cer/$cert.cer"; do
+      if [ -f "$file" ] && [ ! -L "$file" ] && { [ "$file" -ef "$stage/$cert.pvk" ] || [ "$file" -ef "$stage/$cert.cer" ]; }; then
+        rm -f "$file"
+      fi
+    done
     rm -rf "$stage"
     echo "$KEYS changed during the export of $cert. Nothing was published." >&2; exit 1
   fi
