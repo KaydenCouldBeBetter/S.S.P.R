@@ -116,7 +116,9 @@ Transparent data encryption (TDE) encrypts the data and log files, and so every 
 4. On the next run, proves the exported pair opens with `DB_TDE_CERT_PASSWORD`: it loads the pair into
    `tempdb` under a throwaway name, signs and verifies a value with it, and drops it.
 5. `database/05_tde_database.sql`: refuses unless the server's certificate matches the exported file's
-   thumbprint, then creates the database encryption key and turns encryption on.
+   thumbprint, and refuses a database encryption key that already exists but isn't AES-256 under that
+   certificate. Then it creates the key if needed and turns encryption on. The script checks the key
+   again before it reports success.
 6. Waits until every page is encrypted, then prints the state.
 
 Steps for `db_lab2` (not yet done):
@@ -131,6 +133,11 @@ Steps for `db_lab2` (not yet done):
 Server reuses that part of the log. In testing, normal write activity with log backups overwrote them.
 Database pages that were copied, freed or swapped before encryption are not covered. Neither is the
 container's memory.
+
+If step 5 refuses an existing key, find out who made it first. Then, inside the database, move it to
+the exported certificate with `ALTER DATABASE ENCRYPTION KEY ENCRYPTION BY SERVER CERTIFICATE
+db_lab2_tde_cert;`, or replace a weaker key with `ALTER DATABASE ENCRYPTION KEY REGENERATE WITH
+ALGORITHM = AES_256;`, and run the script again.
 
 ### Rollback
 

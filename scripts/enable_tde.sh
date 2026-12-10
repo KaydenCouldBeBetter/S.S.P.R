@@ -27,8 +27,8 @@ if [ -n "$EXPORTED_NOW" ]; then
   echo "Nothing is encrypted yet. Copy $KEYS and .env off this computer, then run this again."
   exit 0
 fi
-sql sa MSSQL_SA_PASSWORD -d "$DB" -v DB_TDE_CERT_THUMBPRINT="$(file_thumbprint "$KEYS/$TDE_CERT.cer")" \
-  -i "$ROOT/database/05_tde_database.sql"
+thumbprint=$(file_thumbprint "$KEYS/$TDE_CERT.cer")
+sql sa MSSQL_SA_PASSWORD -d "$DB" -v DB_TDE_CERT_THUMBPRINT="$thumbprint" -i "$ROOT/database/05_tde_database.sql"
 
 # Encryption runs in the background; state 3 means every page is encrypted.
 state=""
@@ -38,6 +38,11 @@ for _ in $(seq 1 300); do
   sleep 2
 done
 [ "$state" = "3" ] || { echo "$DB encryption is not finished (state $state). Run this again to check." >&2; exit 1; }
+key=$(query "SELECT key_algorithm + ' ' + CONVERT(varchar(10), key_length) + ' '
+                    + CONVERT(varchar(42), encryptor_thumbprint, 1)
+             FROM sys.dm_database_encryption_keys WHERE database_id = DB_ID(N'$DB')")
+[ "$key" = "AES 256 $thumbprint" ] ||
+  { echo "$DB's encryption key is \"$key\", not AES 256 under $TDE_CERT ($thumbprint)." >&2; exit 1; }
 query "SELECT d.name, k.encryption_state_desc, k.key_algorithm, k.key_length, c.name AS certificate
        FROM sys.dm_database_encryption_keys AS k
        JOIN sys.databases AS d ON d.database_id = k.database_id
