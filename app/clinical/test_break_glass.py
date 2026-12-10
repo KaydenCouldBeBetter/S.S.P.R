@@ -3,6 +3,7 @@
 The live role, expiry and ledger checks run against SQL Server in tests/check_break_glass.py.
 """
 
+import itertools
 import re
 from datetime import date, datetime
 from decimal import Decimal
@@ -33,6 +34,12 @@ _ROWS = {
     "amendments": [(6, 9, date(2026, 12, 3), "Patient", "Allergy list", "Synthetic request", "Denied",
                     "Synthetic denial", datetime(2026, 12, 3, 10, 0))],
 }
+
+
+def letter_handles():
+    """Handles of 24 letters, so a test about digits or names in a URL can't collide with a random token."""
+    counter = itertools.count()
+    return lambda _size: f"{next(counter):024d}".translate(str.maketrans("0123456789", "abcdefghij"))
 
 
 def chart_result(**overrides):
@@ -153,9 +160,12 @@ class SessionStateTests(SimpleTestCase):
         self.assertIsNone(state.choose(session, 42))
         state.remember_results(session, [{"PatientId": 42, "FirstName": "Example", "MiddleName": None,
                                           "LastName": "Emergency", "DateOfBirth": date(1970, 1, 2)}])
-        pending = state.choose(session, 42)
-        self.assertNotIn("42", pending)
-        self.assertNotIn("Emergency", pending)
+        with patch.object(state, "token_urlsafe", side_effect=letter_handles()):
+            pending = state.choose(session, 42)
+        # The handle is the token generator's output; nothing about the patient is mixed into it.
+        self.assertEqual(pending, "a" * 24)
+        self.assertEqual(session[state.PENDING]["handle"], pending)
+        self.assertEqual(session[state.PENDING]["patient_id"], 42)
         self.assertIsNone(state.active(session, pending))
         chosen = state.pending(session, pending)
         self.assertEqual(chosen["label"], "EMERGENCY, Example · DOB 01/02/1970")
@@ -188,6 +198,7 @@ class BreakGlassPageTests(SimpleTestCase):
         self.start = self.enterContext(patch.object(break_glass, "start_access", return_value=5))
         self.read = self.enterContext(patch.object(break_glass, "read_chart", return_value=chart_sections()))
         self.deny = self.enterContext(patch.object(break_glass, "audit_denial"))
+        self.enterContext(patch.object(state, "token_urlsafe", side_effect=letter_handles()))
         self.client = Client(enforce_csrf_checks=True)
         self.home = reverse("patients:break_glass")
 
@@ -273,7 +284,7 @@ class BreakGlassPageTests(SimpleTestCase):
                 reason_url = response.url
                 pending = reason_url.rstrip("/").rsplit("/", 1)[-1]
                 self.assertRegex(reason_url, r"^/patients/break-glass/[A-Za-z0-9_-]{24}/$")
-                self.assertNotIn("42", pending)
+                self.assertNotEqual(pending, "42")
                 reason_page = client.get(reason_url)
                 self.assertContains(reason_page, "EMERGENCY, Example · DOB 01/02/1970")
                 self.assertContains(reason_page, "Start emergency access")
