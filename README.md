@@ -3,7 +3,7 @@
 A SQL Server database and Django web app for small primary-care practices, designed to support
 HIPAA Security Rule safeguards. Synthetic data only.
 
-**Status:** draft. Requirements approval is pending, so anything here may change.
+**Status:** Sprint 2 built and merged; hand acceptance by role and final approval are open. Requirements approval was recorded Dec 6.
 
 ## Quick start (Fedora, x86-64)
 
