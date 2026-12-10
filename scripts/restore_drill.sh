@@ -12,8 +12,9 @@
 # DB_NAME is the source (db_lab2). TARGET is the new database (db_lab2_restore). The restore never
 # overwrites a database: it stops if TARGET exists. Backups are AES-256 encrypted. The certificate that
 # opens them is exported to KEY_DIR, apart from the backups; its passwords are in .env. A database with
-# TDE (scripts/enable_tde.sh) also needs its TDE certificate, exported to the same folder. Losing the
-# certificate files or those passwords makes the backups unreadable on a new server.
+# TDE (scripts/enable_tde.sh) also needs its TDE certificate, exported to the same folder; the restore
+# loads it only for backups taken with TDE on. Losing the certificate files or those passwords makes
+# the backups unreadable on a new server.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 . "$(dirname "$0")/keys.sh"
@@ -33,13 +34,30 @@ keys() {
   export_certificate "$BACKUP_CERT" DB_BACKUP_CERT_PASSWORD
 }
 
-# A new server has no certificates: load the exported ones before reading any backup. The TDE
-# certificate is loaded when it was exported; a backup of an encrypted database fails without it.
-import_keys() {
+# tde_thumbprints <backup file in the container>...: the TDE certificates those backups need, if any.
+tde_thumbprints() {
+  local file
+  for file in "$@"; do
+    sql sa MSSQL_SA_PASSWORD -d master -s '|' -W -Q "SET NOCOUNT ON; RESTORE FILELISTONLY FROM DISK = N'$file';" |
+      awk -F'|' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "TDEThumbprint") c = i; next } c && $c ~ /^0x/ { print $c }'
+  done | sort -u
+}
+
+# A new server has no certificates. The backup certificate opens every backup file. The TDE certificate
+# is loaded only when the chosen backups were taken with TDE on, so a stray or half-copied TDE file
+# can't block restoring a chain from before TDE.
+import_keys() { # <backup files in the container>...
+  local thumbprint
   has_certificate "$BACKUP_CERT" || import_certificate "$BACKUP_CERT" DB_BACKUP_CERT_PASSWORD
-  if ! has_certificate "$TDE_CERT" && [ -f "$KEYS/$TDE_CERT.cer" ]; then
+  for thumbprint in $(tde_thumbprints "$@"); do
+    [ "$(query "SELECT COUNT(*) FROM sys.certificates WHERE thumbprint = CONVERT(varbinary(20), N'$thumbprint', 1)")" = "1" ] &&
+      continue
+    [ -s "$KEYS/$TDE_CERT.cer" ] && [ "$(file_thumbprint "$KEYS/$TDE_CERT.cer")" = "$thumbprint" ] ||
+      { echo "These backups need the TDE certificate $thumbprint, which is not in $KEYS." >&2; exit 1; }
+    ! has_certificate "$TDE_CERT" ||
+      { echo "This server has another $TDE_CERT. Restore onto a server without one." >&2; exit 1; }
     import_certificate "$TDE_CERT" DB_TDE_CERT_PASSWORD
-  fi
+  done
 }
 
 backup() { # <DATABASE|LOG> <suffix>
@@ -121,16 +139,19 @@ restore() { # <point in time, from "now">
   done
   [ -n "$reached" ] || { echo "No log backup taken after $stop. Run: $0 log" >&2; exit 1; }
 
-  import_keys
-  sql sa MSSQL_SA_PASSWORD -d master -i "$ROOT/database/00_server_local.sql"
-
   # Restore from the copies outside the container, to show those copies are usable.
   local from="$INSIDE/from_copy"
+  COPIES=()
+  trap 'podman exec "$CONTAINER" rm -f "${COPIES[@]}"' EXIT  # also when a step below stops the restore
   podman exec "$CONTAINER" mkdir -p "$from"
   for file in "$full" "${logs[@]}"; do
     podman cp "$file" "$CONTAINER:$from/$(basename "$file")"
     podman exec -u 0 "$CONTAINER" chown mssql "$from/$(basename "$file")"
+    COPIES+=("$from/$(basename "$file")")
   done
+
+  import_keys "${COPIES[@]}"
+  sql sa MSSQL_SA_PASSWORD -d master -i "$ROOT/database/00_server_local.sql"
 
   local data=/var/opt/mssql/data
   query "RESTORE DATABASE [$TARGET] FROM DISK = N'$from/$(basename "$full")'
@@ -140,7 +161,6 @@ restore() { # <point in time, from "now">
     query "RESTORE LOG [$TARGET] FROM DISK = N'$from/$(basename "$log")' WITH NORECOVERY, STOPAT = N'$stop';"
   done
   query "RESTORE DATABASE [$TARGET] WITH RECOVERY; DBCC CHECKDB ([$TARGET]) WITH NO_INFOMSGS;"
-  for file in "$full" "${logs[@]}"; do podman exec "$CONTAINER" rm "$from/$(basename "$file")"; done
   echo "Restored $TARGET to $stop and checked it in $((SECONDS - started)) seconds."
 }
 
@@ -157,5 +177,5 @@ case "${1:-}" in
   schedule) schedule ;;
   now)      query "SELECT CONVERT(varchar(23), GETDATE(), 126)" ;;
   restore)  restore "${2:?give the time, in quotes}" ;;
-  *)        sed -n '2,16p' "$0"; exit 1 ;;
+  *)        sed -n '2,17p' "$0"; exit 1 ;;
 esac

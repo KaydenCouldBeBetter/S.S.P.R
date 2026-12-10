@@ -66,9 +66,10 @@ Diagram: [architecture and data flow](design/architecture.md).
 ### Restore onto a new computer
 
 Needs the backup folder, the key folder and `.env`. Without all three the backups cannot be read, so keep a
-copy of the key folder and `.env` somewhere other than the computer they protect. The restore loads both
-certificates from the key folder; a TDE backup without `db_lab2_tde_cert` stops with "Cannot find server
-certificate with thumbprint".
+copy of the key folder and `.env` somewhere other than the computer they protect. The restore loads the
+backup certificate from the key folder, and the TDE certificate only when the chosen backups were taken
+with TDE on. If those backups need a TDE certificate the key folder doesn't hold, it stops and names the
+missing thumbprint.
 
 1. Install the prerequisites in the [README](../README.md) and copy the three items into place.
 2. `./scripts/start_sql.sh`
