@@ -1,0 +1,58 @@
+{% extends "staff/base.html" %}
+{% load static %}
+{% block title %}Emergency access{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'patients/break_glass.css' %}">{% endblock %}
+{% block navigation %}{% include "staff/_nav.html" %}{% endblock %}
+{% block content %}
+        <h1>Emergency access</h1>
+        <p class="warning" role="note">
+            Use this only when a patient needs care now and the chart you can open does not show enough.
+            You must give a reason. Every use is recorded under your name and reviewed by the Practice Manager.
+        </p>
+        {% if active_handle %}
+            <p><a href="{% url 'patients:break_glass_chart' active_handle %}">Return to your open emergency chart</a></p>
+        {% endif %}
+        <h2>Find the patient</h2>
+        <p>Enter at least two characters of the last name, a date of birth, or a phone number.</p>
+        <form method="post" action="{% url 'patients:break_glass' %}" autocomplete="off">
+            {% csrf_token %}
+            {{ form.as_div }}
+            <button type="submit">Search</button>
+        </form>
+        {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+        {% if results is not None %}
+            <h2>Search results</h2>
+            {% if results %}
+                {% if results|length == 50 %}
+                    <p>Showing up to 50 matches. Add another search field to narrow the results.</p>
+                {% endif %}
+                <div class="table-scroll"><table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Date of birth</th>
+                            <th scope="col">Phone</th>
+                            <th scope="col">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for patient in results %}
+                            <tr>
+                                <td>{{ patient.FirstName }} {% if patient.MiddleName %}{{ patient.MiddleName }} {% endif %}{{ patient.LastName }}</td>
+                                <td>{{ patient.DateOfBirth|date:"Y-m-d" }}</td>
+                                <td>{{ patient.Phone }}</td>
+                                <td>
+                                    <form method="post" action="{% url 'patients:break_glass_select' %}">
+                                        {% csrf_token %}
+                                        <button name="patient_id" value="{{ patient.PatientId }}">Continue to reason</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table></div>
+            {% else %}
+                <p>No patients match your search.</p>
+            {% endif %}
+        {% endif %}
+{% endblock %}
