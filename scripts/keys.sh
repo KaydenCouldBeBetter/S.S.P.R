@@ -51,30 +51,45 @@ ensure_master_key() {
 }
 
 # export_certificate <certificate> <password variable>: copy it and its private key out to KEY_DIR, once.
-# Never overwrites: if KEY_DIR holds a different certificate of that name, older backups may need it.
+# Never overwrites: if KEY_DIR holds a different certificate of that name, or half of a pair, older
+# backups may need it. A new pair goes to a staging folder first and is published only when complete.
+# Sets EXPORTED_NOW when it wrote a new pair.
 export_certificate() {
-  local cert="$1" password="$2" file
-  if [ -s "$KEYS/$cert.cer" ] && [ -s "$KEYS/$cert.pvk" ]; then
-    [ "$(file_thumbprint "$KEYS/$cert.cer")" = "$(server_thumbprint "$cert")" ] ||
-      { echo "$KEYS/$cert.cer is a different certificate from the server's. Move it aside first." >&2; exit 1; }
-    private_dir "$KEYS"
-    for file in "$cert.cer" "$cert.pvk"; do private_file "$KEYS/$file"; done
+  local cert="$1" password="$2" cer="$KEYS/$1.cer" pvk="$KEYS/$1.pvk" stage inside file
+  EXPORTED_NOW=""
+  private_dir "$KEYS"
+  if [ -e "$cer" ] || [ -e "$pvk" ]; then
+    [ -s "$cer" ] && [ -s "$pvk" ] ||
+      { echo "$KEYS holds only part of $cert. Find the other file, or move this one aside. Nothing was changed." >&2; exit 1; }
+    [ "$(file_thumbprint "$cer")" = "$(server_thumbprint "$cert")" ] ||
+      { echo "$cer is a different certificate from the server's. Move it aside first." >&2; exit 1; }
+    for file in "$cer" "$pvk"; do private_file "$file"; done
     echo "$cert already exported to $KEYS"
     return
   fi
-  local inside="$INSIDE/keys_$$"
+  stage=$(mktemp -d "$KEYS/.export.XXXXXX")
+  inside="$INSIDE/keys_$$"
   podman exec "$CONTAINER" mkdir -p "$inside"
   query "BACKUP CERTIFICATE $cert TO FILE = N'$inside/$cert.cer'
            WITH PRIVATE KEY (FILE = N'$inside/$cert.pvk', ENCRYPTION BY PASSWORD = N'\$($password)');"
-  private_dir "$KEYS"
   for file in "$cert.cer" "$cert.pvk"; do
-    podman cp "$CONTAINER:$inside/$file" "$KEYS/$file"
-    chmod 600 "$KEYS/$file"
-    podman exec "$CONTAINER" rm "$inside/$file"
+    podman cp "$CONTAINER:$inside/$file" "$stage/$file"
+    chmod 600 "$stage/$file"
   done
-  podman exec "$CONTAINER" rmdir "$inside"
-  [ -s "$KEYS/$cert.pvk" ] && [ "$(file_thumbprint "$KEYS/$cert.cer")" = "$(server_thumbprint "$cert")" ] ||
-    { echo "Export of $cert failed" >&2; exit 1; }
+  podman exec "$CONTAINER" rm -r "$inside"
+  if ! { [ -s "$stage/$cert.pvk" ] && [ "$(file_thumbprint "$stage/$cert.cer")" = "$(server_thumbprint "$cert")" ]; }; then
+    rm -rf "$stage"
+    echo "Export of $cert failed. Nothing was published." >&2; exit 1
+  fi
+  # ln refuses an existing name, so a file that appeared in the meantime is never replaced.
+  if ln "$stage/$cert.pvk" "$pvk" && ln "$stage/$cert.cer" "$cer"; then
+    rm -rf "$stage"
+  else
+    [ "$pvk" -ef "$stage/$cert.pvk" ] && rm "$pvk"
+    rm -rf "$stage"
+    echo "$KEYS changed during the export of $cert. Nothing was published." >&2; exit 1
+  fi
+  EXPORTED_NOW=1
   echo "$cert exported to $KEYS. Keep a copy of it and of .env somewhere else."
 }
 
