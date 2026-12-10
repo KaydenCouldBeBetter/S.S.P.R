@@ -112,10 +112,12 @@ Transparent data encryption (TDE) encrypts the data and log files, and so every 
    certificate so either can be replaced alone.
 3. Exports the certificate and private key to `~/db-lab-2-keys`, through a staging folder, and publishes
    the pair only when both files are complete. It never overwrites a file, and refuses a folder that
-   holds a different certificate of that name or only half a pair. **A run that exports a new pair
-   stops here,** so the copy off the computer happens before anything is encrypted.
-4. On the next run, proves the exported pair opens with `DB_TDE_CERT_PASSWORD`: it loads the pair into
-   `tempdb` under a throwaway name, signs and verifies a value with it, and drops it.
+   holds a different certificate of that name, only half a pair, or a folder or link in place of a key
+   file. **A run that exports a new pair stops here,** so the copy off the computer happens before
+   anything is encrypted.
+4. On the next run, copies the exported pair once into a private snapshot and proves that snapshot opens
+   with `DB_TDE_CERT_PASSWORD`: it loads the pair into `tempdb` under a throwaway name, signs and
+   verifies a value with it, and drops it. The thumbprint used from here on comes from that snapshot.
 5. `database/05_tde_database.sql`: refuses unless the server's certificate matches the exported file's
    thumbprint, and refuses a database encryption key that already exists but isn't AES-256 under that
    certificate. Then it creates the key if needed and turns encryption on. The script checks the key
@@ -134,6 +136,19 @@ Steps for `db_lab2` (not yet done):
 Server reuses that part of the log. In testing, normal write activity with log backups overwrote them.
 Database pages that were copied, freed or swapped before encryption are not covered. Neither is the
 container's memory.
+
+**Limits.**
+
+- Run `enable_tde.sh` with no other administrator connected to the server. The key checks in step 5
+  and `ALTER DATABASE ... SET ENCRYPTION ON` are separate statements, and a change made by another
+  session between them is not detected. The final check in step 5 would report a key that changed
+  before encryption finished, but not every possible change.
+- Passwords in `.env` may contain any character. Write them with shell quoting (for example
+  `NAME='it'"'"'s'`), because `.env` is read by bash. The scripts double any `'` before a password goes
+  into SQL. Tracing (`bash -x`) is switched off inside the scripts, so it never prints a password.
+- Every temporary copy of a key or backup inside the container goes in its own folder under
+  `/var/opt/mssql/backup`, which is removed when the step ends. If removal fails, the script stops and
+  names the folder.
 
 If step 5 refuses an existing key, find out who made it first. Then, inside the database, move it to
 the exported certificate with `ALTER DATABASE ENCRYPTION KEY ENCRYPTION BY SERVER CERTIFICATE
