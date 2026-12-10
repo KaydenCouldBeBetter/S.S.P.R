@@ -193,7 +193,7 @@ class FrontDeskInsuranceForm(forms.Form):
 class FrontDeskCheckInForm(forms.Form):
     """Typed provider ID for api.usp_Encounter_CheckIn. SQL checks the provider exists and is active."""
 
-    provider_id = _IdField(label="Provider ID")
+    provider_id = _IdField(label="Provider")
 
 
 class IdentityCorrectionForm(forms.Form):
