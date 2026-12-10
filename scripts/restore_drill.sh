@@ -11,87 +11,43 @@
 #
 # DB_NAME is the source (db_lab2). TARGET is the new database (db_lab2_restore). The restore never
 # overwrites a database: it stops if TARGET exists. Backups are AES-256 encrypted. The certificate that
-# opens them is exported to KEY_DIR, apart from the backups; its passwords are in .env. Losing the
+# opens them is exported to KEY_DIR, apart from the backups; its passwords are in .env. A database with
+# TDE (scripts/enable_tde.sh) also needs its TDE certificate, exported to the same folder. Losing the
 # certificate files or those passwords makes the backups unreadable on a new server.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/keys.sh"
 
 DB="${DB_NAME:-db_lab2}"
 TARGET="${TARGET:-db_lab2_restore}"
 for name in "$DB" "$TARGET"; do
   [[ "$name" =~ ^db_lab2(_[a-z0-9]+)?$ ]] || { echo "Database name must be db_lab2 or db_lab2_<suffix>" >&2; exit 1; }
 done
-CONTAINER="${CONTAINER:-db-lab-2-sql}"
-[[ "$CONTAINER" == db-lab-2-* ]] || { echo "Only db-lab-2-* containers" >&2; exit 1; }
-INSIDE=/var/opt/mssql/backup
 OUTSIDE="${BACKUP_DIR:-$HOME/db-lab-2-backups}"
-KEYS="${KEY_DIR:-$HOME/db-lab-2-keys}"
-CERT=db_lab2_backup_cert
-
-query() { sql sa MSSQL_SA_PASSWORD -d master -h -1 -W -Q "SET NOCOUNT ON; $1"; }
-has_certificate() { [ "$(query "SELECT COUNT(*) FROM sys.certificates WHERE name = N'$CERT'")" = "1" ]; }
-
-# Passwords are sqlcmd variables, read from the environment, so they stay out of the process list.
-ensure_passwords() {
-  local name
-  for name in DB_BACKUP_MASTERKEY_PASSWORD DB_BACKUP_CERT_PASSWORD; do
-    if [ -z "${!name:-}" ]; then
-      printf '%s=Aa1_%s\n' "$name" "$(python3 -c 'import secrets; print(secrets.token_hex(24))')" >>"$ROOT/.env"
-      echo "Added $name to .env"
-    fi
-  done
-  set -a; . "$ROOT/.env"; set +a
-}
-
-ensure_master_key() {
-  query "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = N'##MS_DatabaseMasterKey##')
-           CREATE MASTER KEY ENCRYPTION BY PASSWORD = N'\$(DB_BACKUP_MASTERKEY_PASSWORD)';"
-}
 
 keys() {
-  ensure_passwords
+  ensure_passwords DB_BACKUP_CERT_PASSWORD
   ensure_master_key
-  has_certificate || query "CREATE CERTIFICATE $CERT WITH SUBJECT = N'DB Lab 2 backup encryption',
-                              EXPIRY_DATE = N'2031-12-31';"
-  if [ -f "$KEYS/$CERT.cer" ] && [ -f "$KEYS/$CERT.pvk" ]; then
-    echo "Certificate already exported to $KEYS"
-    return
-  fi
-  local inside="$INSIDE/keys_$$"
-  podman exec "$CONTAINER" mkdir -p "$inside"
-  query "BACKUP CERTIFICATE $CERT TO FILE = N'$inside/$CERT.cer'
-           WITH PRIVATE KEY (FILE = N'$inside/$CERT.pvk', ENCRYPTION BY PASSWORD = N'\$(DB_BACKUP_CERT_PASSWORD)');"
-  mkdir -p -m 700 "$KEYS"
-  for file in "$CERT.cer" "$CERT.pvk"; do
-    podman cp "$CONTAINER:$inside/$file" "$KEYS/$file"
-    chmod 600 "$KEYS/$file"
-    podman exec "$CONTAINER" rm "$inside/$file"
-  done
-  podman exec "$CONTAINER" rmdir "$inside"
-  echo "Certificate exported to $KEYS. Keep a copy of it and of .env somewhere else."
+  has_certificate "$BACKUP_CERT" ||
+    query "CREATE CERTIFICATE $BACKUP_CERT WITH SUBJECT = N'DB Lab 2 backup encryption', EXPIRY_DATE = N'2031-12-31';"
+  export_certificate "$BACKUP_CERT" DB_BACKUP_CERT_PASSWORD
 }
 
-# A new server has no certificate: load the exported one before reading any backup.
+# A new server has no certificates: load the exported ones before reading any backup. The TDE
+# certificate is loaded when it was exported; a backup of an encrypted database fails without it.
 import_keys() {
-  [ -f "$KEYS/$CERT.cer" ] && [ -f "$KEYS/$CERT.pvk" ] || { echo "Certificate files missing from $KEYS" >&2; exit 1; }
-  ensure_passwords
-  ensure_master_key
-  podman exec "$CONTAINER" mkdir -p "$INSIDE/keys"
-  for file in "$CERT.cer" "$CERT.pvk"; do
-    podman cp "$KEYS/$file" "$CONTAINER:$INSIDE/keys/$file"
-    podman exec -u 0 "$CONTAINER" chown mssql "$INSIDE/keys/$file"
-  done
-  query "CREATE CERTIFICATE $CERT FROM FILE = N'$INSIDE/keys/$CERT.cer'
-           WITH PRIVATE KEY (FILE = N'$INSIDE/keys/$CERT.pvk', DECRYPTION BY PASSWORD = N'\$(DB_BACKUP_CERT_PASSWORD)');"
-  podman exec "$CONTAINER" rm "$INSIDE/keys/$CERT.cer" "$INSIDE/keys/$CERT.pvk"
+  has_certificate "$BACKUP_CERT" || import_certificate "$BACKUP_CERT" DB_BACKUP_CERT_PASSWORD
+  if ! has_certificate "$TDE_CERT" && [ -f "$KEYS/$TDE_CERT.cer" ]; then
+    import_certificate "$TDE_CERT" DB_TDE_CERT_PASSWORD
+  fi
 }
 
 backup() { # <DATABASE|LOG> <suffix>
   local file="${DB}_$(date -u +%Y%m%dT%H%M%S)_$2"
-  has_certificate || { echo "No backup certificate. Run: $0 keys" >&2; exit 1; }
+  has_certificate "$BACKUP_CERT" || { echo "No backup certificate. Run: $0 keys" >&2; exit 1; }
   podman exec "$CONTAINER" mkdir -p "$INSIDE"
   query "BACKUP $1 [$DB] TO DISK = N'$INSIDE/$file'
-           WITH CHECKSUM, INIT, ENCRYPTION (ALGORITHM = AES_256, SERVER CERTIFICATE = $CERT);
+           WITH CHECKSUM, INIT, ENCRYPTION (ALGORITHM = AES_256, SERVER CERTIFICATE = $BACKUP_CERT);
          RESTORE VERIFYONLY FROM DISK = N'$INSIDE/$file' WITH CHECKSUM;"
   mkdir -p -m 700 "$OUTSIDE"
   podman cp "$CONTAINER:$INSIDE/$file" "$OUTSIDE/$file.part"
@@ -110,7 +66,7 @@ auto() {
 }
 
 schedule() {
-  has_certificate || { echo "No backup certificate. Run: $0 keys" >&2; exit 1; }
+  has_certificate "$BACKUP_CERT" || { echo "No backup certificate. Run: $0 keys" >&2; exit 1; }
   local units="$HOME/.config/systemd/user"
   mkdir -p "$units"
   cat >"$units/db-lab-2-backup.service" <<EOF
@@ -165,7 +121,7 @@ restore() { # <point in time, from "now">
   done
   [ -n "$reached" ] || { echo "No log backup taken after $stop. Run: $0 log" >&2; exit 1; }
 
-  has_certificate || import_keys
+  import_keys
   sql sa MSSQL_SA_PASSWORD -d master -i "$ROOT/database/00_server_local.sql"
 
   # Restore from the copies outside the container, to show those copies are usable.
@@ -201,5 +157,5 @@ case "${1:-}" in
   schedule) schedule ;;
   now)      query "SELECT CONVERT(varchar(23), GETDATE(), 126)" ;;
   restore)  restore "${2:?give the time, in quotes}" ;;
-  *)        sed -n '2,15p' "$0"; exit 1 ;;
+  *)        sed -n '2,16p' "$0"; exit 1 ;;
 esac

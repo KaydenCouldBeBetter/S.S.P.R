@@ -1,0 +1,80 @@
+# Server certificates in master: backup encryption (US-28) and TDE (NFR-08). Source after lib.sh; don't run it.
+#
+# Each certificate is protected by master's database master key and exported, with its private key, to
+# KEY_DIR. The passwords are in .env and reach sqlcmd as scripting variables, so they stay out of the
+# process list. A new server needs the exported files and the same .env to read backups or encrypted data.
+CONTAINER="${CONTAINER:-db-lab-2-sql}"
+[[ "$CONTAINER" == db-lab-2-* ]] || { echo "Only db-lab-2-* containers" >&2; exit 1; }
+INSIDE=/var/opt/mssql/backup
+KEYS="${KEY_DIR:-$HOME/db-lab-2-keys}"
+BACKUP_CERT=db_lab2_backup_cert
+TDE_CERT=db_lab2_tde_cert
+
+query() { sql sa MSSQL_SA_PASSWORD -d master -h -1 -W -Q "SET NOCOUNT ON; $1"; }
+has_certificate() { [ "$(query "SELECT COUNT(*) FROM sys.certificates WHERE name = N'$1'")" = "1" ]; }
+# SHA-1 of the certificate, as sys.certificates.thumbprint shows it.
+server_thumbprint() { query "SELECT CONVERT(varchar(42), thumbprint, 1) FROM sys.certificates WHERE name = N'$1'"; }
+file_thumbprint() {
+  python3 -c 'import hashlib, sys; print("0x" + hashlib.sha1(open(sys.argv[1], "rb").read()).hexdigest().upper())' "$1"
+}
+
+# Adds any missing password to .env. Only for passwords that protect something new.
+ensure_passwords() {
+  local name
+  for name in "$@"; do
+    if [ -z "${!name:-}" ]; then
+      printf '%s=Aa1_%s\n' "$name" "$(python3 -c 'import secrets; print(secrets.token_hex(24))')" >>"$ROOT/.env"
+      echo "Added $name to .env"
+    fi
+  done
+  set -a; . "$ROOT/.env"; set +a
+}
+
+ensure_master_key() {
+  ensure_passwords DB_BACKUP_MASTERKEY_PASSWORD
+  query "IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = N'##MS_DatabaseMasterKey##')
+           CREATE MASTER KEY ENCRYPTION BY PASSWORD = N'\$(DB_BACKUP_MASTERKEY_PASSWORD)';"
+}
+
+# export_certificate <certificate> <password variable>: copy it and its private key out to KEY_DIR, once.
+# Never overwrites: if KEY_DIR holds a different certificate of that name, older backups may need it.
+export_certificate() {
+  local cert="$1" password="$2" file
+  if [ -s "$KEYS/$cert.cer" ] && [ -s "$KEYS/$cert.pvk" ]; then
+    [ "$(file_thumbprint "$KEYS/$cert.cer")" = "$(server_thumbprint "$cert")" ] ||
+      { echo "$KEYS/$cert.cer is a different certificate from the server's. Move it aside first." >&2; exit 1; }
+    echo "$cert already exported to $KEYS"
+    return
+  fi
+  local inside="$INSIDE/keys_$$"
+  podman exec "$CONTAINER" mkdir -p "$inside"
+  query "BACKUP CERTIFICATE $cert TO FILE = N'$inside/$cert.cer'
+           WITH PRIVATE KEY (FILE = N'$inside/$cert.pvk', ENCRYPTION BY PASSWORD = N'\$($password)');"
+  mkdir -p -m 700 "$KEYS"
+  for file in "$cert.cer" "$cert.pvk"; do
+    podman cp "$CONTAINER:$inside/$file" "$KEYS/$file"
+    chmod 600 "$KEYS/$file"
+    podman exec "$CONTAINER" rm "$inside/$file"
+  done
+  podman exec "$CONTAINER" rmdir "$inside"
+  [ -s "$KEYS/$cert.pvk" ] && [ "$(file_thumbprint "$KEYS/$cert.cer")" = "$(server_thumbprint "$cert")" ] ||
+    { echo "Export of $cert failed" >&2; exit 1; }
+  echo "$cert exported to $KEYS. Keep a copy of it and of .env somewhere else."
+}
+
+# import_certificate <certificate> <password variable>: load an exported certificate into a new server.
+import_certificate() {
+  local cert="$1" password="$2" file
+  [ -f "$KEYS/$cert.cer" ] && [ -f "$KEYS/$cert.pvk" ] || { echo "$cert files missing from $KEYS" >&2; exit 1; }
+  [ -n "${!password:-}" ] || { echo "$password missing from .env; it must be the one used at export" >&2; exit 1; }
+  ensure_master_key
+  podman exec "$CONTAINER" mkdir -p "$INSIDE/keys"
+  for file in "$cert.cer" "$cert.pvk"; do
+    podman cp "$KEYS/$file" "$CONTAINER:$INSIDE/keys/$file"
+    podman exec -u 0 "$CONTAINER" chown mssql "$INSIDE/keys/$file"
+  done
+  query "CREATE CERTIFICATE $cert FROM FILE = N'$INSIDE/keys/$cert.cer'
+           WITH PRIVATE KEY (FILE = N'$INSIDE/keys/$cert.pvk', DECRYPTION BY PASSWORD = N'\$($password)');"
+  podman exec "$CONTAINER" rm "$INSIDE/keys/$cert.cer" "$INSIDE/keys/$cert.pvk"
+  echo "Imported $cert"
+}
