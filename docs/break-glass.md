@@ -1,0 +1,153 @@
+# Emergency (break-glass) access page (US-20)
+
+Written before the code, as the story contract. US-20 is Should in the requirements; the written emergency
+procedure ([recovery plan](security-recovery-plan.md), section 5) stays Must and is updated by the coordinator.
+
+> As a Nurse or Medical Assistant, I need emergency (break-glass) access to the full chart with a stated reason,
+> so that care is never blocked. Reason required; access is time-limited to the session; every use is flagged in
+> the audit log and on the Practice Manager's report. (E11, NFR-06, NFR-14, 164.312(a)(2)(ii))
+
+This story adds a page over the existing procedures. It changes no SQL, grants or tables.
+
+## Roles
+
+| Role | Page | Why |
+|---|---|---|
+| Nurse, Medical Assistant | Allowed | The only roles `api.usp_BreakGlass_*` accept and `50_grants.sql` grants |
+| Provider | Refused | Already has the full chart |
+| Front Desk, Billing, Practice Manager, System Admin | Refused | No grant; the requirement names only Nurse and MA |
+
+The view checks the role first, then the database checks it again: `app.usp_RequireActor` needs the staff
+member's role to match the database user on the connection (`rt_nurse` or `rt_ma`).
+
+## Pages
+
+| URL | Method | What it does |
+|---|---|---|
+| `/patients/break-glass/` | GET, POST | Explains the rules and searches for the patient. A search is a CSRF-protected POST |
+| `/patients/break-glass/select/` | POST | Chooses one patient from the latest search results and redirects to the reason page |
+| `/patients/break-glass/<handle>/` | GET, POST | Shows the chosen patient's name and birth date; POST sends the reason and starts access |
+| `/patients/break-glass/<handle>/chart/` | GET | Reads and shows the full chart |
+| `/patients/break-glass/<handle>/end/` | POST | Ends the page's hold on the access |
+
+`<handle>` is `secrets.token_urlsafe(18)`, issued per step and kept in the encrypted session, as the chart's
+handle is. The URL never holds a patient ID, name, reason or search term. A handle works only in the session
+that issued it and only for its own step: the reason page's handle cannot open the chart.
+Search results offer a patient only if the same session's latest search returned it (up to 50 entries,
+five minutes), so a patient ID cannot be guessed into the form.
+
+## Database contract (existing, not changed)
+
+`api.usp_BreakGlass_Start @ActingUserId, @PatientId, @Reason nvarchar(400), @ClientIp, @BreakGlassId OUTPUT`
+
+- Roles: `Nurse,MedicalAssistant`. Reason, once trimmed, needs 10 or more characters (error 50006). Unknown
+  patient is 50003. Wrong role or user is 50001 with an `AccessDenied` row; a caller inside a transaction is 50002.
+- In one transaction it inserts `audit.BreakGlassAccess` (the reason, start and expiry four hours later) and
+  an `AuditEvent` row: `BreakGlass / Success / BreakGlassAccess / PatientId / ObjectId = BreakGlassId`.
+- The reason lives only in the append-only ledger table. It is never copied into `AuditEvent.Detail`.
+
+`api.usp_BreakGlass_GetChart @ActingUserId, @PatientId, @BreakGlassId, @ClientIp`
+
+- Needs this user's own unexpired entry for this patient; anything else is 50001 and an `AccessDenied` row
+  (`BreakGlass_GetChart`) naming the patient.
+- Writes `View / Success / BreakGlassChart / PatientId / ObjectId = BreakGlassId`, commits, then returns nine
+  result sets in this order. Django checks every column list and count, and fails closed on any difference.
+
+| # | Set | Columns |
+|---|---|---|
+| 1 | patient (1 row) | PatientId, MRN, FirstName, MiddleName, LastName, DateOfBirth, SexAtBirth, Phone |
+| 2 | problems | ProblemId, DiagnosisCode, Description, Comment, OnsetDate |
+| 3 | medications | MedicationId, DrugName, DoseAmount, DoseUnit, Route, Frequency, StartDate, LastChangedAtUtc, LastChangedBy |
+| 4 | allergies | AllergyId, Allergen, AllergenType, Reaction, Severity, OnsetDate |
+| 5 | vitals | VitalsId, EncounterId, TakenAt, SystolicMmHg, DiastolicMmHg, PulseBpm, TempF, WeightLb, HeightIn, SpO2Pct |
+| 6 | encounters | EncounterId, CheckInAt, Status, SignedAt, NoteText, Assessment, PlanText |
+| 7 | addenda | AddendumId, EncounterId, AddendumText, CreatedAtUtc |
+| 8 | diagnoses | EncounterId, DiagnosisCode, Sequence, Description |
+| 9 | amendments | AmendmentId, EncounterId, RequestedOn, RequestedBy, TargetDescription, AmendmentText, Decision, DenialReason, RecordedAtUtc |
+
+There is no insurance in the break-glass chart. Searching uses the existing `api.usp_Patient_Search` (a `Search` row).
+
+## Django contract
+
+1. The view refuses an anonymous request by redirecting to sign-in. An active staff member in another role
+   gets a plain 403 and one `AccessDenied / Denied / BreakGlass` row (`audit.usp_LogSecurityEvent`) with no
+   patient. That check runs before CSRF and method checks, as the report pages do.
+2. **Reason** is required, 10 to 400 characters after trimming (SQL counts UTF-16 units). It travels only in the
+   POST body and is excluded from exception reports (`sensitive_post_parameters`). Error messages never repeat it.
+3. On success the session keeps `{handle, patient_id, break_glass_id, label}` in one slot. Starting access for
+   another patient replaces it. Signing out, the 12-hour limit and a disabled account all drop it with the
+   session. This is "time-limited to the session". The database also stops reading four hours after the start,
+   even in a session that is still open, and the page then says access has ended.
+4. **End emergency access** removes the slot. The ledger is append-only, so nothing is written, and the entry
+   stays on record until it expires. The page is unreachable without the handle.
+5. Every chart page load calls `usp_BreakGlass_GetChart` again, so every view is its own `View` row. Nothing is
+   cached: responses are `no-store`.
+6. Layout is `staff/base.html`, with the account links and **Sign out**. Its referrer policy is `same-origin`
+   (a `no-referrer` page makes browsers send `Origin: null` and Django refuses the form). A test fails if any
+   page with a form uses `no-referrer`.
+
+## Expected denials
+
+| Request | Result | Audit |
+|---|---|---|
+| Anonymous | Redirect to sign-in | None |
+| Provider, Front Desk, Billing, Practice Manager, System Admin | 403 | `AccessDenied / BreakGlass`, no patient, one row per request |
+| POST without a CSRF token | 403 | None |
+| Reason missing or under 10 characters | Page again with an error, status 400 | None (SQL isn't called) |
+| Reason over 400 characters | Same | None |
+| Patient not from the latest search | 400 "Choose a patient from the latest search results." | None |
+| Handle from another session, an old handle, or the wrong step's handle | 404 | None |
+| Chart after the four hours | 403 "Emergency access has ended." | `AccessDenied / BreakGlass_GetChart` with the patient |
+| Database unavailable | 503 with no detail | None |
+
+## Audit behavior
+
+| Step | `AuditEvent` rows |
+|---|---|
+| Search on the page | `Search / Success` (existing procedure) |
+| Start | `BreakGlass / Success / BreakGlassAccess`, patient, entry ID; ledger row with the reason |
+| Each chart load | `View / Success / BreakGlassChart`, patient, entry ID |
+| Refusal | `AccessDenied` as above |
+
+The break-glass, view and denial rows leave `Detail` empty; the search row holds only its result count. The reason is shown to the Practice Manager in RPT-6 (access by patient) and RPT-8
+(security events), and break-glass uses are counted in RPT-7. The System Admin sees RPT-8 without it.
+
+## Manual acceptance (Kayden)
+
+Use synthetic users and synthetic patients only.
+
+1. Sign in as the synthetic Nurse or Medical Assistant (MFA). Open **Emergency access** in the navigation.
+   Expect the explanation and a search box. Search by last name or date of birth. Choose a patient.
+2. Expect the patient's name and birth date, a warning that the use is recorded and reported, and a reason box.
+   Submit with "urgent" (6 characters). Expect an error and no access. Submit a real reason (10 or more
+   characters). Expect the full chart: problems, medications, allergies, vitals, visits with notes, addenda,
+   diagnoses and amendments, and a banner saying this is emergency access.
+3. Check the address bar and browser history: no name, ID or reason. Reload the chart page: it still works.
+4. Press **End emergency access**. Press Back: expect not found. Sign out and in again: the earlier chart
+   address must not open.
+5. Sign in as the Provider, then Billing, and open `/patients/break-glass/`. Expect 403 each time.
+6. Sign in as the Practice Manager and run **Who opened a patient's record** (RPT-6) for that patient and **Security
+   events** (RPT-8). Expect your break-glass row with the reason, the chart views, and the two refusals from step 5
+   under Access denied.
+
+## Verify
+
+- `cd app && python manage.py test clinical.test_break_glass` runs the contract, view and template checks.
+- `python app/tests/check_break_glass.py` on a disposable `db_lab2_<suffix>` database signs in with real MFA as
+  the Nurse and MA, runs the flow with CSRF enforced, and compares the ledger rows with this document.
+
+## Notes for Prof. Enke
+
+- **What it is:** a page over `usp_BreakGlass_Start` and `usp_BreakGlass_GetChart`, with no new SQL.
+- **Why this approach:** the database holds the rule (role, reason length, expiry, one patient, one user), so
+  the page cannot widen access. The page keeps the entry ID in the session, as the procedure's comment says.
+- **Enke might ask:** "What stops a nurse from using it on every chart?" Nothing technical: the AMA note (E11)
+  says universal break-glass adds burden HIPAA doesn't require. Each use writes a reason and a view row, and
+  the Practice Manager reviews them in RPT-6 to RPT-8. The recovery plan's one-business-day review is the control.
+
+## Known limits
+
+- Ending access doesn't shorten the database entry. It only removes the page's hold on it.
+- One active emergency access per session. A second one replaces the first in that session.
+- The navigation link is on the shared staff pages; the chart and report layouts don't show it.
+- The 15-minute idle lock applies, and unlocking keeps the emergency access.
