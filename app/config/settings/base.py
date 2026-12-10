@@ -4,6 +4,9 @@ from .common import database
 
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
+# NFR-09. A short HSTS lifetime until the deployed hostname has proved stable over HTTPS.
+SECURE_SSL_REDIRECT = True
+SECURE_HSTS_SECONDS = 3600
 
 DATABASES = {
     # Django's own sign-in machinery: sessions, accounts, MFA, lockout.

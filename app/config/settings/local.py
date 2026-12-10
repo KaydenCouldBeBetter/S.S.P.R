@@ -5,6 +5,9 @@ from .base import DATABASES as SERVING_DATABASES
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 SESSION_COOKIE_SECURE = False
 CSRF_COOKIE_SECURE = False
+# Local serving is plain HTTP on loopback only.
+SECURE_SSL_REDIRECT = False
+SECURE_HSTS_SECONDS = 0
 
 # The local container presents a self-signed certificate. The connection is still encrypted.
 DATABASES = {
