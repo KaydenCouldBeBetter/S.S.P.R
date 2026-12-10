@@ -77,7 +77,11 @@ There is no insurance in the break-glass chart. Searching uses the existing `api
    POST body and is excluded from exception reports (`sensitive_post_parameters`). Error messages never repeat it.
 3. On success the session keeps `{handle, patient_id, break_glass_id, label}` in one slot, and `BreakGlassHold`
    gets one row for the entry and the user (entry ID, user ID, start and end times: no patient, no reason).
-   Starting access for another patient replaces the slot and ends the earlier hold. Signing out, the 12-hour limit
+   Opening a hold ends **every other open hold of that user in the database**, in the same transaction and after
+   locking the user's account row, so two starts at once (two tabs, two sessions) leave exactly one open hold, and a
+   failure leaves the old hold as it was and the new entry unpublished. Signing out, including a forced sign-out,
+   ends the user's open holds (a signal hook; best effort). A session that simply expires has no hook: its hold
+   can't be reached, and ends at the next start or the entry's four hours. Signing out, the 12-hour limit
    and a disabled account all drop the session and with it the slot. This is "time-limited to the session". The
    database also stops reading four hours after the start, and the page then says access has ended.
 4. **End emergency access** sets `ended_at` on the hold in one UPDATE and removes the slot. If the UPDATE fails
@@ -86,7 +90,8 @@ There is no insurance in the break-glass chart. Searching uses the existing `api
    *Why a table:* the session backend saves the whole session on every request. A slow request that loaded the
    session before the end could save its older copy back and bring the slot back. Every chart load therefore
    checks the hold (open, this user's) before it calls SQL, so an ended access stays ended whatever the session says.
-5. Every chart page load calls `usp_BreakGlass_GetChart` again, so every view is its own `View` row. Nothing is
+5. The hold is checked before the read and again just before the page is returned; if access was ended in between,
+   the page is withheld (403). Every chart page load calls `usp_BreakGlass_GetChart` again, so every view is its own `View` row. Nothing is
    cached: responses are `no-store`.
 6. Layout is `staff/base.html`, with the account links and **Sign out**. Its referrer policy is `same-origin`
    (a `no-referrer` page makes browsers send `Origin: null` and Django refuses the form). A test fails if any
@@ -153,6 +158,14 @@ Use synthetic users and synthetic patients only.
   the Practice Manager reviews them in RPT-6 to RPT-8. The recovery plan's one-business-day review is the control.
 
 ## Known limits
+
+- **An in-flight read can finish after End succeeds.** The hold check and the SQL read use separate connections.
+  A request that passed the first check may read the chart while End runs. The second check withholds the page if
+  End has landed by then, but a request that passes the second check a moment before End still returns its page,
+  and the page is not recalled once sent. The read is audited (`View / BreakGlassChart`), SQL still enforces the
+  ledger entry's own four-hour expiry on every read, and the window is the length of one request. Closing it
+  fully would need the hold check and the read in one database transaction, which the runtime connections can't
+  share (the hold is on the web connection, the chart on the role's).
 
 - Ending access doesn't shorten the database entry. It ends the page's hold on it; the entry stays valid in SQL
   until its four hours pass, but nothing in the app can reach it.

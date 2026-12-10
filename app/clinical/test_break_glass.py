@@ -448,6 +448,23 @@ class BreakGlassPageTests(SimpleTestCase):
         self.assertEqual(self.client.get(first).status_code, 403, "The first session's access was ended by the second start.")
         self.assertEqual(other.get(second).status_code, 200)
 
+    def test_access_ended_while_the_chart_was_being_read_is_withheld(self):
+        chart_url = self.started()
+        self.is_open.side_effect = [True, False]
+        response = self.client.get(chart_url)
+        self.assertEqual((response.status_code, response.content), (403, b"Emergency access has ended."))
+        self.assertNotIn(b"Penicillin", response.content)
+        self.assertEqual(self.read.call_count, 1, "The read happened and is audited; only the page is withheld.")
+        self.assertNotIn(state.ACTIVE, self.client.session)
+
+    def test_a_failed_second_hold_check_shows_no_chart(self):
+        chart_url = self.started()
+        self.is_open.side_effect = [True, vitals.VitalsUnavailable("secret detail")]
+        response = self.client.get(chart_url)
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn(b"Penicillin", response.content)
+        self.assertNotIn(b"secret", response.content)
+
     def test_a_failed_hold_stops_the_start_and_a_failed_close_does_not_pretend_access_ended(self):
         url = self.reason_url()
         self.open_hold.side_effect = vitals.VitalsUnavailable("secret detail")

@@ -123,12 +123,12 @@ class Session:
         return reverse("patients:break_glass_chart", args=[handle])
 
 
-def start(session, patient_name):
+def start(session, patient_name, patient=None):
     """Search, choose and submit a reason. Returns the reason-page and final responses."""
     session.get(reverse("patients:break_glass"))
     found = session.post(reverse("patients:break_glass"), last_name_prefix=patient_name)
     check(found.status_code == 200 and patient_name.encode() in found.content, "the search lists the fixture patient")
-    chosen = session.post(reverse("patients:break_glass_select"), patient_id=patient_id)
+    chosen = session.post(reverse("patients:break_glass_select"), patient_id=patient or patient_id)
     check(chosen.status_code == 302, "choosing a listed patient redirects to the reason page")
     return chosen.url, lambda text: session.post(chosen.url, reason=text)
 
@@ -290,10 +290,22 @@ check(done.status_code == 302 and len(ma_entries) == 1 and assistant.get(done.ur
           ("View", "Success", "BreakGlassChart")],
       "a Medical Assistant can start access and read the chart, with the same three rows")
 
+# A second start ends the first hold in the database, whatever the session remembers ---------------------------
+first_entry = ma_entries[0][0]
+_, submit_again = start(assistant, other_last_name, other_patient_id)
+again = submit_again(reason + " (second)")
+open_now = [row.break_glass_id for row in BreakGlassHold.objects.using("deploy").filter(
+    staff_user_id=assistant.actor.pk, ended_at__isnull=True)]
+check(again.status_code == 302 and len(open_now) == 1 and open_now[0] != first_entry
+      and BreakGlassHold.objects.using("deploy").get(pk=first_entry).ended_at is not None,
+      "a second start leaves exactly one open hold for the user and ends the first")
+
 # Signing out ends the session and with it the page's hold on the entry -----------------------------------------
 before = events(assistant.actor)
 assistant.post(reverse("account_logout"))
 after_logout = assistant.get(done.url)
+check(not BreakGlassHold.objects.using("deploy").filter(staff_user_id=assistant.actor.pk, ended_at__isnull=True).exists(),
+      "signing out ends the user's open holds")
 check(after_logout.status_code == 302 and after_logout.url.startswith(reverse("account_login"))
       and [row[0] for row in new_events(assistant.actor, before)] == ["SignOut"],
       "after sign-out the emergency chart address sends the browser to sign-in and reads nothing")

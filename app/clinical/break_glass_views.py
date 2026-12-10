@@ -201,10 +201,20 @@ def break_glass_chart(request, handle):
     today = timezone.localdate()
     born = patient["DateOfBirth"]
     age = today.year - born.year - ((today.month, today.day) < (born.month, born.day))
-    return render(request, "patients/break_glass/chart.html", {
+    page = render(request, "patients/break_glass/chart.html", {
         **sections, "patient": patient, "age": age, "handle": handle,
         "notes_by_encounter": _notes_by_encounter(sections),
     })
+    # The hold check and the SQL read use separate connections, so End emergency access can land in between.
+    # Look again just before the page leaves and withhold it if the access was ended meanwhile.
+    try:
+        still_open = break_glass_hold.is_open(entry["break_glass_id"], request.user.pk)
+    except vitals.VitalsUnavailable as error:
+        return _failure(error)
+    if not still_open:
+        state.end(request.session, handle)
+        return _response(_ENDED, 403)
+    return page
 
 
 def _notes_by_encounter(sections):
