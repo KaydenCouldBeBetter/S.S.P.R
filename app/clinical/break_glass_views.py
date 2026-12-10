@@ -22,7 +22,7 @@ from patients import service as patient_service
 from patients.forms import PatientSearchForm
 from patients.views import PatientSearchExceptionFilter
 
-from . import break_glass, break_glass_session as state, vitals
+from . import break_glass, break_glass_hold, break_glass_session as state, vitals
 
 _DENIED = "You do not have access to emergency access."
 _UNAVAILABLE = "Emergency access is temporarily unavailable. Try again later."
@@ -160,6 +160,11 @@ def break_glass_reason(request, handle):
                     request.user, patient_id=chosen["patient_id"], reason=form.cleaned_data["reason"],
                     client_ip=client_ip(request),
                 )
+                # The hold lives outside the session, so ending it can't be undone by a stale session save.
+                break_glass_hold.open_hold(entry_id, request.user.pk)
+                replaced = request.session.get(state.ACTIVE)
+                if isinstance(replaced, dict) and type(replaced.get("break_glass_id")) is int:
+                    break_glass_hold.close_hold(replaced["break_glass_id"], request.user.pk)
             except vitals.VitalsInvalid:
                 form.add_error("reason", f"Give a reason of at least {break_glass.REASON_MIN} characters.")
             except vitals.VitalsNotFound:
@@ -181,6 +186,10 @@ def break_glass_chart(request, handle):
     if entry is None:
         return _response(_NOT_FOUND, 404)
     try:
+        if not break_glass_hold.is_open(entry["break_glass_id"], request.user.pk):
+            # Ended in another request, even if a stale session save brought the handle back.
+            state.end(request.session, handle)
+            return _response(_ENDED, 403)
         sections = break_glass.read_chart(
             request.user, patient_id=entry["patient_id"], break_glass_id=entry["break_glass_id"],
             client_ip=client_ip(request),
@@ -215,7 +224,14 @@ def _notes_by_encounter(sections):
 
 @break_glass_view("POST")
 def break_glass_end(request, handle):
-    if not state.end(request.session, handle):
+    entry = state.active(request.session, handle)
+    if entry is None:
         return _response(_NOT_FOUND, 404)
+    try:
+        break_glass_hold.close_hold(entry["break_glass_id"], request.user.pk)
+    except vitals.VitalsUnavailable as error:
+        # Access is not ended, so say so rather than redirect as if it were.
+        return _failure(error)
+    state.end(request.session, handle)
     messages.success(request, "Emergency access ended. The use stays on record.")
     return redirect("patients:break_glass")

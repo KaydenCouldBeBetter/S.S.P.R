@@ -16,7 +16,7 @@ from django.test import Client, SimpleTestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import Role, StaffUser
-from clinical import break_glass, break_glass_session as state, vitals
+from clinical import break_glass, break_glass_hold, break_glass_session as state, vitals
 from patients import service as patient_service
 from patients.test_search import without_database_mfa_gate
 
@@ -199,8 +199,27 @@ class BreakGlassPageTests(SimpleTestCase):
         self.read = self.enterContext(patch.object(break_glass, "read_chart", return_value=chart_sections()))
         self.deny = self.enterContext(patch.object(break_glass, "audit_denial"))
         self.enterContext(patch.object(state, "token_urlsafe", side_effect=letter_handles()))
+        self.holds = {}
+        self.open_hold = self.enterContext(patch.object(break_glass_hold, "open_hold", side_effect=self.fake_open))
+        self.is_open = self.enterContext(patch.object(break_glass_hold, "is_open", side_effect=self.fake_is_open))
+        self.close_hold = self.enterContext(patch.object(break_glass_hold, "close_hold", side_effect=self.fake_close))
         self.client = Client(enforce_csrf_checks=True)
         self.home = reverse("patients:break_glass")
+
+    # A stand-in for the BreakGlassHold table: one row per entry, outside every session.
+    def fake_open(self, break_glass_id, staff_user_id):
+        self.holds[break_glass_id] = {"staff": staff_user_id, "open": True}
+
+    def fake_is_open(self, break_glass_id, staff_user_id):
+        hold = self.holds.get(break_glass_id)
+        return bool(hold and hold["staff"] == staff_user_id and hold["open"])
+
+    def fake_close(self, break_glass_id, staff_user_id):
+        hold = self.holds.get(break_glass_id)
+        was_open = self.fake_is_open(break_glass_id, staff_user_id)
+        if was_open:
+            hold["open"] = False
+        return was_open
 
     def post(self, url, client=None, **data):
         client = client or self.client
@@ -387,11 +406,65 @@ class BreakGlassPageTests(SimpleTestCase):
         self.assertEqual(self.read.call_count, 0)
 
     def test_starting_for_another_patient_replaces_the_open_entry(self):
+        self.start.side_effect = [5, 6]
         first = self.started()
         second = self.started()
         self.assertNotEqual(first, second)
         self.assertEqual(self.client.get(first).status_code, 404)
         self.assertEqual(self.client.get(second).status_code, 200)
+
+    def test_ending_cannot_be_undone_by_a_stale_session_save(self):
+        chart_url = self.started()
+        # A slow request loads the session while access is still open ...
+        slow = self.client.session
+        self.assertIn(state.ACTIVE, slow)
+        # ... the user ends access in another tab ...
+        self.assertEqual(self.post(chart_url.replace("chart/", "end/")).status_code, 302)
+        self.assertNotIn(state.ACTIVE, self.client.session)
+        # ... and the slow request saves its older copy of the whole session back.
+        slow.save()
+        self.assertIn(state.ACTIVE, self.client.session, "The stale save should have restored the old slot.")
+        self.read.reset_mock()
+        response = self.client.get(chart_url)
+        self.assertEqual((response.status_code, response.content), (403, b"Emergency access has ended."))
+        self.read.assert_not_called()
+        self.assertNotIn(state.ACTIVE, self.client.session)
+
+    def test_a_hold_that_belongs_to_another_user_does_not_open_the_chart(self):
+        chart_url = self.started()
+        self.holds[5]["staff"] = 99
+        self.assertEqual(self.client.get(chart_url).status_code, 403)
+        self.read.assert_not_called()
+
+    def test_starting_another_access_ends_the_hold_on_the_one_it_replaces(self):
+        self.start.side_effect = [5, 6]
+        self.started()
+        self.started()
+        self.assertEqual({key: hold["open"] for key, hold in self.holds.items()}, {5: False, 6: True})
+
+    def test_a_failed_hold_stops_the_start_and_a_failed_close_does_not_pretend_access_ended(self):
+        url = self.reason_url()
+        self.open_hold.side_effect = vitals.VitalsUnavailable("secret detail")
+        response = self.post(url, reason=SYNTHETIC_REASON)
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn(b"secret", response.content)
+        self.assertNotIn(state.ACTIVE, self.client.session)
+        self.open_hold.side_effect = self.fake_open
+        chart_url = self.started()
+        self.close_hold.side_effect = vitals.VitalsUnavailable("secret detail")
+        response = self.post(chart_url.replace("chart/", "end/"))
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn(b"secret", response.content)
+        self.close_hold.side_effect = self.fake_close
+        self.assertEqual(self.client.get(chart_url).status_code, 200, "A failed close must leave access as it was.")
+
+    def test_a_failed_hold_check_shows_no_chart(self):
+        chart_url = self.started()
+        self.is_open.side_effect = vitals.VitalsUnavailable("secret detail")
+        response = self.client.get(chart_url)
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn(b"secret", response.content)
+        self.read.assert_not_called()
 
     def test_an_expired_entry_ends_access_and_hides_the_chart(self):
         chart_url = self.started()
@@ -469,3 +542,37 @@ class BreakGlassPageTests(SimpleTestCase):
                 self.get_user.return_value = StaffUser(id=9, username="synthetic_staff", role_code=role)
                 body = self.client.get(search).content.decode()
                 self.assertEqual(reverse("patients:break_glass") in body, shown)
+
+
+class BreakGlassHoldTests(SimpleTestCase):
+    """The hold functions send one filtered query each and hide driver errors."""
+
+    def setUp(self):
+        self.manager = self.enterContext(patch("clinical.break_glass_hold.BreakGlassHold.objects"))
+        self.rows = self.manager.using.return_value
+
+    def test_each_call_is_scoped_to_the_entry_and_the_user_and_ignores_ended_holds(self):
+        self.rows.filter.return_value.exists.return_value = True
+        self.assertTrue(break_glass_hold.is_open(5, 7))
+        self.rows.filter.assert_called_with(break_glass_id=5, staff_user_id=7, ended_at__isnull=True)
+        self.rows.filter.return_value.update.return_value = 1
+        self.assertTrue(break_glass_hold.close_hold(5, 7))
+        self.assertEqual(self.rows.filter.return_value.update.call_args.args, ())
+        self.assertIn("ended_at", self.rows.filter.return_value.update.call_args.kwargs)
+        self.rows.filter.return_value.update.return_value = 0
+        self.assertFalse(break_glass_hold.close_hold(5, 7))
+        break_glass_hold.open_hold(5, 7)
+        self.rows.create.assert_called_once_with(break_glass_id=5, staff_user_id=7)
+
+    def test_database_errors_become_a_generic_unavailable_without_a_chain(self):
+        from django.db import DatabaseError
+        for call, setup in (
+            (lambda: break_glass_hold.open_hold(5, 7), lambda: setattr(self.rows.create, "side_effect", DatabaseError("x"))),
+            (lambda: break_glass_hold.is_open(5, 7), lambda: setattr(self.rows.filter, "side_effect", DatabaseError("x"))),
+            (lambda: break_glass_hold.close_hold(5, 7), lambda: setattr(self.rows.filter, "side_effect", DatabaseError("x"))),
+        ):
+            setup()
+            with self.assertRaises(vitals.VitalsUnavailable) as caught:
+                call()
+            self.assertIsNone(caught.exception.__cause__)
+            self.assertIsNone(caught.exception.__context__)

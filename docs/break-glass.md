@@ -7,7 +7,8 @@ procedure ([recovery plan](security-recovery-plan.md), section 5) stays Must and
 > so that care is never blocked. Reason required; access is time-limited to the session; every use is flagged in
 > the audit log and on the Practice Manager's report. (E11, NFR-06, NFR-14, 164.312(a)(2)(ii))
 
-This story adds a page over the existing procedures. It changes no SQL, grants or tables.
+This story adds a page over the existing procedures. It changes no procedure, grant or ledger table. It adds one
+small Django table, `web.BreakGlassHold` (migration `patients/0001_initial`), explained under the Django contract.
 
 ## Roles
 
@@ -74,12 +75,17 @@ There is no insurance in the break-glass chart. Searching uses the existing `api
    patient. That check runs before CSRF and method checks, as the report pages do.
 2. **Reason** is required, 10 to 400 characters after trimming (SQL counts UTF-16 units). It travels only in the
    POST body and is excluded from exception reports (`sensitive_post_parameters`). Error messages never repeat it.
-3. On success the session keeps `{handle, patient_id, break_glass_id, label}` in one slot. Starting access for
-   another patient replaces it. Signing out, the 12-hour limit and a disabled account all drop it with the
-   session. This is "time-limited to the session". The database also stops reading four hours after the start,
-   even in a session that is still open, and the page then says access has ended.
-4. **End emergency access** removes the slot. The ledger is append-only, so nothing is written, and the entry
-   stays on record until it expires. The page is unreachable without the handle.
+3. On success the session keeps `{handle, patient_id, break_glass_id, label}` in one slot, and `BreakGlassHold`
+   gets one row for the entry and the user (entry ID, user ID, start and end times: no patient, no reason).
+   Starting access for another patient replaces the slot and ends the earlier hold. Signing out, the 12-hour limit
+   and a disabled account all drop the session and with it the slot. This is "time-limited to the session". The
+   database also stops reading four hours after the start, and the page then says access has ended.
+4. **End emergency access** sets `ended_at` on the hold in one UPDATE and removes the slot. If the UPDATE fails
+   the page says so and access stays as it was. The ledger is append-only, so nothing is written to it, and the
+   entry stays on record until it expires.
+   *Why a table:* the session backend saves the whole session on every request. A slow request that loaded the
+   session before the end could save its older copy back and bring the slot back. Every chart load therefore
+   checks the hold (open, this user's) before it calls SQL, so an ended access stays ended whatever the session says.
 5. Every chart page load calls `usp_BreakGlass_GetChart` again, so every view is its own `View` row. Nothing is
    cached: responses are `no-store`.
 6. Layout is `staff/base.html`, with the account links and **Sign out**. Its referrer policy is `same-origin`
@@ -97,6 +103,7 @@ There is no insurance in the break-glass chart. Searching uses the existing `api
 | Reason over 400 characters | Same | None |
 | Patient not from the latest search | 400 "Choose a patient from the latest search results." | None |
 | Handle from another session, an old handle, or the wrong step's handle | 404 | None |
+| Chart after the access was ended, even by a stale session copy | 403 "Emergency access has ended." | None (refused before SQL) |
 | Chart after the four hours | 403 "Emergency access has ended." | `AccessDenied / BreakGlass_GetChart` with the patient |
 | Database unavailable | 503 with no detail | None |
 
@@ -147,7 +154,10 @@ Use synthetic users and synthetic patients only.
 
 ## Known limits
 
-- Ending access doesn't shorten the database entry. It only removes the page's hold on it.
+- Ending access doesn't shorten the database entry. It ends the page's hold on it; the entry stays valid in SQL
+  until its four hours pass, but nothing in the app can reach it.
+- Starting writes the ledger entry first and the hold second. If the hold can't be written, the page shows an
+  error and the entry is unused; the next attempt makes a new entry.
 - One active emergency access per session. A second one replaces the first in that session.
 - The navigation link is on the shared staff pages; the chart and report layouts don't show it.
 - The 15-minute idle lock applies, and unlocking keeps the emergency access.

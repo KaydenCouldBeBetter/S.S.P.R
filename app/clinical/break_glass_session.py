@@ -41,7 +41,10 @@ def tidy(session):
     if PENDING in session and not _fresh(session[PENDING], PENDING_SECONDS):
         del session[PENDING]
     active = session.get(ACTIVE)
-    if ACTIVE in session and not (isinstance(active, dict) and {"handle", "patient_id", "break_glass_id"} <= set(active)):
+    if ACTIVE in session and not (
+        isinstance(active, dict) and {"handle", "patient_id", "break_glass_id"} <= set(active)
+        and type(active["break_glass_id"]) is int and type(active["patient_id"]) is int
+    ):
         del session[ACTIVE]
 
 

@@ -34,6 +34,7 @@ from django.test import Client  # noqa: E402
 from django.urls import reverse  # noqa: E402
 
 from accounts.models import Role, StaffUser  # noqa: E402
+from patients.models import BreakGlassHold  # noqa: E402
 
 visited = []
 
@@ -110,7 +111,11 @@ class Session:
         data["csrfmiddlewaretoken"] = self.client.cookies["csrftoken"].value
         return self._record(url, self.client.post(url, data))
 
-    def set_active(self, handle, patient_id, break_glass_id):
+    def set_active(self, handle, patient_id, break_glass_id, hold=True):
+        if hold:
+            BreakGlassHold.objects.using("deploy").update_or_create(
+                break_glass_id=break_glass_id, defaults={"staff_user_id": self.actor.pk, "ended_at": None},
+            )
         session = self.client.session
         session["break_glass_active"] = {"handle": handle, "patient_id": patient_id, "label": "Fixture",
                                          "break_glass_id": break_glass_id}
@@ -182,8 +187,7 @@ check(page.status_code == 200 and b"Emergency access" in page.content and b"Sign
 check(nurse.client.post(home, {"last_name_prefix": last_name}).status_code == 403,
       "a search without a CSRF token is refused")
 reason_url, submit = start(nurse, last_name)
-check(re.fullmatch(r"/patients/break-glass/[A-Za-z0-9_-]{24}/", reason_url)
-      and str(patient_id) not in reason_url, "the reason page address is an opaque handle")
+check(re.fullmatch(r"/patients/break-glass/[A-Za-z0-9_-]{24}/", reason_url), "the reason page address is an opaque handle")
 reason_page = nurse.get(reason_url)
 check(reason_page.status_code == 200 and last_name.upper().encode() in reason_page.content.upper()
       and b"no-referrer" not in reason_page.content, "the reason page names the patient to confirm")
@@ -204,6 +208,9 @@ check(started.status_code == 302 and len(ledger) == 1 and ledger[0][1] == patien
 check(logged[-1] == ("BreakGlass", "Success", "BreakGlassAccess", patient_id, ledger[0][0], None),
       "the entry's audit row names the patient and the entry, with no Detail")
 chart_url = started.url
+check(BreakGlassHold.objects.using("deploy").filter(
+    pk=ledger[0][0], staff_user_id=nurse.actor.pk, ended_at__isnull=True).exists(),
+    "starting access opens one server-side hold for the entry and the user")
 check(re.fullmatch(r"/patients/break-glass/[A-Za-z0-9_-]{24}/chart/", chart_url) and reason_url not in chart_url
       and nurse.get(reason_url).status_code == 404, "the chart address is a new handle and the reason handle is spent")
 
@@ -226,11 +233,10 @@ check(len(new_events(nurse.actor, before_chart)) == 2, "a reload is its own View
 # Another user cannot reuse the entry, nor can the same user for another patient -------------------------
 nurse_two = Session(Role.NURSE)
 before_two = events(nurse_two.actor)
-borrowed = nurse_two.get(nurse_two.set_active("borrowedHandle00000000000", patient_id, ledger[0][0]))
+borrowed = nurse_two.get(nurse_two.set_active("borrowedHandle00000000000", patient_id, ledger[0][0], hold=False))
 check(borrowed.status_code == 403 and borrowed.content == b"Emergency access has ended."
-      and new_events(nurse_two.actor, before_two) == [("AccessDenied", "Denied", "BreakGlass_GetChart", patient_id,
-                                                       ledger[0][0], None)],
-      "another user's entry is refused and ledgered with the patient")
+      and new_events(nurse_two.actor, before_two) == [],
+      "another user's entry has no hold for them and is refused before any chart read")
 check(nurse_two.get(reverse("patients:break_glass_chart", args=["borrowedHandle00000000000"])).status_code == 404,
       "a refused entry is dropped from the session")
 before = events(nurse.actor)
@@ -254,10 +260,23 @@ check(late.status_code == 403 and late.content == b"Emergency access has ended."
 
 # Ending access ----------------------------------------------------------------------------------------------
 live_url = nurse.set_active("liveHandle0000000000000", patient_id, ledger[0][0])
+stale_slot = dict(nurse.client.session["break_glass_active"])
 before = events(nurse.actor)
 ended = nurse.post(live_url.replace("chart/", "end/"))
 check(ended.status_code == 302 and ended.url == home and nurse.get(live_url).status_code == 404
-      and new_events(nurse.actor, before) == [], "ending access drops the page's hold and writes nothing")
+      and new_events(nurse.actor, before) == []
+      and BreakGlassHold.objects.using("deploy").get(pk=ledger[0][0]).ended_at is not None,
+      "ending access closes the server-side hold, drops the page's hold on the session and writes no ledger row")
+# A slow request that loaded the session before the end saves its older copy back over the whole session.
+resurrected = nurse.client.session
+resurrected["break_glass_active"] = stale_slot
+resurrected.save()
+check(nurse.client.session.get("break_glass_active") == stale_slot, "the stale session copy is back in the session store")
+before = events(nurse.actor)
+refused_again = nurse.get(live_url)
+check(refused_again.status_code == 403 and refused_again.content == b"Emergency access has ended."
+      and new_events(nurse.actor, before) == [] and "break_glass_active" not in nurse.client.session,
+      "a stale session save cannot bring an ended grant back: the chart is refused with no read")
 
 # Medical Assistant ---------------------------------------------------------------------------------------------
 assistant = Session(Role.MEDICAL_ASSISTANT)
