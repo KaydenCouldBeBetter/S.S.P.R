@@ -284,6 +284,43 @@ class ResetSignInTests(TransactionTestCase):
         self.assertNotIn(SESSION_KEY, client.session)
         self.assertEqual(self.events("SignIn"), signed_in)
 
+    def test_a_recovery_code_is_not_spent_by_a_sign_in_that_will_be_refused(self):
+        self.enroll()
+        code = self.recovery_codes[-1]
+
+        def unused():
+            return Authenticator.objects.get(
+                user=self.user, type=Authenticator.Type.RECOVERY_CODES).wrap().get_unused_codes()
+
+        def pending():
+            self.issue_reset()
+            self.clock = ISSUED + DAY - SECOND
+            client, response = self.sign_in(self.temporary)
+            self.assertRedirects(response, MFA_URL, fetch_redirect_response=False)
+            return client
+
+        # Expired after the password step.
+        client = pending()
+        self.clock = ISSUED + DAY
+        done = client.post(MFA_URL, {"code": code})
+        self.assertRedirects(done, LOGIN_URL, fetch_redirect_response=False)
+        self.assertIn(code, unused(), "An expired credential must not burn a recovery code.")
+        StaffLockoutWindow.objects.all().delete()
+        # Replaced after the password step.
+        client = pending()
+        self.issue_reset(password="a-newer-temporary-password-12")
+        done = client.post(MFA_URL, {"code": code})
+        self.assertRedirects(done, LOGIN_URL, fetch_redirect_response=False)
+        self.assertIn(code, unused(), "A replaced credential must not burn a recovery code.")
+        self.assertNotIn(SESSION_KEY, client.session)
+        # Control: with a valid credential the same code does sign in, and is spent.
+        self.clock = ISSUED
+        client, response = self.sign_in("a-newer-temporary-password-12")
+        done = client.post(MFA_URL, {"code": code})
+        self.assertEqual(done.status_code, 302)
+        self.assertIn(SESSION_KEY, client.session)
+        self.assertNotIn(code, unused())
+
     # A reset that lands between the password step and the authenticator code ---------------------------------
     def test_an_interrupted_sign_in_finishes_when_nothing_changed(self):
         self.enroll()

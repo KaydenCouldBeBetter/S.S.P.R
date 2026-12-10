@@ -20,7 +20,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
-from .adapter import enrolled_totp_id
+from .adapter import SESSION_VERIFIED_PASSWORD, credential_is_current, enrolled_totp_id
 from .audit import (
     AuthAuditUnavailable, SESSION_LAST_ACTIVE, SESSION_STARTED_AT, SESSION_TOTP_ID, require_security_event,
 )
@@ -49,7 +49,16 @@ class AuditedActivateTOTPView(ActivateTOTPView):
 class AuditedAuthenticateView(AuthenticateView):
     @transaction.atomic
     def post(self, request, *args, **kwargs):
-        # allauth consumes a recovery code during form validation, before the sign-in audit.
+        # allauth consumes a recovery code during form validation, before the sign-in audit. Refuse a sign-in
+        # whose password was replaced or expired first, so a refused sign-in can't use up someone's last code.
+        pending = self.stage.login.user
+        current = StaffUser.objects.filter(pk=pending.pk).first()
+        if current is None or not current.is_active or not credential_is_current(
+            request.session, current, consume=False
+        ):
+            request.session.pop(SESSION_VERIFIED_PASSWORD, None)
+            require_security_event(request, "SignInFailed", "Denied", user=current or pending)
+            return redirect("account_login")
         return super().post(request, *args, **kwargs)
 
 
