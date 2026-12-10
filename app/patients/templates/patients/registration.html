@@ -1,30 +1,9 @@
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="same-origin">
-    <title>Register a patient</title>
-    <style>
-        :root { color-scheme: light; font-family: system-ui, sans-serif; color: #192b36; background: #f2f6f7; }
-        body { margin: 0; }
-        main { max-width: 48rem; margin: auto; padding: 2rem 1.25rem 4rem; }
-        a { color: #115358; }
-        form { background: #fff; border: 1px solid #c8d7da; border-radius: .7rem; padding: 1.25rem; }
-        .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .9rem 1rem; }
-        label { display: block; margin-bottom: .25rem; font-weight: 600; }
-        input:not([type="hidden"]), select { box-sizing: border-box; width: 100%; min-height: 2.5rem; padding: .4rem .55rem; border: 1px solid #788c93; border-radius: .3rem; font: inherit; }
-        button { margin: .8rem .5rem 0 0; background: #16575b; border: 1px solid #16575b; color: #fff; padding: .6rem .9rem; border-radius: .35rem; font: inherit; font-weight: 600; }
-        :focus-visible { outline: 3px solid #086bb1; outline-offset: 3px; }
-        .errorlist { color: #982e24; padding-left: 1.3rem; }
-        .warning { margin-top: 1rem; padding: .8rem 1rem; background: #fff4d9; border-left: .25rem solid #8a5800; }
-        .warning h2 { margin: 0 0 .5rem; font-size: 1.2rem; }
-        th, td { text-align: left; padding: .35rem .6rem .35rem 0; }
-    </style>
-</head>
-<body>
-<main>
-    <nav aria-label="Front Desk"><a href="{% url 'patients:search' %}">Back to patient search</a></nav>
+{% extends "staff/base.html" %}
+{% load static %}
+{% block title %}Register a patient{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'patients/registration.css' %}">{% endblock %}
+{% block navigation %}{% include "staff/_nav.html" %}{% endblock %}
+{% block content %}
     <h1>Register a patient</h1>
     <p>Registration checks for matching records before creating a patient.</p>
     <form method="post" action="{% url 'patients:register' %}" autocomplete="off">
@@ -57,6 +36,4 @@
             {% if confirmation %}Check again and register{% else %}Register patient{% endif %}
         </button>
     </form>
-</main>
-</body>
-</html>
+{% endblock %}

@@ -1,4 +1,5 @@
-from django.urls import include, path
+from django.http import HttpResponseNotFound
+from django.urls import include, path, re_path
 
 from . import staff_admin_views
 from .views import AuditedActivateTOTPView, AuditedAuthenticateView, AuditedPasswordChangeView, SessionLockView
@@ -15,5 +16,7 @@ urlpatterns = [
     path("2fa/authenticate/", AuditedAuthenticateView.as_view(), name="mfa_authenticate"),
     path("password/change/", AuditedPasswordChangeView.as_view(), name="account_change_password"),
     path("lock/", SessionLockView.as_view(), name="session_lock"),
+    # Staff accounts have no email address (D5), so email pages and emailed reset are closed.
+    re_path(r"^(?:email|confirm-email|password/reset)(?:/|$)", lambda request: HttpResponseNotFound()),
     path("", include("allauth.urls")),
 ]

@@ -1,0 +1,13 @@
+main { max-width: 68rem; }
+.patient-heading { border-bottom: 1px solid var(--border); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+.patient-heading p { margin: .35rem 0; }
+.workspace { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr)); gap: 1.25rem; align-items: start; }
+section { border: 1px solid var(--border); border-radius: .5rem; padding: 1.25rem; }
+section h2 { margin-top: 0; }
+section + section { margin-top: 1.25rem; }
+.workspace > section { margin-top: 0; }
+details { padding: .65rem 0; margin-bottom: .5rem; border-bottom: 1px solid var(--border); }
+summary { cursor: pointer; font-weight: 600; }
+details form { margin-top: 1rem; }
+input[type=checkbox] { display: inline-block; width: auto; min-height: 0; }
+button:disabled { background: #e6e6e6; color: var(--muted); cursor: default; }

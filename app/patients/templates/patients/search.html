@@ -1,19 +1,8 @@
-{% load reports_nav %}<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Patient search</title>
-</head>
-<body>
-    <main>
+{% extends "staff/base.html" %}
+{% block title %}Patient search{% endblock %}
+{% block navigation %}{% include "staff/_nav.html" %}{% endblock %}
+{% block content %}
         <h1>Patient search</h1>
-        {% if request.user.role_code == "MedicalAssistant" or request.user.role_code == "Nurse" or request.user.role_code == "Provider" %}
-            <p><a href="{% url 'patients:today' %}">Today</a></p>
-        {% endif %}
-        {% if request.user|has_reports %}<p><a href="{% url 'reports:index' %}">Reports</a></p>{% endif %}
-        {% if request.user.role_code == "PracticeManager" %}<p><a href="{% url 'practice_settings' %}">Practice settings</a></p>{% endif %}
-        {% if can_open_front_desk %}<p><a href="{% url 'patients:register' %}">Register a patient</a></p>{% endif %}
         <p>Enter at least two characters of the last name, a date of birth, or a phone number.</p>
         <form method="post" action="{% url 'patients:search' %}" autocomplete="off">
             {% csrf_token %}
@@ -29,7 +18,7 @@
                 {% if results|length == 50 %}
                     <p>Showing up to 50 matches. Add another search field to narrow the results.</p>
                 {% endif %}
-                <table>
+                <div class="table-scroll"><table>
                     <thead>
                         <tr>
                             <th scope="col">Name</th>
@@ -66,11 +55,9 @@
                             </tr>
                         {% endfor %}
                     </tbody>
-                </table>
+                </table></div>
             {% else %}
                 <p>No patients match your search.</p>
             {% endif %}
         {% endif %}
-    </main>
-</body>
-</html>
+{% endblock %}

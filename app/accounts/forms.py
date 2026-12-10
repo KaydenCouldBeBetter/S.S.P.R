@@ -1,11 +1,18 @@
 """Staff password change, including the first sign-in change of a temporary password."""
 from allauth.account.adapter import get_adapter
-from allauth.account.forms import ChangePasswordForm
+from allauth.account.forms import ChangePasswordForm, LoginForm
 from django import forms
 from django.contrib.auth.hashers import check_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
 
 from .models import Role
+
+
+class StaffLoginForm(LoginForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # allauth links to emailed password reset here. That route is closed.
+        self.fields["password"].help_text = ""
 
 
 class StaffChangePasswordForm(ChangePasswordForm):

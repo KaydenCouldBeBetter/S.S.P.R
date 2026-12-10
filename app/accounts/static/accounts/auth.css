@@ -1,0 +1,8 @@
+.auth { max-width: 30rem; margin: 0 auto; }
+.auth input:not([type=checkbox], [type=radio], [type=hidden]), .auth textarea { width: 100%; box-sizing: border-box; }
+.auth textarea { font: inherit; padding: .5rem; }
+.auth label { display: block; font-weight: 600; }
+.auth img { display: block; max-width: 14rem; margin: 1rem auto; }
+.auth button { margin: 0 .5rem .5rem 0; }
+.auth span[id$="_helptext"], .auth .helptext { color: var(--muted); font-size: .88rem; }
+.auth pre { overflow-x: auto; }

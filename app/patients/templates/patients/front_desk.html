@@ -1,45 +1,10 @@
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="same-origin">
-    <title>Patient check-in</title>
-    <style>
-        :root { color-scheme: light; font-family: system-ui, sans-serif; color: #192b36; background: #f2f6f7; }
-        body { margin: 0; }
-        main { max-width: 68rem; margin: auto; padding: 2rem 1.25rem 4rem; }
-        header { border-bottom: 1px solid #c8d7da; margin: 1.5rem 0; padding-bottom: 1rem; }
-        h1, h2, h3 { line-height: 1.2; }
-        h1 { margin: 0 0 .3rem; font-size: clamp(1.8rem, 4vw, 2.6rem); }
-        h2 { margin: 0 0 1rem; font-size: 1.25rem; }
-        header p { margin: .35rem 0; }
-        a { color: #115358; }
-        .workspace { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr)); gap: 1.25rem; align-items: start; }
-        section { background: #fff; border: 1px solid #c8d7da; border-radius: .7rem; padding: 1.25rem; }
-        section + section { margin-top: 1.25rem; }
-        form > div { margin-bottom: .75rem; }
-        label { display: block; margin-bottom: .25rem; font-weight: 600; }
-        input:not([type="checkbox"]), select {
-            box-sizing: border-box; width: 100%; min-height: 2.55rem; padding: .4rem .55rem;
-            border: 1px solid #788c93; border-radius: .3rem; font: inherit; color: inherit; background: #fff;
-        }
-        input[type="checkbox"] { accent-color: #16575b; }
-        button { background: #16575b; border: 1px solid #16575b; color: white; padding: .55rem .9rem; border-radius: .35rem; font: inherit; font-weight: 600; }
-        button:disabled { background: #eef3f4; border-color: #aebec1; color: #52656b; }
-        :focus-visible { outline: 3px solid #086bb1; outline-offset: 3px; }
-        .helptext { display: block; color: #43575f; margin-top: .25rem; }
-        .errorlist { color: #982e24; padding-left: 1.3rem; }
-        .notice { border-left: .25rem solid #16575b; background: #e5f3ec; padding: .6rem .85rem; }
-        details { padding: .65rem 0; margin-bottom: .5rem; border-bottom: 1px solid #c8d7da; }
-        summary { cursor: pointer; font-weight: 650; }
-        details form { margin-top: 1rem; }
-    </style>
-</head>
-<body>
-<main>
-    <nav aria-label="Front Desk"><a href="{% url 'patients:search' %}">Back to patient search</a></nav>
-    <header>
+{% extends "staff/base.html" %}
+{% load static %}
+{% block title %}Patient check-in{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'patients/front_desk.css' %}">{% endblock %}
+{% block navigation %}{% include "staff/_nav.html" %}{% endblock %}
+{% block content %}
+    <header class="patient-heading">
         <h1>{{ patient.FirstName }} {% if patient.MiddleName %}{{ patient.MiddleName }} {% endif %}{{ patient.LastName }}</h1>
         <p>Date of birth <time datetime="{{ patient.DateOfBirth|date:'Y-m-d' }}">{{ patient.DateOfBirth|date:"F j, Y" }}</time></p>
         {% if patient.IsActive %}
@@ -48,9 +13,6 @@
             <p>Inactive patient</p>
         {% endif %}
     </header>
-    {% for message in messages %}
-        <p class="notice" role="status">{{ message }}</p>
-    {% endfor %}
     <div class="workspace">
         <div>
             <section aria-labelledby="contact-heading">
@@ -106,6 +68,4 @@
             </details>
         </section>
     </div>
-</main>
-</body>
-</html>
+{% endblock %}

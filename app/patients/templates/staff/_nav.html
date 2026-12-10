@@ -1,0 +1,5 @@
+{% load reports_nav %}<a href="{% url 'patients:search' %}">Patient search</a>
+{% if request.user.role_code == "MedicalAssistant" or request.user.role_code == "Nurse" or request.user.role_code == "Provider" %}<a href="{% url 'patients:today' %}">Today</a>{% endif %}
+{% if request.user.role_code == "FrontDesk" %}<a href="{% url 'patients:register' %}">Register a patient</a>{% endif %}
+{% if request.user|has_reports %}<a href="{% url 'reports:index' %}">Reports</a>{% endif %}
+{% if request.user.role_code == "PracticeManager" %}<a href="{% url 'practice_settings' %}">Practice settings</a>{% endif %}

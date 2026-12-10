@@ -1,0 +1,6 @@
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .9rem 1rem; }
+.fields input, .fields select { width: 100%; }
+button { margin: .8rem .5rem 0 0; }
+.warning { margin-top: 1rem; padding: .8rem 1rem; background: #faf3d1; border-left: .25rem solid #936f38; }
+.warning h2 { margin: 0 0 .5rem; }
+th, td { text-align: left; padding: .35rem .6rem .35rem 0; }
