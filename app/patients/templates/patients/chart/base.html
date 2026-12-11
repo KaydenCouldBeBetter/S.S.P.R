@@ -23,4 +23,13 @@
 {% endblock %}
 {# Chart pages place their own status messages inside the content. #}
 {% block messages %}{% endblock %}
-{% block content %}{% block chart_content %}{% endblock %}{% endblock %}
+{% block content %}
+    {% if visit_note and section == "visits" %}
+        {# Spec 08 §3.5: on a single visit, a breadcrumb below the tabs. #}
+        <nav class="breadcrumb" aria-label="Breadcrumb"><ol>
+            <li><a href="{% url 'patients:visits' handle %}">Visits</a></li>
+            <li><span aria-current="page">{{ visit_note.CheckInAt|date:"M j, Y" }} visit</span></li>
+        </ol></nav>
+    {% endif %}
+    {% block chart_content %}{% endblock %}
+{% endblock %}

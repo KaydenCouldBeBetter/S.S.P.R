@@ -15,6 +15,25 @@ Each runtime call binds the actor and patient ID and drains the expected
 rowsets in order before rendering. SQL writes and commits the audit before
 returning its results. An unknown or superseded handle yields HTTP 404.
 
+## Allergy display (spec 08 §6)
+
+The banner's second line and the Allergies card show one of three states, worked out in
+`patients/templatetags/sspr_ui.py` (`allergy_view`) from the rowsets above, with no extra query:
+
+| State | When | Shown as |
+|---|---|---|
+| Recorded | One or more active allergies | One badge each, most severe first; Critical if severe or anaphylaxis, else Warning. Over three: the two most severe and "+N more" |
+| No known allergies | None active, and the allergy list has a review stamp | Neutral badge with a check, "reviewed Mon D, YYYY" |
+| Allergies not recorded | None active, and no review stamp | Warning badge; the tab asks staff to record allergies or "No known allergies" |
+
+A **severity conflict** is an anaphylaxis reaction recorded with a severity other than Severe. The banner
+then shows a warning with a link to that row on the Allergies tab (`#allergy-<id>`), where it is highlighted.
+The Medical Assistant's rooming projection has no review stamps, so an MA sees "not recorded" rather than
+"No known allergies" for a reviewed empty list: the safe direction (ask again), noted as a data gap.
+
+**Enke might ask how "No known allergies" is confirmed without a column for it.** A review of the allergy list
+with the patient that leaves it empty is the confirmation; the stamp names who reviewed it and when.
+
 **Enke might ask why MA gets a separate procedure.** The MA route gets
 the SQL-granted rooming projection. The note body, assessment and addenda
 never reach that view.

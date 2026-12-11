@@ -1,0 +1,67 @@
+{% load sspr_ui %}
+{% comment %}
+Clinical context beside the visit note (spec 08 §1 screen 05; verdict CL-01). Open on wide screens; under
+1200 px shell.js closes it to a "Clinical context" disclosure that sits before "Review and sign". Without
+JS it stays open as an ordinary section. Everything here comes from the chart read the page already makes.
+{% endcomment %}
+<aside class="visit-context" aria-labelledby="context-title">
+    <details open data-collapse-below="1200">
+        <summary><h2 id="context-title">Clinical context</h2></summary>
+        <section aria-labelledby="context-vitals">
+            {% with latest=vitals.0 %}
+            <div class="section-header"><svg aria-hidden="true"><use href="#i-vitals"/></svg>
+                <h3 id="context-vitals">{% if latest and latest.TakenAt|date:"Y-m-d" == today_iso %}Vitals today{% else %}Latest vitals{% endif %}</h3>
+                {% if latest %}<span class="meta">{% if latest.TakenAt|date:"Y-m-d" != today_iso %}{{ latest.TakenAt|date:"M j, Y" }} {% endif %}{% local_time latest.TakenAt %}</span>{% endif %}</div>
+            {% if latest %}
+                <ul class="vital-chips">
+                    {% if latest.SystolicMmHg is not None %}<li>BP <strong>{{ latest.SystolicMmHg }}/{{ latest.DiastolicMmHg }}</strong> mmHg</li>{% endif %}
+                    {% if latest.PulseBpm is not None %}<li>Pulse <strong>{{ latest.PulseBpm }}</strong></li>{% endif %}
+                    {% if latest.TempF is not None %}<li>Temp <strong>{{ latest.TempF }}</strong> °F</li>{% endif %}
+                    {% if latest.SpO2Pct is not None %}<li>SpO₂ <strong>{{ latest.SpO2Pct }}</strong> %</li>{% endif %}
+                    {% if latest.WeightLb is not None %}<li>Weight <strong>{{ latest.WeightLb }}</strong> lb</li>{% endif %}
+                </ul>
+            {% else %}
+                <p class="muted">No vitals recorded</p>
+            {% endif %}
+            {% endwith %}
+        </section>
+        <section aria-labelledby="context-allergies">
+            {% allergy_state allergies review_stamps.Allergy as allergy %}
+            <div class="section-header"><svg aria-hidden="true"><use href="#i-allergy"/></svg><h3 id="context-allergies">Allergies</h3><span class="count">{{ allergies|length }}</span></div>
+            {% if allergy.state == "recorded" %}
+                <ul class="list-items">{% for item in allergy.items %}
+                    <li><span class="primary">{{ item.row.Allergen }}</span><span class="secondary">{{ item.row.Reaction }} · {% if item.conflict %}severity conflict{% else %}{{ item.row.Severity|lower }}{% endif %}</span></li>
+                {% endfor %}</ul>
+            {% elif allergy.state == "no_known" %}
+                <p>{% badge "neutral" "No known allergies" icon="check" %}</p>
+            {% else %}
+                <p>{% badge "warning" "Allergies not recorded" %}</p>
+            {% endif %}
+        </section>
+        <section aria-labelledby="context-medications">
+            <div class="section-header"><svg aria-hidden="true"><use href="#i-pill"/></svg><h3 id="context-medications">Medications</h3><span class="count">{{ medications|length }}</span></div>
+            {% if medications %}
+                <ul class="list-items">{% for item in medications %}
+                    <li><span class="primary">{{ item.DrugName }} {{ item.DoseAmount|floatformat:"-3" }} {{ item.DoseUnit }}</span><span class="secondary">{{ item.Route|lower }} · {{ item.Frequency|lower }}{% if item.LastChangedAtUtc %} · changed {{ item.LastChangedAtUtc|date:"M j" }}{% endif %}</span></li>
+                {% endfor %}</ul>
+            {% else %}<p class="muted">No current medications recorded</p>{% endif %}
+        </section>
+        <section aria-labelledby="context-problems">
+            <div class="section-header"><svg aria-hidden="true"><use href="#i-list"/></svg><h3 id="context-problems">Active problems</h3><span class="count">{{ problems|length }}</span></div>
+            {% if problems %}
+                <ul class="list-items">{% for item in problems %}
+                    <li><span class="primary">{{ item.Description }}</span><span class="secondary">{{ item.DiagnosisCode }}</span></li>
+                {% endfor %}</ul>
+            {% else %}<p class="muted">No active problems recorded</p>{% endif %}
+        </section>
+        <section aria-labelledby="context-last-visit">
+            {% with last=note.0 %}
+            <div class="section-header"><svg aria-hidden="true"><use href="#i-note"/></svg><h3 id="context-last-visit">Last signed visit</h3>{% if last %}<span class="meta">{{ last.CheckInAt|date:"M j, Y" }}</span>{% endif %}</div>
+            {% if last %}
+                {% if last.Assessment %}<p>{{ last.Assessment|linebreaksbr }}</p>{% endif %}
+                {% if last.PlanText %}<p><strong>Plan:</strong> {{ last.PlanText|linebreaksbr }}</p>{% endif %}
+            {% else %}<p class="muted">No signed visit recorded</p>{% endif %}
+            {% endwith %}
+        </section>
+    </details>
+</aside>

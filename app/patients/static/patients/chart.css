@@ -10,6 +10,11 @@
 }
 
 .clinical-table th, .clinical-table td { vertical-align: top; }
+.page-header h2 { margin: 0; }
+.page-header form { margin: 0; }
+.list-group { margin-block: var(--space-16); }
+.list-group-title { margin: 0 0 var(--space-8); color: var(--color-text-muted); font: var(--text-small-strong); letter-spacing: .2px; }
+.clinical-history > summary { cursor: pointer; font-weight: 600; }
 .clinical-history { margin-block: var(--space-16); }
 .clinical-review {
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-12);
@@ -26,9 +31,34 @@
 .clinical-form fieldset div { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); }
 .clinical-form .clinical-button + a { margin-inline-start: var(--space-12); }
 
-.visit-content { max-width: 64rem; }
+.visit-content { max-width: 96rem; }
+.visit-header { align-items: flex-start; }
+.visit-title { margin: 0; font: var(--text-page-title); letter-spacing: -.2px; }
 .visit-form { max-width: none; margin-block: var(--space-16); }
-.visit-form button + button { margin-inline-start: var(--space-8); }
+.visit-fields > div { margin-block: 0 var(--space-16); }
+.visit-fields > div:last-child { margin-bottom: 0; }
+/* Sign bar (screen 05): what signing does, then Save draft and Review and sign. */
+.sign-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); padding: var(--space-12) var(--space-16);
+    border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+.sign-bar p { display: flex; align-items: center; gap: var(--space-8); flex: 1 1 20rem; margin: 0; color: var(--color-text-secondary); font: var(--text-small); }
+.sign-bar p svg { color: var(--color-icon-default); }
+/* Note and clinical context side by side from 1200 px; one column below, with the context before the sign bar. */
+.visit-grid { display: grid; gap: var(--space-16); }
+@media (min-width: 75rem) {
+    .visit-grid { grid-template-columns: minmax(0, 1fr) 22rem; grid-template-rows: auto auto 1fr; column-gap: var(--space-24); }
+    .visit-grid > :not(.visit-context) { grid-column: 1; }
+    .visit-grid > .visit-context { grid-column: 2; grid-row: 1 / 4; align-self: start; }
+}
+.visit-context details { padding: var(--space-16); border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+.visit-context summary { display: flex; align-items: center; gap: var(--space-8); cursor: pointer; }
+.visit-context summary h2 { margin: 0; font: var(--text-section-title); }
+.visit-context section { margin-top: var(--space-16); padding-top: var(--space-12); border-top: 1px solid var(--color-border-default); }
+.visit-context .section-header h3 { margin: 0; font: var(--text-body-strong); }
+.visit-context .list-items > li:last-child { border-bottom: 0; }
+.visit-context p { margin: var(--space-4) 0 0; }
+.vital-chips { display: flex; flex-wrap: wrap; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.vital-chips li { padding: var(--space-2) var(--space-8); border-radius: var(--radius-md); background: var(--color-bg-subtle); color: var(--color-text-secondary); font: var(--text-small); }
+.vital-chips strong { color: var(--color-text-primary); }
 .visit-status {
     padding: var(--space-12) var(--space-16); border: 1px solid var(--color-status-info-border); border-radius: var(--radius-lg);
     background: var(--color-bg-selected);
@@ -51,3 +81,14 @@
 }
 .amendment-entry p { margin: var(--space-4) 0; }
 .amendment-entry.amendment-denied { border-color: var(--color-border-strong); border-inline-start-color: var(--color-border-control); background: var(--color-bg-subtle); }
+.visit-grid > * { margin-block: 0; }
+.visit-context summary h2 { color: var(--color-text-primary); }
+.sign-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+/* The disclosure keeps a visible open/closed chevron (the native marker is removed by display: flex). */
+.visit-context summary { list-style: none; }
+.visit-context summary::-webkit-details-marker { display: none; }
+.visit-context summary::before {
+    content: ""; flex: none; width: 7px; height: 7px; margin: 0 var(--space-4);
+    border-right: 2px solid var(--color-icon-default); border-bottom: 2px solid var(--color-icon-default); transform: rotate(-45deg);
+}
+.visit-context details[open] > summary::before { transform: rotate(45deg); }

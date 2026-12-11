@@ -13,13 +13,14 @@ _BADGE_ICONS = {"critical": "alert", "warning": "alert", "info": "clock", "succe
 
 
 @register.simple_tag
-def badge(tone, text, hidden_note=""):
+def badge(tone, text, hidden_note="", icon=""):
     """A status pill: tone icon plus the status word (spec 08 §4.2). The word always states the status."""
     tone = tone if tone in _BADGE_ICONS else "neutral"
+    icon = icon if icon in _BADGE_ICONS.values() else _BADGE_ICONS[tone]
     note = format_html('<span class="visually-hidden">{}</span>', hidden_note) if hidden_note else ""
     return format_html(
         '<span class="badge tone-{}"><svg aria-hidden="true"><use href="#i-{}"/></svg>{}{}</span>',
-        tone, _BADGE_ICONS[tone], text, note,
+        tone, icon, text, note,
     )
 
 
@@ -75,3 +76,61 @@ def hours_minutes(minutes):
         return ""
     hours, rest = divmod(minutes, 60)
     return f"{hours} h {rest} min" if hours else f"{rest} min"
+
+
+_SEVERITY_ORDER = {"severe": 0, "moderate": 1, "mild": 2}
+BANNER_ALLERGY_LIMIT = 3
+
+
+def _is_anaphylaxis(allergy):
+    return "anaphyla" in (allergy.get("Reaction") or "").lower()
+
+
+def allergy_view(allergies, review=None):
+    """The allergy states of spec 08 §6, from data the chart read already returns.
+
+    - recorded: one entry per active allergy, most severe first. Critical when severe or anaphylaxis.
+    - no_known: none active, and the list was reviewed with the patient (the review is the confirmation).
+    - not_recorded: none active and never reviewed. Never blank, and never styled like no_known.
+    A conflict is an anaphylaxis reaction whose severity is recorded as anything other than Severe.
+    """
+    if allergies is None:
+        return None
+    items = []
+    for allergy in allergies:
+        severity = (allergy.get("Severity") or "").strip()
+        anaphylaxis = _is_anaphylaxis(allergy)
+        items.append({
+            "row": allergy,
+            "critical": severity.lower() == "severe" or anaphylaxis,
+            "conflict": anaphylaxis and bool(severity) and severity.lower() != "severe",
+        })
+    items.sort(key=lambda item: (
+        not item["critical"], _SEVERITY_ORDER.get((item["row"].get("Severity") or "").lower(), 3),
+        (item["row"].get("Allergen") or "").lower(),
+    ))
+    shown = items if len(items) <= BANNER_ALLERGY_LIMIT else items[:2]
+    state = "recorded" if items else ("no_known" if review else "not_recorded")
+    return {
+        "state": state, "items": items, "shown": shown, "more": len(items) - len(shown),
+        "conflicts": [item for item in items if item["conflict"]], "review": review,
+    }
+
+
+@register.inclusion_tag("patients/chart/_allergy_line.html", takes_context=True)
+def allergy_line(context, allergies, review=None):
+    """Banner line 2. Links to the Allergies tab only on chart pages, which have a handle."""
+    return {"view": allergy_view(allergies, review), "handle": context.get("handle"),
+            "linkable": context.get("allergies_linkable", True) and bool(context.get("handle"))}
+
+
+@register.simple_tag
+def allergy_state(allergies, review=None):
+    return allergy_view(allergies, review)
+
+
+@register.filter
+def allergy_conflict(allergy):
+    """True when an anaphylaxis reaction is recorded with a severity other than Severe (spec 08 §6)."""
+    severity = (allergy.get("Severity") or "").strip().lower() if isinstance(allergy, dict) else ""
+    return isinstance(allergy, dict) and _is_anaphylaxis(allergy) and bool(severity) and severity != "severe"

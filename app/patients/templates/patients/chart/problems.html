@@ -5,14 +5,16 @@
         <span class="count" aria-label="{{ problems|length }} active">{{ problems|length }}</span>
         {% if section == "summary" %}<a class="action" href="{% url 'patients:chart_section' handle 'problems' %}">Manage problems</a>{% endif %}
     </div>
+    {% if problems %}
     <ul class="list-items">
         {% for item in problems %}
             <li>
                 <span class="primary">{{ item.Description }}</span>
                 {% if not is_ma or item.OnsetDate %}<span class="secondary">{% if not is_ma %}{{ item.DiagnosisCode }}{% endif %}{% if not is_ma and item.OnsetDate %} · {% endif %}{% if item.OnsetDate %}since {{ item.OnsetDate|date:"M j, Y" }}{% endif %}</span>{% endif %}
             </li>
-        {% empty %}
-            <li><span class="secondary">No active problems recorded.</span></li>
         {% endfor %}
     </ul>
+    {% else %}
+    <p class="muted">No active problems recorded</p>
+    {% endif %}
 </section>

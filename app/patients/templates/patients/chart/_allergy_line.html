@@ -1,0 +1,28 @@
+{% load sspr_ui %}
+{% comment %}
+Patient banner line 2 (spec 08 §6). "No known allergies" and "Allergies not recorded" never look alike,
+and neither is blank. The severity is also given in words for screen readers.
+{% endcomment %}
+<div class="patient-allergies-line">
+<ul class="patient-allergies" aria-label="Allergies">
+    <li class="allergy-label" aria-hidden="true"><svg class="icon-sm" aria-hidden="true"><use href="#i-allergy"/></svg>Allergies</li>
+    {% if view.state == "recorded" %}
+        {% for item in view.shown %}
+            <li class="badge {% if item.critical %}tone-critical{% else %}tone-warning{% endif %}">
+                <svg aria-hidden="true"><use href="#i-alert"/></svg>{{ item.row.Allergen }}{% if item.row.Reaction %} · {{ item.row.Reaction|lower }}{% endif %}{% if item.row.Severity %}<span class="visually-hidden">, {{ item.row.Severity|lower }}</span>{% endif %}
+            </li>
+        {% endfor %}
+        {% if view.more %}
+            <li>{% if linkable %}<a class="allergy-more" href="{% url 'patients:chart_section' handle 'allergies' %}">+{{ view.more }} more<span class="visually-hidden"> allerg{{ view.more|pluralize:"y,ies" }}</span></a>{% else %}<span class="allergy-more">+{{ view.more }} more, listed below</span>{% endif %}</li>
+        {% endif %}
+    {% elif view.state == "no_known" %}
+        <li class="badge tone-neutral"><svg aria-hidden="true"><use href="#i-check"/></svg>No known allergies</li>
+        <li class="allergy-reviewed">reviewed {{ view.review.ReviewedAtUtc|date:"M j, Y" }}</li>
+    {% else %}
+        <li class="badge tone-warning"><svg aria-hidden="true"><use href="#i-alert"/></svg>Allergies not recorded</li>
+    {% endif %}
+</ul>
+{% for item in view.conflicts %}
+    <p class="allergy-conflict"><svg class="icon-sm" aria-hidden="true"><use href="#i-alert"/></svg><span>Severity conflict: {{ item.row.Allergen|lower }} recorded as {{ item.row.Reaction|lower }} but marked {{ item.row.Severity|lower }}.{% if linkable %} <a href="{% url 'patients:chart_section' handle 'allergies' %}#allergy-{{ item.row.AllergyId }}">Review {{ item.row.Allergen|lower }} allergy</a>{% endif %}</span></p>
+{% endfor %}
+</div>

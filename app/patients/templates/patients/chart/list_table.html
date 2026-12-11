@@ -1,22 +1,35 @@
+{% load sspr_ui %}
+{% comment %}
+Medications and allergies tables (spec 08 §4.4, screen 04). Plain-language values ("10 mg · oral · daily").
+An allergy row carries id="allergy-<id>" so the banner's severity-conflict link lands on it (§3.4).
+{% endcomment %}
 {% if rows %}
-<div class="clinical-table"><table class="stack">
-    <caption class="visually-hidden">{% if section == "medications" %}Current medications{% else %}Allergies{% endif %}</caption>
+<div class="clinical-table table-scroll"><table class="stack">
+    <caption class="visually-hidden">{{ caption }}</caption>
     {% if section == "medications" %}
-        <thead><tr><th scope="col">Medication</th><th scope="col">Dose</th><th scope="col">Route</th><th scope="col">How often</th><th scope="col">Last change (UTC)</th><th scope="col">Actions</th></tr></thead>
+        <thead><tr><th scope="col">Medication</th><th scope="col">Dose · route · how often</th><th scope="col">Started</th><th scope="col">Last change</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
     {% else %}
-        <thead><tr><th scope="col">Allergen</th><th scope="col">Type</th><th scope="col">Reaction</th><th scope="col">Severity</th><th scope="col">Since</th><th scope="col">Status</th><th scope="col">Last change (UTC)</th>{% if can_write %}<th scope="col">Actions</th>{% endif %}</tr></thead>
+        <thead><tr><th scope="col">Allergen</th><th scope="col">Reaction</th><th scope="col">Severity</th><th scope="col">Type</th><th scope="col">Since</th><th scope="col">Last change</th><th scope="col">Status</th>{% if can_write %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}</tr></thead>
     {% endif %}
     <tbody>{% for row in rows %}
+        {% if section == "medications" %}
         <tr>
-            {% if section == "medications" %}
-                <th scope="row">{{ row.DrugName }}{% if row.Status != "Active" %}<br><small>{{ row.Status }}</small>{% endif %}</th>
-                <td data-label="Dose">{{ row.DoseAmount }} {{ row.DoseUnit }}</td><td data-label="Route">{{ row.Route }}</td><td data-label="How often">{{ row.Frequency }}</td>
-            {% else %}
-                <th scope="row">{{ row.Allergen }}</th><td data-label="Type">{{ row.AllergenType }}</td><td data-label="Reaction">{{ row.Reaction }}</td>
-                <td data-label="Severity">{{ row.Severity }}</td><td data-label="Since">{{ row.OnsetDate|date:"m/d/Y"|default:"—" }}</td><td data-label="Status">{{ row.Status }}</td>
-            {% endif %}
-            <td data-label="Last change (UTC)">{{ row.LastChangedAtUtc|date:"m/d/Y H:i" }} · {{ row.LastChangedBy }}
-                {% if row.ChangeReason %}<br>{{ row.ChangeReason }}{% endif %}</td>
+            <th scope="row">{{ row.DrugName }}</th>
+            <td data-label="Dose · route · how often">{{ row.DoseAmount|floatformat:"-3" }} {{ row.DoseUnit }} · {{ row.Route|lower }} · {{ row.Frequency|lower }}</td>
+            <td data-label="Started">{{ row.StartDate|date:"M j, Y"|default:"—" }}</td>
+        {% else %}
+        {% with conflict=row|allergy_conflict %}
+        <tr id="allergy-{{ row.RecordId }}"{% if conflict %} class="allergy-conflict-row"{% endif %}>
+            <th scope="row">{{ row.Allergen }}</th>
+            <td data-label="Reaction">{{ row.Reaction|default:"—" }}</td>
+            <td data-label="Severity">{% if row.Severity == "Severe" %}{% badge "critical" row.Severity %}{% elif conflict %}{% badge "warning" row.Severity hidden_note=", conflicts with the reaction" %}{% else %}{{ row.Severity|default:"—" }}{% endif %}{% if conflict %}<br><small>Reaction is anaphylaxis; check the severity.</small>{% endif %}</td>
+            <td data-label="Type">{{ row.AllergenType }}</td>
+            <td data-label="Since">{{ row.OnsetDate|date:"M j, Y"|default:"—" }}</td>
+        {% endwith %}
+        {% endif %}
+            <td data-label="Last change">{{ row.LastChangedAtUtc|date:"M j, Y" }}{% if row.LastChangedBy %} · {{ row.LastChangedBy }}{% endif %}
+                {% if row.ChangeReason %}<br><small>{{ row.ChangeReason }}</small>{% endif %}</td>
+            <td data-label="Status">{% if row.Status == "Active" %}{% badge "success" "Active" %}{% elif row.Status == "EnteredInError" %}{% badge "neutral" "Entered in error" %}{% else %}{% badge "neutral" row.Status %}{% endif %}</td>
             {% if can_write or section == "medications" %}
                 <td class="cell-actions"><form method="post" class="row-actions">
                     {% csrf_token %}

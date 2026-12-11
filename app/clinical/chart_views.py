@@ -104,4 +104,6 @@ def chart_context(request, handle, section, sections):
         "title": "Visits" if section == "visits" else _TABS[section],
         "tabs": _TABS,
         "review_stamps": {review["ListType"]: review for review in sections.get("reviews", [])},
+        # Stored times are UTC, so "today" for "Vitals today" is the UTC date too.
+        "today_iso": timezone.now().date().isoformat(),
     }
