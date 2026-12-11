@@ -17,7 +17,7 @@ Sign-in and locking: [for everyone](README.md). You start on **Reports**.
 
 **Weekly review.** **Security events** and **What a staff member accessed**. Raise anything unexplained the same day.
 
-**Practice settings.** **Practice settings** holds the practice name, time zone, office hours, blood pressure goal and
+**Practice settings.** The page holds the practice name, time zone, office hours, blood pressure goal and
 follow-up interval. The page lists recent changes.
 
 You also review each emergency access, keep the paper log used when the emergency page can't be used, and

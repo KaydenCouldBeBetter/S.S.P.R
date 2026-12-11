@@ -203,7 +203,7 @@ DJANGO_SESSION_IDLE_SECONDS=60 DJANGO_SESSION_MAX_SECONDS=300 \
 |---|---|---|---|
 | J1 | Open a chart, wait 70 seconds, reload | **Screen locked**; no patient data | |
 | J2 | Wrong password | Stays locked | |
-| J3 | Right password, **Unlock** | Back on the same page, no code asked |
+| J3 | Right password, **Unlock** | Back on the same page, no code asked | |
 | J3a | **Lock** in the top bar | **Screen locked** at once | |
 | J4 | As `tsalas`, search, wait 70 seconds, then click **Open chart** | Lock, then back to a usable page (see Watch for, W1) | |
 | J5 | After 5 minutes, click anything | Full sign-in with code | |
