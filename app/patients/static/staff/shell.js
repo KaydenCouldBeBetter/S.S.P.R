@@ -278,6 +278,9 @@ function ssprSkew(el) {
             method: "POST", credentials: "same-origin", redirect: "manual", cache: "no-store",
             headers: { "X-CSRFToken": csrf ? csrf.value : "", "X-Requested-With": "fetch" },
         }).then(function (response) {
+            // An answer for a warning that has closed changes nothing: the current warning, the deadline and the
+            // cross-tab lock checks decide what happens next.
+            if (sentFor !== warningId) return;
             if (response.status === 204) {
                 loadedAt = Date.now();   // the server's activity is now, even if storage is blocked
                 remember(loadedAt);
