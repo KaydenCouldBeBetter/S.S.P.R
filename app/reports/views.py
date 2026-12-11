@@ -219,11 +219,11 @@ def blood_pressure(request):
         rows = service.blood_pressure_above_goal(request.user, **filters, client_ip=client_ip(request))
         systolic, diastolic = filters["goal_systolic"], filters["goal_diastolic"]
         for row in rows:
-            # The amount over goal ("sys +28 · dia +6"), only when the goal on screen is known (spec 08 §9.5).
-            if systolic is not None and diastolic is not None:
-                row["OverGoal"] = " · ".join(f"{name} +{value - goal}" for name, value, goal in (
-                    ("sys", row["SystolicMmHg"], systolic), ("dia", row["DiastolicMmHg"], diastolic),
-                ) if value is not None and value > goal)
+            # The amount over goal ("sys +28 · dia +6") for each goal entered on screen (spec 08 §9.5).
+            # A blank goal is the practice default, whose value the page doesn't have, so it gets no delta.
+            row["OverGoal"] = " · ".join(f"{name} +{value - goal}" for name, value, goal in (
+                ("sys", row["SystolicMmHg"], systolic), ("dia", row["DiastolicMmHg"], diastolic),
+            ) if goal is not None and value is not None and value > goal)
         return rows
 
     return _list_report(request, service.BLOOD_PRESSURE, BloodPressureForm, "reports/blood_pressure.html", above)

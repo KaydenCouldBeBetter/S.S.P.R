@@ -6,7 +6,7 @@
 {% if ran %}
     {% include "reports/_print_meta.html" %}
     {% if rows %}
-        <div class="result-heading"><h2>{{ rows|length }} patient{{ rows|length|pluralize }} above {% if filters.goal_systolic and filters.goal_diastolic %}{{ filters.goal_systolic }}/{{ filters.goal_diastolic }}{% else %}the practice goal{% endif %}</h2></div>
+        <div class="result-heading"><h2>{{ rows|length }} patient{{ rows|length|pluralize }} above {% if filters.goal_systolic and filters.goal_diastolic %}{{ filters.goal_systolic }}/{{ filters.goal_diastolic }}{% elif filters.goal_systolic %}systolic {{ filters.goal_systolic }} or the practice diastolic goal{% elif filters.goal_diastolic %}diastolic {{ filters.goal_diastolic }} or the practice systolic goal{% else %}the practice goal{% endif %}</h2></div>
         <p class="muted">Highest systolic first. "Above" means greater than the goal.{% if can_open_chart %} Select a name to open the chart.{% endif %}</p>
         <div class="table">
             <table class="stack">
