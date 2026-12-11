@@ -14,15 +14,17 @@ can't be dismissed. No chart tabs and no edit actions: summary cards first, then
 <div class="emergency-summary">
     <section class="card" aria-labelledby="allergies">
         <div class="section-header"><svg aria-hidden="true"><use href="#i-allergy"/></svg><h2 id="allergies">Allergies</h2></div>
-        {% if allergies %}
+        {% allergy_state allergies as allergy %}
+        {% if allergy.state == "recorded" %}
+        {# Same order and tones as the banner: most severe first, critical for severe or anaphylaxis. #}
         <ul class="list-items">
-            {% for item in allergies %}
-                <li><span class="primary">{{ item.Allergen }}{% if item.Severity %} {% if item.Severity == "Severe" %}{% badge "critical" item.Severity %}{% else %}{% badge "warning" item.Severity %}{% endif %}{% endif %}</span>
-                    <span class="secondary">{{ item.AllergenType }}{% if item.Reaction %} · {{ item.Reaction }}{% endif %}</span></li>
+            {% for item in allergy.items %}
+                <li><span class="primary">{{ item.row.Allergen }} {% if item.critical %}{% badge "critical" item.row.Severity %}{% else %}{% badge "warning" item.row.Severity %}{% endif %}</span>
+                    <span class="secondary">{{ item.row.AllergenType }}{% if item.row.Reaction %} · {{ item.row.Reaction }}{% endif %}{% if item.conflict %} · severity conflict{% endif %}</span></li>
             {% endfor %}
         </ul>
         {% else %}
-        <p class="muted">No allergies recorded</p>
+        {% include "staff/_notice.html" with tone="warning" text="No active allergies recorded. The emergency view can't show whether this was confirmed with the patient: ask the patient." %}
         {% endif %}
     </section>
     <section class="card" aria-labelledby="medications">
