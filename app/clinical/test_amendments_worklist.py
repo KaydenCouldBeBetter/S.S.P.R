@@ -226,3 +226,22 @@ class AmendmentWorklistViews(SimpleTestCase):
         self.assertNotContains(response, "Save amendment")
         self.assertEqual(self.client.post(url, submission).status_code, 403)
         self.assertEqual(self.deny.call_args.args[2], (self.actor.pk, "Amendment"))
+
+    def test_reopening_a_visit_reuses_its_token_so_others_are_not_pushed_out(self):
+        self.client.get(reverse("patients:search"))
+        handle = self.open_chart(self.client)
+        rows = [{"EncounterId": number} for number in range(1, 8)]
+        self.enterContext(patch.object(visit_notes, "list_visits", return_value=rows))
+        url = reverse("patients:visits", args=[handle])
+        token = self.client.cookies["csrftoken"].value
+
+        def open_visit(encounter_id):
+            response = self.client.post(url, {"encounter_id": encounter_id, "csrfmiddlewaretoken": token})
+            self.assertEqual(response.status_code, 302)
+            return response.url.rstrip("/").rsplit("/", 1)[-1]
+
+        writing = open_visit(1)
+        signed = [open_visit(2) for _ in range(6)]   # "Open signed note" again and again
+        self.assertEqual(len(set(signed)), 1)
+        encounters = self.client.session["visit_note_encounters"]["encounters"]
+        self.assertEqual(encounters, {writing: 1, signed[0]: 2})
