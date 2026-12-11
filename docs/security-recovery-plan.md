@@ -20,8 +20,8 @@ Diagram: [architecture and data flow](design/architecture.md).
 | Risk | Safeguard in place | What is left |
 |---|---|---|
 | Guessed or stolen password | 12-character minimum, authenticator code, lockout after 5 failures in 15 minutes | Phishing of a live code |
-| Unattended workstation | Lock after 15 minutes idle; new sign-in after 12 hours | 15 minutes of exposure. Without JavaScript the page stays visible until the next request, which goes to the lock page. Typing alone doesn't count as activity. The workstation's screen lock is the backstop ([session lock](session-lock.md)) |
-| Session taken over from the database | Session data is encrypted; of the application's database users, only `web_app` has a grant on `web`; the idle lock and 12-hour limit apply | **Known limit:** Django's database session backend stores each session key, which is the cookie value, in plain text in `web.django_session`. Whoever reads it can use a session that isn't locked or expired. The cookie travels over TLS with the non-local settings; local web traffic is plain HTTP |
+| Unattended workstation | Lock after 15 minutes idle; new sign-in after 12 hours | The server refuses protected pages after 15 idle minutes, but it can't hide a page already on screen: with JavaScript the page is hidden at the lock; without it the page stays visible until someone navigates or the workstation locks. Typing alone doesn't count as activity. The workstation's screen lock is the backstop ([session lock](session-lock.md)) |
+| Session taken over from the database | Session data is encrypted; `web_app` is the only runtime user with grants on `web` (the seven role users have none; `deploy`, which runs migrations, can read it as `db_owner`); the idle lock and 12-hour limit apply | **Known limit:** Django's database session backend stores each session key, which is the cookie value, in plain text in `web.django_session`. Whoever reads it can use a session that isn't locked or expired. The cookie travels over TLS with the non-local settings; local web traffic is plain HTTP |
 | Former staff access | Disable ends the session on its next request | Someone has to disable the account |
 | Staff snooping | Every chart view and change is audited; access reports by patient and by user | Review is manual; nothing alerts |
 | Reaching data outside the role | Server-side role checks; one database user per role with `EXECUTE` only | An attacker who takes the web server holds every role's password |
@@ -181,8 +181,9 @@ A nurse or medical assistant who urgently needs more of a chart than their role 
 1. Select **Emergency access** in the top bar, find the patient and select **Continue to reason**.
 2. Check the name and date of birth, give a reason of at least 10 characters and select
    **Start emergency access**. A read-only view of that patient's chart opens, recorded under your own name.
-3. When the emergency ends, select **End emergency access**. Otherwise access ends after 4 hours or at
-   sign-out.
+3. When the emergency ends, select **End emergency access**. If the page says access couldn't be ended,
+   select it again. Otherwise access ends after 4 hours, at sign-out, or when you start emergency access
+   for another patient.
 4. The Practice Manager reviews each use within one business day: **Security events** shows the start and
    reason, and **Who opened a patient's record** also shows each chart view.
 

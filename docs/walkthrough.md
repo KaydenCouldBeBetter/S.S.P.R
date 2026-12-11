@@ -110,7 +110,7 @@ Forgot one: `.venv/bin/python app/manage.py changepassword <name>` (writes no au
 | D4 | **History** on it | Both doses, who and why | |
 | D5 | Add an allergy (reaction and severity), then the same allergen again | Second says it is already on the active list | |
 | D6 | Mark that allergy **EnteredInError** | Confirmation page; kept under inactive entries | |
-| D7 | **Mark list reviewed with patient** on both lists | Review stamp with your name | |
+| D7 | **Mark list reviewed with patient today** on both lists | Review stamp with your name | |
 | D8 | **Problems** and **Visits** | Readable; no edit, sign or add controls | |
 | D9 | **Reports**: Follow-up due, Blood pressure above goal | Rows run; a name opens the chart; **Print report** works | |
 
@@ -205,7 +205,7 @@ DJANGO_SESSION_IDLE_SECONDS=60 DJANGO_SESSION_MAX_SECONDS=300 \
 | J2 | Wrong password | Stays locked | |
 | J3 | Right password, **Unlock** | Back on the same page, no code asked | |
 | J3a | **Lock** in the top bar | **Screen locked** at once | |
-| J4 | As `tsalas`, search, wait 70 seconds, then click **Open chart** | Lock, then back to a usable page (see Watch for, W1) | |
+| J4 | As `tsalas`, search, wait 70 seconds, then click **Open chart** | Lock; after unlocking, "Method Not Allowed" (known, see Watch for, W1). Go back to **Patient search** and open the chart again | |
 | J5 | After 5 minutes, click anything | Full sign-in with code | |
 
 Stop this server afterwards. One real 15-minute wait on port 8000 is worth doing during a break (J6): after 14 minutes,
