@@ -144,7 +144,7 @@ themselves. Load it with `set -a; . ./.env; set +a` before running `manage.py` d
 | `DB_DEPLOY_PASSWORD` | `deploy` user: migrations, schema scripts and seed data |
 | `DB_WEB_APP_PASSWORD` | `web_app` user: sign-in, sessions, MFA and lockout tables |
 | `DB_RT_PROVIDER_PASSWORD`, `DB_RT_NURSE_PASSWORD`, `DB_RT_MA_PASSWORD`, `DB_RT_FRONTDESK_PASSWORD`, `DB_RT_BILLING_PASSWORD`, `DB_RT_MANAGER_PASSWORD`, `DB_RT_SYSADMIN_PASSWORD` | One runtime database user per role |
-| `DJANGO_SECRET_KEY` | Django signing, and encryption of sessions and MFA secrets. Keep it stable: a new value signs everyone out and leaves stored MFA secrets unreadable |
+| `DJANGO_SECRET_KEY` | Django signing, and encryption of session data and MFA secrets. Keep it stable: a new value signs everyone out and leaves stored MFA secrets unreadable |
 | `DB_BACKUP_MASTERKEY_PASSWORD`, `DB_BACKUP_CERT_PASSWORD` | Backup encryption keys (`scripts/restore_drill.sh`) |
 | `DB_TDE_CERT_PASSWORD` | Database encryption certificate (`scripts/enable_tde.sh`) |
 

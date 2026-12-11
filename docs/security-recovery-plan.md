@@ -8,7 +8,7 @@ safeguards. All data is synthetic. The reference practice, Hollow Pine Family Me
 | Asset | Where | Holds patient data |
 |---|---|---|
 | Database `db_lab2` (clinical, history, audit) | SQL Server 2025 container, local volume; TDE once `enable_tde.sh` has run (section 5) | Yes |
-| Django sessions and staff accounts | `web` schema in the same database | Sessions are encrypted; accounts are staff data |
+| Django sessions and staff accounts | `web` schema in the same database | Session data is encrypted, but session keys are stored in plain text (section 2); accounts are staff data |
 | Backups | `~/db-lab-2-backups`, AES-256 encrypted | Yes |
 | Backup and TDE certificates, and `.env` | `~/db-lab-2-keys`, repository folder (not in Git) | No, but they open the data |
 | Printed records, billing CSV | Wherever staff save them | Yes, and outside the system's control |
@@ -21,6 +21,7 @@ Diagram: [architecture and data flow](design/architecture.md).
 |---|---|---|
 | Guessed or stolen password | 12-character minimum, authenticator code, lockout after 5 failures in 15 minutes | Phishing of a live code |
 | Unattended workstation | Lock after 15 minutes idle; new sign-in after 12 hours | 15 minutes of exposure |
+| Session taken over from the database | Session data is encrypted; of the application's database users, only `web_app` has a grant on `web`; the idle lock and 12-hour limit apply | **Known limit:** Django's database session backend stores each session key, which is the cookie value, in plain text in `web.django_session`. Whoever reads it can use a session that isn't locked or expired. The cookie travels over TLS with the non-local settings; local web traffic is plain HTTP |
 | Former staff access | Disable ends the session on its next request | Someone has to disable the account |
 | Staff snooping | Every chart view and change is audited; access reports by patient and by user | Review is manual; nothing alerts |
 | Reaching data outside the role | Server-side role checks; one database user per role with `EXECUTE` only | An attacker who takes the web server holds every role's password |
