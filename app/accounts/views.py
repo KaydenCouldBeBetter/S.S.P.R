@@ -158,9 +158,16 @@ class SessionLockView(View):
 
     def _lock(self, request):
         """Manual lock (spec 08 §9.1): the Lock button or "Lock now". Recorded without patient data."""
-        now = time.time()
-        require_security_event(request, "SignOut", "Success", user=request.user, object_type="SessionLock")
-        request.session[SESSION_LOCKED_AT] = now
+        # Lock first. Locking only protects, so it never waits on the audit: if the audit row can't be
+        # written, the session stays locked and the failure is logged (without patient data).
+        request.session[SESSION_LOCKED_AT] = time.time()
+        # New session key: a request still in flight from before the lock holds the old key, so its
+        # session save fails instead of writing back an unlocked session.
+        request.session.cycle_key()
+        try:
+            require_security_event(request, "SignOut", "Success", user=request.user, object_type="SessionLock")
+        except AuthAuditUnavailable:
+            pass   # require_security_event already logged it
         destination = self._safe_next(request)
         return redirect(f"{request.path}?{urlencode({'next': destination})}")
 
