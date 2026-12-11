@@ -225,6 +225,9 @@ check(post(ma_client, room, action="save", **{**detail, "resp_rate_per_min": 61}
       "refuses a respiratory rate above 60")
 check(post(ma_client, room, action="save", **{**detail, "position": "Kneeling"}).status_code == 400,
       "refuses an unknown position")
+flagged = post(ma_client, room, action="save", **{**detail, "pregnancy_context": "pregnant", "pulse_bpm": 121})
+check(flagged.status_code == 200 and b'<th scope="row">Position</th><td data-label="Today">Sitting</td>' in flagged.content
+      and b"Synthetic left arm" in flagged.content, "reads back position and note before saving a flagged reading")
 check(post(ma_client, room, action="save", **detail).status_code == 302, "saves respiratory rate, pain, position and note")
 saved = query("""SELECT TOP (1) v.RespRatePerMin, v.PainScore, v.Position, v.VitalsNote FROM clinical.Vitals AS v
                  WHERE v.EncounterId = %s ORDER BY v.VitalsId DESC""", encounter_id)

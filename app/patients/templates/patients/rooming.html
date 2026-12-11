@@ -39,6 +39,13 @@
                         {# The room-air choice decides whether SpO₂ is checked against the maternal limit, so it is read back too. #}
                         <tr><th scope="row">SpO₂ measured on room air at sea level</th><td data-label="Today">{{ form.cleaned_data.room_air_at_sea_level|yesno:"Yes,No" }}</td><td class="muted-cell" data-label="Last">—</td></tr>
                     {% endif %}
+                    {# Saved with the reading, so read back too: position changes how a blood pressure is read. #}
+                    {% if form.cleaned_data.position %}
+                        <tr><th scope="row">Position</th><td data-label="Today">{{ form.cleaned_data.position }}</td><td class="muted-cell" data-label="Last">{{ last_reading.Position|default:"—" }}</td></tr>
+                    {% endif %}
+                    {% if form.cleaned_data.vitals_note %}
+                        <tr><th scope="row">Note</th><td data-label="Today">{{ form.cleaned_data.vitals_note }}</td><td class="muted-cell" data-label="Last">—</td></tr>
+                    {% endif %}
                 </tbody>
             </table></div>
             <form method="post" autocomplete="off" class="btn-row">
