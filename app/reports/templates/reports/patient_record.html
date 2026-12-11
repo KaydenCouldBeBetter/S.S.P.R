@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="{% static 'reports/reports.css' %}">
     <link rel="stylesheet" href="{% static 'staff/shell.css' %}">
     <script src="{% static 'reports/print.js' %}" defer></script>
+    {# The idle lock hides this record like every other staff page (spec 08 §9.1). #}
+    <script src="{% static 'staff/shell.js' %}" defer></script>
 </head>
 <body>
 <main class="record" id="main">
@@ -96,5 +98,6 @@
 
     <p class="muted">Entries marked "entered in error" are included and labelled. Times are UTC; other values are dates.</p>
 </main>
+{% if request.user.is_authenticated %}{% include "staff/_idle_warning.html" %}{% endif %}
 </body>
 </html>

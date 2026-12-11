@@ -248,6 +248,9 @@ class ReportPageTests(SimpleTestCase):
             self.assertContains(record, text)
         self.assertNotContains(record, "site-header")
         self.assertIn("no-store", record["Cache-Control"])
+        # The record is full PHI: the idle lock must hide it like every other staff page (sweep AT-11).
+        self.assertContains(record, 'id="idle-warning"')
+        self.assertContains(record, "staff/shell.js")
 
     def test_printed_history_uses_each_snapshot_drug_name(self):
         record = export_record()
