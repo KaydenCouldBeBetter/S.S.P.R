@@ -2,7 +2,7 @@
 {% block chart_content %}
 <div class="visit-content">
     {% url 'patients:visit_note' handle visit as note_url %}
-    <a href="{{ note_url }}">Back to the visit</a>
+    <a class="btn secondary" href="{{ note_url }}">Back to the visit</a>
     <h2>Take over this visit?</h2>
     {% if can_take_over %}
         <p>This visit is assigned to {{ encounter.ProviderName }}. Taking over assigns the visit to you so you can edit and sign the note.</p>
@@ -10,7 +10,7 @@
             {% csrf_token %}
             {{ form.as_div }}
             <button class="clinical-button">Take over visit</button>
-            <a href="{{ note_url }}">Cancel</a>
+            <a class="btn secondary" href="{{ note_url }}">Cancel</a>
         </form>
     {% else %}
         <p>Takeover is unavailable for this visit.</p>

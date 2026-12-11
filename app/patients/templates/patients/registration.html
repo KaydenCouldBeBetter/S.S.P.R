@@ -2,11 +2,11 @@
 {% load static %}
 {% block title %}Register a patient{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'patients/registration.css' %}">{% endblock %}
-{% block navigation %}{% include "staff/_nav.html" %}{% endblock %}
 {% block content %}
     <h1>Register a patient</h1>
     <p>Registration checks for matching records before creating a patient.</p>
-    <form method="post" action="{% url 'patients:register' %}" autocomplete="off">
+    <div class="panel">
+        <form method="post" action="{% url 'patients:register' %}" autocomplete="off">
         {% csrf_token %}
         <div class="fields">{{ form.as_div }}</div>
         {% if confirmation %}
@@ -36,4 +36,5 @@
             {% if confirmation %}Check again and register{% else %}Register patient{% endif %}
         </button>
     </form>
+        </div>
 {% endblock %}

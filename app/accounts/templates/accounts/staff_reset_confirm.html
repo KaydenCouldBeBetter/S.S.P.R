@@ -1,7 +1,7 @@
 {% extends "accounts/staff_base.html" %}
 {% block title %}Reset password{% endblock %}
 {% block main %}
-<a href="{% url 'staff_admin_detail' account.pk %}">Back to {{ account.get_full_name|default:account.username }}</a>
+<a class="btn secondary" href="{% url 'staff_admin_detail' account.pk %}">Back to {{ account.get_full_name|default:account.username }}</a>
 <h1>Reset {{ account.get_full_name|default:account.username }}’s password?</h1>
 <ul>
     <li>A new temporary password is shown once, on the next page. Nobody, including you, can see it again.</li>
@@ -15,6 +15,6 @@
     {% csrf_token %}
     <input type="hidden" name="confirmation" value="{{ confirmation }}">
     <button class="button danger" type="submit">Reset password</button>
-    <a href="{% url 'staff_admin_detail' account.pk %}">Cancel</a>
+    <a class="btn secondary" href="{% url 'staff_admin_detail' account.pk %}">Cancel</a>
 </form>
 {% endblock %}

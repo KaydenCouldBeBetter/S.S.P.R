@@ -11,3 +11,5 @@ summary { cursor: pointer; font-weight: 600; }
 details form { margin-top: 1rem; }
 input[type=checkbox] { display: inline-block; width: auto; min-height: 0; }
 button:disabled { background: #e6e6e6; color: var(--muted); cursor: default; }
+.insurance-warning { display: flex; align-items: center; gap: .6rem; padding: .75rem 1rem; border: 1px solid #6b4100; border-left-width: .4rem; border-radius: .5rem; background: #fbebcb; color: #6b4100; }
+.insurance-warning svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

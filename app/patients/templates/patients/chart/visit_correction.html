@@ -2,7 +2,7 @@
 {% block chart_content %}
 <div class="visit-content">
     {% url 'patients:visit_note' handle visit as note_url %}
-    <a href="{{ note_url }}">Back to the visit</a>
+    <a class="btn secondary" href="{{ note_url }}">Back to the visit</a>
     <h2>Mark this diagnosis in error?</h2>
     {% if receipt %}
         <p><strong>{{ form.cleaned_data.diagnosis_code }}</strong></p>
@@ -12,7 +12,7 @@
             {% for field in form %}{{ field.as_hidden }}{% endfor %}
             <input type="hidden" name="receipt" value="{{ receipt }}">
             <button class="clinical-button" name="action" value="confirm">Confirm mark in error</button>
-            <a href="{{ note_url }}">Cancel</a>
+            <a class="btn secondary" href="{{ note_url }}">Cancel</a>
         </form>
     {% else %}
         <p>Diagnosis correction is unavailable for this visit.</p>

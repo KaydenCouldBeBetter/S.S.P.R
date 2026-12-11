@@ -1,16 +1,11 @@
 {% extends "staff/base.html" %}
-{% load static tz reports_nav %}
+{% load static tz %}
 {% block title %}Today{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'patients/worklist.css' %}">{% endblock %}
-{% block navigation %}
-    <a href="{% url 'patients:today' %}" aria-current="page">Today</a>
-    <a href="{% url 'patients:search' %}">Patient search</a>
-    {% if request.user|has_reports %}<a href="{% url 'reports:index' %}">Reports</a>{% endif %}
-{% endblock %}
 {% block content %}
 <div class="worklist-title">
     <h1>Today · {{ practice_date|date:"l, m/d/Y" }}</h1>
-    <a href="{% url 'patients:today' %}{% if mine_only %}?scope=mine{% endif %}">Refresh list</a>
+    <a class="btn secondary" href="{% url 'patients:today' %}{% if mine_only %}?scope=mine{% endif %}">Refresh list</a>
 </div>
 {% if provider %}
     <form class="worklist-filter" method="get" action="{% url 'patients:today' %}">
@@ -48,6 +43,6 @@
         </table>
     </div>
 {% else %}
-    <p>No check-ins for today{% if mine_only %} assigned to you{% endif %}.</p>
+    <p>No check-ins for today{% if mine_only %} assigned to you{% endif %}. Patients appear here after the Front Desk checks them in.</p>
 {% endif %}
 {% endblock %}

@@ -1,7 +1,7 @@
 {% extends "patients/chart/base.html" %}
 {% block chart_content %}
 <div class="visit-content">
-    <a href="{% url 'patients:visits' handle %}">Back to visits</a>
+    <a class="btn secondary" href="{% url 'patients:visits' handle %}">Back to visits</a>
     <h2>Visit on {{ visit_note.CheckInAt|date:"m/d/Y" }}</h2>
     {% if visit_note.Status == 'Signed' %}
         <p><strong>Signed {{ visit_note.SignedAt|date:"m/d/Y H:i" }} UTC{% if encounter.SignedByName %} by {{ encounter.SignedByName }}{% endif %} · Locked</strong></p>
@@ -13,7 +13,7 @@
         </p>
     {% endif %}
     {% if can_take_over %}
-        <p><a href="{% url 'patients:visit_takeover' handle visit %}">Take over this visit</a></p>
+        <p><a class="btn secondary" href="{% url 'patients:visit_takeover' handle visit %}">Take over this visit</a></p>
     {% endif %}
     {% if intake.ChiefComplaint or intake.IntakeNotes %}
         <section class="card" aria-labelledby="visit-intake">
@@ -37,7 +37,7 @@
 
     {% include "patients/chart/amendment_entries.html" %}
     {% if can_record_amendment and visit_note.Status == 'Signed' %}
-        <p><a href="{% url 'patients:visit_amendment' handle visit %}">Record amendment</a></p>
+        <p><a class="btn secondary" href="{% url 'patients:visit_amendment' handle visit %}">Record amendment</a></p>
     {% endif %}
 
     {% if can_edit_codes and visit_note.Status == 'Signed' %}

@@ -4,25 +4,17 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
+    <link rel="icon" href="{% static 'staff/favicon.svg' %}" type="image/svg+xml">
     <title>{% block head_title %}{% endblock head_title %} – DB Lab 2</title>
     <link rel="stylesheet" href="{% static 'staff/workspace.css' %}">
     <link rel="stylesheet" href="{% static 'accounts/auth.css' %}">
+    <link rel="stylesheet" href="{% static 'staff/shell.css' %}">
     {% block extra_head %}{% endblock extra_head %}
 </head>
 <body>
     {% block body %}
-        <div class="app-bar">
-            <strong>DB Lab 2</strong>
-            {% if user.is_authenticated %}
-                <nav aria-label="Account">
-                    <a href="{% url 'staff_home' %}">Home</a>
-                    <a href="{% url 'account_change_password' %}">Change password</a>
-                    <a href="{% url 'mfa_index' %}">Two-factor authentication</a>
-                    <a href="{% url 'account_logout' %}">Sign out</a>
-                </nav>
-            {% endif %}
-        </div>
-        <main id="main" class="auth">
+        {% include "staff/_appbar.html" %}
+        <main id="main" class="auth {% block main_class %}{% endblock %}">
             {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
             {% block content %}{% endblock content %}
         </main>

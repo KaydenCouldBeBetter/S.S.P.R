@@ -1,7 +1,7 @@
 {% extends "reports/base.html" %}
 {% block title %}{{ report.title }}{% endblock %}
 {% block main %}
-<p class="no-print"><a href="{% url 'reports:index' %}">Back to reports</a></p>
+<p class="no-print"><a class="btn secondary" href="{% url 'reports:index' %}">Back to reports</a></p>
 <h1>{{ report.title }}</h1>
 <p class="intro">Find the patient by last name and date of birth. The search is recorded.</p>
 {% include "reports/_filters.html" with submit_label="Find patient" submit_action="find" %}

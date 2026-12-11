@@ -50,6 +50,6 @@
         </div>
     {% endif %}
     {% if intake_conflict or intake_form.errors %}
-        <p><a href="{% url 'patients:rooming' handle %}">Reload saved intake</a></p>
+        <p><a class="btn secondary" href="{% url 'patients:rooming' handle %}">Reload saved intake</a></p>
     {% endif %}
 </section>

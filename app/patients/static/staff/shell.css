@@ -1,0 +1,64 @@
+/* Shared by every layout and loaded last: app bar, centred pages and button styling. */
+:root { --brand: #005ea2; --brand-dark: #14457a; --brand-soft: #eaf2fa; --hairline: #e3e6ea; --ink: #1b1f24; --quiet: #5b6470; }
+body { background: #fff; }
+
+.appbar { background: #fff; border-bottom: 1px solid var(--hairline); font-size: .9375rem; line-height: 1.3; }
+.appbar-sprite { display: none; }
+.appbar-inner { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; max-width: 76rem; margin: 0 auto; padding: .6rem 1rem; }
+.appbar a, .appbar button {
+    display: inline-flex; align-items: center; gap: .45rem; margin: 0; padding: .45rem .7rem; min-height: 2.4rem;
+    box-sizing: border-box; border: 1px solid transparent; border-radius: .55rem; background: none;
+    color: var(--ink); font: inherit; font-weight: 500; text-decoration: none; cursor: pointer;
+}
+.appbar a:hover, .appbar button:hover { background: var(--brand-soft); color: var(--brand-dark); }
+.appbar [aria-current="page"] { background: var(--brand-soft); color: var(--brand-dark); font-weight: 700; }
+.appbar svg { width: 1.15rem; height: 1.15rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.appbar a.appbar-brand { padding-left: 0; font-weight: 700; font-size: 1.05rem; }
+.appbar a.appbar-brand:hover { background: none; }
+.appbar-nav, .appbar-account { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.appbar-account { margin-left: auto; }
+.appbar-account form { margin: 0; }
+.appbar-account button { border-color: var(--hairline); }
+.appbar-who { display: grid; text-align: left; }
+.appbar-who small { color: var(--quiet); font-weight: 400; font-size: .75rem; }
+
+main, main.record { margin-inline: auto; box-sizing: border-box; width: 100%; }
+.patient-banner, .emergency-banner, .chart-tabs ul { padding-inline: max(1rem, calc((100% - 72rem) / 2 + 1rem)); }
+
+/* Navigation and actions that used to be text links. */
+a.btn, button.btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.4rem; box-sizing: border-box;
+    padding: .45rem .9rem; border: 1px solid var(--brand); border-radius: .5rem; background: var(--brand); color: #fff;
+    font: inherit; font-weight: 600; line-height: 1.2; text-decoration: none; cursor: pointer;
+}
+a.btn:hover, button.btn:hover { background: var(--brand-dark); border-color: var(--brand-dark); color: #fff; }
+a.btn.secondary, button.btn.secondary { background: #fff; color: var(--brand); }
+a.btn.secondary:hover, button.btn.secondary:hover { background: var(--brand-soft); color: var(--brand-dark); }
+a.btn.danger { background: #fff; border-color: #b50909; color: #b50909; }
+a.btn.danger:hover { background: #fbe9e9; color: #8b0a03; }
+.btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .75rem 0; }
+
+/* Buttons inside tables that were styled to look like links. */
+.row-actions button, .open-worklist-chart, .link-button {
+    padding: .35rem .7rem; border: 1px solid #c3d4e6; border-radius: .45rem; background: #fff;
+    color: var(--brand); font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.row-actions button:hover, .open-worklist-chart:hover, .link-button:hover { background: var(--brand-soft); color: var(--brand-dark); }
+
+/* Centred form cards. Help text sits below its box so boxes in a row line up. */
+.panel { border: 1px solid var(--hairline); border-radius: .8rem; padding: 1.25rem 1.5rem; margin: 1rem 0; box-shadow: 0 1px 3px rgb(16 24 40 / .06); }
+.panel h2 { margin-top: 0; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .9rem 1rem; align-items: start; }
+.fields > div { display: flex; flex-direction: column; margin: 0; min-width: 0; }
+.fields > div input, .fields > div select { width: 100%; }
+.fields > ul { grid-column: 1 / -1; margin: 0; }
+.fields .helptext { order: 1; margin-top: .2rem; }
+.fields.stacked { grid-template-columns: 1fr; }
+.search-column { max-width: 28rem; margin-inline: auto; }
+.report-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
+.report-list li { border: 1px solid var(--hairline); border-radius: .8rem; padding: 1rem 1.25rem; margin: 0; }
+.report-list a { display: block; padding: .55rem .9rem; border: 1px solid var(--brand); border-radius: .5rem; color: var(--brand); font-weight: 600; text-align: center; text-decoration: none; }
+.report-list a:hover { background: var(--brand-soft); }
+
+@media (max-width: 48rem) { .appbar-account { margin-left: 0; } }
+@media print { .appbar { display: none !important; } }

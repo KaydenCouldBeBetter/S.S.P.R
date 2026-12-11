@@ -5,5 +5,5 @@
     <button class="clinical-button" name="action" value="save">
         {% if record %}Save change{% elif section == "allergies" %}Add allergy{% else %}Add medication{% endif %}
     </button>
-    {% if entry_form %}<a href="{{ list_url }}">Cancel</a>{% endif %}
+    {% if entry_form %}<a class="btn secondary" href="{{ list_url }}">Cancel</a>{% endif %}
 </form>

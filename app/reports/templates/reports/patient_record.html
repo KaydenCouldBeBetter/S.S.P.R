@@ -5,8 +5,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
+    <link rel="icon" href="{% static 'staff/favicon.svg' %}" type="image/svg+xml">
     <title>Patient record – DB Lab 2</title>
     <link rel="stylesheet" href="{% static 'reports/reports.css' %}">
+    <link rel="stylesheet" href="{% static 'staff/shell.css' %}">
     <script src="{% static 'reports/print.js' %}" defer></script>
 </head>
 <body>
@@ -17,8 +19,8 @@
     </header>
     <div class="record-toolbar">
         <button class="button" type="button" data-print hidden>Print or save as PDF</button>
-        <a href="{% url 'reports:index' %}">Back to reports</a>
-        <a href="{% url 'account_logout' %}">Sign out</a>
+        <a class="btn secondary" href="{% url 'reports:index' %}">Back to reports</a>
+        <a class="btn secondary" href="{% url 'account_logout' %}">Sign out</a>
         <span class="muted">Use your browser's Print and choose Save as PDF.</span>
     </div>
 

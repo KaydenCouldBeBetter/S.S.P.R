@@ -1,7 +1,7 @@
 <section class="flag-panel" aria-labelledby="reconciliation-flags">
     <div class="card-title">
         <h2 id="reconciliation-flags">Reconciliation flags</h2>
-        <a href="{% url raise_view handle %}">Flag a difference</a>
+        <a class="btn secondary" href="{% url raise_view handle %}">Flag a difference</a>
     </div>
     {% if open_flags %}
         <ul class="entries">

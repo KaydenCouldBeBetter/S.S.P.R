@@ -1,7 +1,7 @@
 {% extends "patients/chart/base.html" %}
 {% block chart_content %}
 <div class="visit-content">
-    <a href="{{ back_url }}">{% if encounter %}Back to the visit{% else %}Back to summary{% endif %}</a>
+    <a class="btn secondary" href="{{ back_url }}">{% if encounter %}Back to the visit{% else %}Back to summary{% endif %}</a>
     {% if form %}
         <h2 class="amendment-title">Record a patient-requested amendment</h2>
         {% if encounter %}<p>Visit on {{ encounter.CheckInAt|date:"m/d/Y" }}. The amendment appears beside the original record.</p>{% endif %}
@@ -12,7 +12,7 @@
                 <input type="hidden" name="receipt" value="{{ receipt }}">
                 <button type="submit" class="clinical-button">Save amendment</button>
             {% endif %}
-            <a href="{{ back_url }}">Cancel</a>
+            <a class="btn secondary" href="{{ back_url }}">Cancel</a>
         </form>
     {% endif %}
     {% if not encounter %}

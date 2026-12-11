@@ -1,7 +1,7 @@
 <section class="card" aria-labelledby="problems">
     <div class="card-title">
         <h2 id="problems">Active problems</h2>
-        {% if section == "summary" %}<a href="{% url 'patients:chart_section' handle 'problems' %}">All active problems</a>{% endif %}
+        {% if section == "summary" %}<a class="btn secondary" href="{% url 'patients:chart_section' handle 'problems' %}">All active problems</a>{% endif %}
     </div>
     <ul class="entries">
         {% for item in problems %}

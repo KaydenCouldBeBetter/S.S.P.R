@@ -7,18 +7,13 @@
     <meta name="referrer" content="same-origin">
     <link rel="stylesheet" href="{% static 'patients/chart.css' %}">
     <link rel="stylesheet" href="{% static 'patients/flags.css' %}">
+    <link rel="stylesheet" href="{% static 'staff/shell.css' %}">
+    <link rel="icon" href="{% static 'staff/favicon.svg' %}" type="image/svg+xml">
     <title>{{ title }} · DB Lab 2</title>
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-header">
-        <strong>DB Lab 2</strong>
-        <nav aria-label="Main"><a href="{% url 'patients:today' %}">Today</a> <a href="{% url 'patients:search' %}">Patient search</a>{% if request.user|has_reports %} <a href="{% url 'reports:index' %}">Reports</a>{% endif %}</nav>
-        <div class="staff">
-            <span>{{ request.user.username }} · {{ request.user.get_role_code_display }}</span>
-            <a href="{% url 'account_logout' %}">Sign out</a>
-        </div>
-    </header>
+    {% include "staff/_appbar.html" %}
     <section class="patient-banner" aria-label="Selected patient">
         <h1>{{ patient.LastName|upper }}, {{ patient.FirstName }} {{ patient.MiddleName|default_if_none:"" }}</h1>
         <span>DOB {{ patient.DateOfBirth|date:"m/d/Y" }} ({{ age }} y)</span>
