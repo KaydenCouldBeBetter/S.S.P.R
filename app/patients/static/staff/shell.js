@@ -206,7 +206,10 @@ function ssprSkew(el) {
     var endsAt = sessionEnds > 0 ? sessionEnds * 1000 + skew : Infinity;
     var returnFocus = null;
     var locking = false;
-    if (!(idleMs > warnMs) || !lockUrl || !keepaliveUrl) return;
+    if (!(idleMs > 0) || !lockUrl || !keepaliveUrl) return;
+    // A warning as long as the timeout would leave no idle time before it: shorten the warning, never drop
+    // the lock, so short timeouts still conceal the page.
+    if (!(warnMs < idleMs)) warnMs = idleMs / 2;
 
     function touched(now) {
         var stored = Number(ssprStore(KEY));
