@@ -32,6 +32,9 @@ failure leaves the session locked. Lock and error responses use `no-store`.
   same audit procedure, and the lock page opens. Unlocking clears the mark.
   - The new key stops a request that was already in flight from writing the unlocked session back over the
     lock: its save goes to the old key, which no longer exists, so it fails.
+  - The cost: a request from another tab sent with the old cookie after the lock finds no session, and
+    Django clears the cookie in its response. If that response arrives last, the user is signed out rather
+    than locked. That fails safe; they sign in again.
   - Locking never waits on the audit. If the row can't be written the session stays locked and the failure
     is logged (no patient data); refusing to lock would leave the screen open.
 - **Idle warning.** One minute before the lock, `shell.js` opens "Are you still there?". **Stay signed in** POSTs
