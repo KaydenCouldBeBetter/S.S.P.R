@@ -25,7 +25,7 @@ from .models import Role, StaffLockoutWindow, StaffUser
 
 _STATUS_LABELS = {
     "active": "Active",
-    "locked": "Locked",
+    "locked": "Locked out",
     "pending": "New password needed",
     "disabled": "Disabled",
 }
@@ -89,7 +89,7 @@ def _accounts():
     ))
 
 
-_PAGE_SIZE = 25
+_PAGE_SIZE = 10
 
 
 @_admin_view
@@ -113,6 +113,7 @@ def staff_admin_accounts(request):
     page = Paginator(list(accounts), _PAGE_SIZE).get_page(filters.get("page"))
     return render(request, "accounts/staff_list.html", {
         "accounts": page.object_list, "page": page, "q": query, "role": role, "status": status,
+        "page_numbers": page.paginator.get_elided_page_range(page.number, on_each_side=1, on_ends=1),
         "roles": Role.choices, "statuses": _STATUS_LABELS,
     })
 

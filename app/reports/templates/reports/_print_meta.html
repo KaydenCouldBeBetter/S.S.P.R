@@ -1,1 +1,8 @@
-<p class="print-meta">{{ report.title }} · Run {% now "m/d/Y g:i A" %} UTC by {{ request.user.username }} · S.S.P.R</p>
+{% load sspr_ui reports_nav %}{% utc_now as run_at %}
+{# After a run: the handling notice when results name patients, then who ran it and when. #}
+{% if report|contains_phi %}
+    <p class="notice tone-warning handling-notice"><svg aria-hidden="true"><use href="#i-shield"/></svg><span>Contains patient information. Print only what you need, collect printouts right away and shred them when done. Running this report is recorded.</span></p>
+{% endif %}
+<p class="run-meta">Run {% local_datetime run_at %} by {{ request.user.get_full_name|default:request.user.username }}</p>
+{# Printed pages only: a header naming the report, who ran it and the handling rule. #}
+<p class="print-meta">{{ report.title }} · Run {{ run_at|date:"M j, Y H:i" }} UTC by {{ request.user.get_full_name|default:request.user.username }}{% if report|contains_phi %} · Contains patient information{% endif %} · S.S.P.R.</p>

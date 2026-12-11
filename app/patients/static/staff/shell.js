@@ -54,12 +54,22 @@ function ssprStore(key, value) {
 })();
 
 // Times: the server renders "13:40 UTC"; show the workstation's local time instead ("1:40 PM").
+// data-local-format="relative" adds the date: "Today 1:40 PM" or "Dec 10, 2026 4:40 PM".
 (function () {
     var format = { hour: "numeric", minute: "2-digit" };
+    var dateFormat = { month: "short", day: "numeric", year: "numeric" };
+    var today = new Date().toDateString();
     document.querySelectorAll("time[data-local-time]").forEach(function (el) {
         var seconds = Number(el.getAttribute("data-local-time"));
         if (!isFinite(seconds) || seconds <= 0) return;
-        el.textContent = new Date(seconds * 1000).toLocaleTimeString([], format);
+        var moment = new Date(seconds * 1000);
+        var time = moment.toLocaleTimeString([], format);
+        if (el.getAttribute("data-local-format") === "relative") {
+            var day = moment.toDateString() === today ? "Today" : moment.toLocaleDateString([], dateFormat);
+            el.textContent = day + " " + time;
+        } else {
+            el.textContent = time;
+        }
     });
 })();
 

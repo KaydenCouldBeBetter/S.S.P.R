@@ -1,8 +1,7 @@
 {% extends "reports/base.html" %}
 {% block title %}{{ report.title }}{% endblock %}
 {% block main %}
-{% if not is_admin %}<p class="no-print"><a class="btn secondary" href="{% url 'reports:index' %}">Back to reports</a></p>{% endif %}
-<h1>{{ report.title }}</h1>
+{% include "reports/_header.html" %}
 {% include "reports/_filters.html" %}
 {% if ran %}
     {% include "reports/_print_meta.html" %}

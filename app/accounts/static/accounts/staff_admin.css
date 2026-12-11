@@ -16,3 +16,8 @@ dd { margin: 0; }
 @media (max-width: 36rem) {
     .filters > div { flex: 1 0 100%; }
 }
+/* Staff accounts list (spec 08 §9.6): real name first, username below in Small. */
+.account-name { display: grid; gap: var(--space-2); }
+.account-name > :first-child { font: var(--text-body-strong); }
+.account-username { color: var(--color-text-muted); font: var(--text-small); letter-spacing: .1px; }
+.pagination-gap { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; color: var(--color-text-muted); }

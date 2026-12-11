@@ -107,7 +107,8 @@ class ReportPageTests(SimpleTestCase):
         }])
         response = self.client.post(reverse("reports:blood_pressure"), {"goal_systolic": "140", "goal_diastolic": "90"})
         self.assertContains(response, "1 patient above 140/90")
-        self.assertContains(response, "152/88 · systolic above")
+        self.assertContains(response, "sys +12")
+        self.assertNotContains(response, "dia +")
         self.assertEqual(self.client.post(reverse("reports:blood_pressure"), {"goal_systolic": "300"}).status_code, 400)
 
     def test_empty_results_explain_how_to_widen(self):
@@ -517,3 +518,12 @@ class SelectionTests(SimpleTestCase):
         self.assertEqual(selection.selected_patient(session, "RPT-6", newer)[0], 8, "a stale handle clears nothing")
         selection.forget(session, "RPT-6", newer)
         self.assertIsNone(selection.selected_patient(session, "RPT-6", newer))
+
+
+class ReportPhiNoticeTests(SimpleTestCase):
+    def test_notice_only_for_reports_that_name_patients(self):
+        from reports import service
+        from reports.templatetags.reports_nav import contains_phi
+        self.assertTrue(contains_phi(service.BLOOD_PRESSURE))
+        self.assertFalse(contains_phi(service.VISIT_VOLUME))
+        self.assertFalse(contains_phi(service.SECURITY_EVENTS))
