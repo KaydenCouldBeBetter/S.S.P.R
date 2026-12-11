@@ -26,11 +26,11 @@ def badge(tone, text, hidden_note="", icon=""):
 
 @register.inclusion_tag("staff/_error_summary.html", takes_context=True)
 def error_summary(context):
-    """List each field error from the page's forms, with a link to the field (spec 08 §4.6).
+    """List each error from the page's forms, with a link to the field (spec 08 §4.6).
 
-    Only field errors are listed: they are the "values" the heading counts. Errors about the form as a
-    whole (a wrong password, dates in the wrong order) stay where the template shows them, beside the form.
-    Only forms the view has already validated are read (`_errors` is set), so rendering never runs
+    Errors about the form as a whole ("Enter at least one measurement") are listed too, linked to the
+    form's first visible field, so a refused form always gets a summary; they also stay beside the form.
+    Hidden-field errors are left out (the template shows them beside the form). Only forms the view has already validated are read (`_errors` is set), so rendering never runs
     validation itself. Messages are the forms' own error text, which never includes search terms.
     """
     items, seen = [], set()
@@ -38,6 +38,10 @@ def error_summary(context):
         if not isinstance(value, BaseForm) or id(value) in seen or getattr(value, "_errors", None) is None:
             continue
         seen.add(id(value))
+        visible = [field for field in value if not field.is_hidden]
+        first = f"#{visible[0].id_for_label}" if visible and value.auto_id else ""
+        for error in value.non_field_errors():
+            items.append({"label": "", "text": error, "href": first})
         for field in value:
             if field.is_hidden:
                 continue

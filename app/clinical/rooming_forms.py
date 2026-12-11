@@ -111,7 +111,9 @@ class VitalsEntryForm(forms.Form):
         systolic = values["systolic_mmhg"]
         diastolic = values["diastolic_mmhg"]
         if (systolic is None) != (diastolic is None) or (systolic is not None and systolic <= diastolic):
-            raise forms.ValidationError("Enter both blood pressure values with systolic greater than diastolic.")
+            # On the systolic field, so the error summary links to the blood pressure inputs.
+            self.add_error("systolic_mmhg", "Enter both blood pressure values with systolic greater than diastolic.")
+            return values
         if all(values[name] is None for name in self.measurement_names):
             raise forms.ValidationError("Enter at least one measurement.")
         return values
@@ -130,6 +132,12 @@ class IntakeForm(forms.Form):
 
     encounter_id = forms.IntegerField(min_value=1, max_value=2_147_483_647, widget=forms.HiddenInput)
     row_version = forms.CharField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, **kwargs):
+        # Its own ids: the vitals form on the same page has an Encounter field too (id_encounter_id).
+        kwargs.setdefault("auto_id", "id_intake_%s")
+        super().__init__(*args, **kwargs)
+
     chief_complaint = ClinicalText(
         label="Chief complaint", max_length=intake.CHIEF_COMPLAINT_LIMIT, help_text="In the patient’s words",
     )

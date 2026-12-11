@@ -38,13 +38,14 @@ class FieldTemplateTests(SimpleTestCase):
 
 
 class ErrorSummaryTests(SimpleTestCase):
-    def test_lists_each_field_error_with_a_link_and_skips_form_errors(self):
+    def test_lists_field_and_form_errors_with_links(self):
         form = _VitalsForm(data={"systolic": "979"})
         form.is_valid()
         html = render("{% error_summary %}", form=form)
-        self.assertIn("1 value needs fixing before you can continue:", html)
+        self.assertIn("2 values need fixing before you can continue:", html)
         self.assertIn('<a href="#id_systolic">Systolic: ', html)
-        self.assertNotIn("Whole-form problem", html)
+        # A whole-form error links to the form's first visible field, so a refused form always has a summary.
+        self.assertIn('<a href="#id_systolic">Whole-form problem</a>', html)
         self.assertIn('id="error-summary" tabindex="-1"', html)
 
     def test_counts_values_in_the_plural(self):
