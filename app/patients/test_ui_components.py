@@ -171,6 +171,24 @@ class AllergyStateTests(SimpleTestCase):
         self.assertIn("reviewed Aug 22, 2026", known)
         self.assertNotIn("not recorded", known)
 
+    def test_review_older_than_an_allergy_change_is_not_a_confirmation(self):
+        from datetime import datetime, timedelta
+        from clinical.clinical_lists import changed_since_review
+        reviewed = datetime(2026, 12, 1, 9, 0, 0)
+        stale = {"ReviewedAtUtc": reviewed, "ReviewedBy": "Synthetic Nurse", "ChangedSinceReview": True}
+        html = self.line([], stale)
+        self.assertIn('class="badge tone-warning"', html)
+        self.assertIn("No active allergies, not confirmed", html)
+        self.assertIn("list changed after the Dec 1, 2026 review", html)
+        self.assertNotIn("No known allergies", html)
+        self.assertNotIn("tone-neutral", html)
+        # The Allergies tab works it out from the rows' last change; within a second counts as after.
+        rows = [{"LastChangedAtUtc": reviewed + timedelta(days=4)}]
+        self.assertTrue(changed_since_review(rows, reviewed))
+        self.assertTrue(changed_since_review([{"LastChangedAtUtc": reviewed}], reviewed))
+        self.assertFalse(changed_since_review([{"LastChangedAtUtc": reviewed - timedelta(days=4)}], reviewed))
+        self.assertFalse(changed_since_review([], reviewed))
+
     def test_most_severe_first_critical_for_severe_or_anaphylaxis(self):
         from patients.templatetags.sspr_ui import allergy_view
         view = allergy_view([self.allergy("Latex", "Rash", "Moderate"), self.allergy("Shellfish", "Hives", "Severe"),

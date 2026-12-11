@@ -1,7 +1,7 @@
 {% load sspr_ui %}
 {% comment %}
-Patient banner line 2 (spec 08 §6). "No known allergies" and "Allergies not recorded" never look alike,
-and neither is blank. The severity is also given in words for screen readers.
+Patient banner line 2 (spec 08 §6). "No known allergies", "No active allergies, not confirmed" and
+"Allergies not recorded" never look alike, and none is blank. The severity is also given in words for screen readers.
 {% endcomment %}
 <div class="patient-allergies-line">
 <ul class="patient-allergies" aria-label="Allergies">
@@ -18,11 +18,14 @@ and neither is blank. The severity is also given in words for screen readers.
     {% elif view.state == "no_known" %}
         <li class="badge tone-neutral"><svg aria-hidden="true"><use href="#i-check"/></svg>No known allergies</li>
         <li class="allergy-reviewed">reviewed {{ view.review.ReviewedAtUtc|date:"M j, Y" }}</li>
+    {% elif view.state == "unconfirmed" %}
+        <li class="badge tone-warning"><svg aria-hidden="true"><use href="#i-alert"/></svg>No active allergies, not confirmed</li>
+        <li class="allergy-reviewed">list changed after the {{ view.review.ReviewedAtUtc|date:"M j, Y" }} review</li>
     {% else %}
         <li class="badge tone-warning"><svg aria-hidden="true"><use href="#i-alert"/></svg>Allergies not recorded</li>
     {% endif %}
 </ul>
 {% for item in view.conflicts %}
-    <p class="allergy-conflict"><svg class="icon-sm" aria-hidden="true"><use href="#i-alert"/></svg><span>Severity conflict: {{ item.row.Allergen|lower }} recorded as {{ item.row.Reaction|lower }} but marked {{ item.row.Severity|lower }}.{% if linkable %} <a href="{% url 'patients:chart_section' handle 'allergies' %}#allergy-{{ item.row.AllergyId }}">Review {{ item.row.Allergen|lower }} allergy</a>{% endif %}</span></p>
+    <p class="allergy-conflict"><svg class="icon-sm" aria-hidden="true"><use href="#i-alert"/></svg><span>Severity conflict: {{ item.row.Allergen }} recorded as {{ item.row.Reaction|lower }} but marked {{ item.row.Severity|lower }}.{% if linkable %} <a href="{% url 'patients:chart_section' handle 'allergies' %}#allergy-{{ item.row.AllergyId }}">Review {{ item.row.Allergen }} allergy</a>{% endif %}</span></p>
 {% endfor %}
 </div>

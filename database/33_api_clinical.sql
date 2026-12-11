@@ -459,7 +459,14 @@ BEGIN
         SELECT AllergyId, Allergen, AllergenType, Reaction, Severity
         INTO #allergies FROM clinical.vw_ActiveAllergy WHERE PatientId = @PatientId;
 
-        SELECT x.ListType, x.ReviewedAtUtc, u.first_name + N' ' + u.last_name AS ReviewedBy
+        -- ChangedSinceReview: an allergy was added, edited, made inactive or marked in error at or after the
+        -- latest review, so that review no longer confirms the current list (an empty list then is not
+        -- "No known allergies"). ReviewedAtUtc keeps whole seconds, so changes within a second count as after.
+        SELECT x.ListType, x.ReviewedAtUtc, u.first_name + N' ' + u.last_name AS ReviewedBy,
+               CAST(CASE WHEN x.ListType = 'Allergy' AND EXISTS (
+                        SELECT 1 FROM clinical.Allergy AS a
+                        WHERE a.PatientId = @PatientId AND a.ValidFrom > DATEADD(second, -1, x.ReviewedAtUtc))
+                    THEN 1 ELSE 0 END AS bit) AS ChangedSinceReview
         INTO #reviews
         FROM (SELECT ListType, ReviewedAtUtc, ReviewedByStaffUserId,
                      ROW_NUMBER() OVER (PARTITION BY ListType ORDER BY ReviewedAtUtc DESC, ReviewId DESC) AS n

@@ -34,6 +34,8 @@ JS it stays open as an ordinary section. Everything here comes from the chart re
                 {% endfor %}</ul>
             {% elif allergy.state == "no_known" %}
                 <p>{% badge "neutral" "No known allergies" icon="check" %}</p>
+            {% elif allergy.state == "unconfirmed" %}
+                <p>{% badge "warning" "No active allergies, not confirmed" %}</p>
             {% else %}
                 <p>{% badge "warning" "Allergies not recorded" %}</p>
             {% endif %}

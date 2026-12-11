@@ -4,7 +4,7 @@
     <div class="section-header">
         <svg aria-hidden="true"><use href="#i-allergy"/></svg>
         <h2 id="allergies">Allergies</h2>
-        <span class="count" aria-label="{{ allergies|length }} recorded">{{ allergies|length }}</span>
+        <span class="count">{{ allergies|length }}<span class="visually-hidden"> recorded</span></span>
         {% if section == "summary" %}<a class="action" href="{% url 'patients:chart_section' handle 'allergies' %}">Manage allergies</a>{% endif %}
     </div>
     {% if allergy.state == "recorded" %}
@@ -18,6 +18,8 @@
         </ul>
     {% elif allergy.state == "no_known" %}
         <p>{% badge "neutral" "No known allergies" icon="check" %}</p>
+    {% elif allergy.state == "unconfirmed" %}
+        {% include "staff/_notice.html" with tone="warning" text="No active allergies, but the list changed after the last review. Review it with the patient before relying on it." %}
     {% else %}
         {% include "staff/_notice.html" with tone="warning" text="Allergies not recorded. Ask the patient and record allergies or ‘No known allergies’." %}
     {% endif %}

@@ -23,16 +23,25 @@ The banner's second line and the Allergies card show one of three states, worked
 | State | When | Shown as |
 |---|---|---|
 | Recorded | One or more active allergies | One badge each, most severe first; Critical if severe or anaphylaxis, else Warning. Over three: the two most severe and "+N more" |
-| No known allergies | None active, and the allergy list has a review stamp | Neutral badge with a check, "reviewed Mon D, YYYY" |
+| No known allergies | None active, and the latest review came after every allergy change | Neutral badge with a check, "reviewed Mon D, YYYY" |
+| No active allergies, not confirmed | None active, but an allergy was added, changed, made inactive or marked in error after the latest review | Warning badge, "list changed after the Mon D, YYYY review"; the tab asks for a new review |
 | Allergies not recorded | None active, and no review stamp | Warning badge; the tab asks staff to record allergies or "No known allergies" |
 
 A **severity conflict** is an anaphylaxis reaction recorded with a severity other than Severe. The banner
 then shows a warning with a link to that row on the Allergies tab (`#allergy-<id>`), where it is highlighted.
 The Medical Assistant's rooming projection has no review stamps, so an MA sees "not recorded" rather than
-"No known allergies" for a reviewed empty list: the safe direction (ask again), noted as a data gap.
+"No known allergies" for a reviewed empty list: the safe direction (ask again), noted as a data gap. On the
+Allergies tab the list read has the stamp, so the banner uses it there and agrees with the page.
+
+The summary procedure returns `ChangedSinceReview` with each review stamp: whether any allergy row (active,
+inactive or entered in error) changed at or after it, from the temporal `ValidFrom`. The Allergies tab works
+out the same thing from each row's `LastChangedAtUtc`. The stamp keeps whole seconds, so a change within a
+second of the review counts as after it (the safe direction).
 
 **Enke might ask how "No known allergies" is confirmed without a column for it.** A review of the allergy list
-with the patient that leaves it empty is the confirmation; the stamp names who reviewed it and when.
+with the patient that leaves it empty is the confirmation; the stamp names who reviewed it and when. A review
+only confirms the list it saw: if an allergy is removed or marked in error afterwards, the empty list was never
+reviewed, so it shows as not confirmed until someone reviews it again.
 
 **Enke might ask why MA gets a separate procedure.** The MA route gets
 the SQL-granted rooming projection. The note body, assessment and addenda
