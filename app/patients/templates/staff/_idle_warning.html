@@ -10,6 +10,8 @@ Without JS this never shows, and the server locks on the next request.
     <h2 id="idle-warning-title"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Are you still there?</h2>
     <p id="idle-warning-body">For privacy, S.S.P.R. will lock this screen in <span data-idle-countdown>1 minute</span> unless you choose Stay signed in. Typing doesn't count as activity. Unsaved changes are lost when it locks.</p>
     <p class="idle-deadline" hidden>Locks at <time data-idle-deadline></time></p>
+    {# Its own element: the countdown text changes every second and would overwrite it. #}
+    <p class="idle-error" data-idle-error role="alert" hidden></p>
     <div class="card-actions">
         <button type="button" data-idle-stay>Stay signed in</button>
         <form method="post" action="{% url 'session_lock' %}">

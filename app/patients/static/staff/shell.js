@@ -195,6 +195,7 @@ function ssprSkew(el) {
     var stay = dialog.querySelector("[data-idle-stay]");
     var countdown = dialog.querySelector("[data-idle-countdown]");
     var deadlineText = dialog.querySelector("[data-idle-deadline]");
+    var errorText = dialog.querySelector("[data-idle-error]");
     var csrf = dialog.querySelector("input[name=csrfmiddlewaretoken]");
     var lastActive = Number(dialog.getAttribute("data-last-active"));
     // The server's last activity in workstation time. Help and other pages that aren't activity send an
@@ -271,12 +272,16 @@ function ssprSkew(el) {
             if (response.status === 204) {
                 loadedAt = Date.now();   // the server's activity is now, even if storage is blocked
                 remember(loadedAt);
+                if (errorText) errorText.hidden = true;
                 close();
             } else {
                 lock();   // already locked or signed out on the server
             }
         }).catch(function () {
-            countdown.textContent = describe(touched() + idleMs - Date.now()) + " (couldn't reach the server; try again)";
+            if (errorText) {
+                errorText.textContent = "Couldn't reach the server. Check the connection and choose Stay signed in again.";
+                errorText.hidden = false;
+            }
         }).then(function () { stay.disabled = false; });
     });
 
