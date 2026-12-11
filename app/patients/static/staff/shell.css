@@ -346,6 +346,8 @@ tr.group-row > *, th[scope="rowgroup"] {
 .cell-stack small { color: var(--color-text-muted); }
 .cell-actions { white-space: nowrap; }
 .cell-actions > * + * { margin-left: var(--space-8); }
+/* Row disclosures are targets too: at least 24 px tall (WCAG 2.5.8). */
+.cell-actions details > summary { padding-block: 2px; }
 
 /* Definition lists */
 .summary, .facts { margin: 0 0 var(--space-16); }
