@@ -177,6 +177,12 @@ class AllergyStateTests(SimpleTestCase):
         self.assertIn("reviewed Aug 22, 2026", known)
         self.assertNotIn("not recorded", known)
 
+    def test_severity_is_shown_in_words_not_only_by_colour(self):
+        # WCAG 1.4.1 (sweep CC-01): red and amber badges must also differ in visible text.
+        html = self.line([self.allergy("Penicillin", "Hives", "Severe"), self.allergy("Latex", "Rash", "Mild", 2)])
+        self.assertIn("Penicillin · hives · severe", html)
+        self.assertIn("Latex · rash · mild", html)
+
     def test_review_older_than_an_allergy_change_is_not_a_confirmation(self):
         from datetime import datetime, timedelta
         from clinical.clinical_lists import changed_since_review

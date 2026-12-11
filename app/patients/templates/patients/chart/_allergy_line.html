@@ -1,7 +1,8 @@
 {% load sspr_ui %}
 {% comment %}
 Patient banner line 2 (spec 08 §6). "No known allergies", "No active allergies, not confirmed" and
-"Allergies not recorded" never look alike, and none is blank. The severity is also given in words for screen readers.
+"Allergies not recorded" never look alike, and none is blank. The severity is shown in words as well as by
+colour (WCAG 1.4.1).
 {% endcomment %}
 <div class="patient-allergies-line">
 <ul class="patient-allergies" aria-label="Allergies">
@@ -9,7 +10,7 @@ Patient banner line 2 (spec 08 §6). "No known allergies", "No active allergies,
     {% if view.state == "recorded" %}
         {% for item in view.shown %}
             <li class="badge {% if item.critical %}tone-critical{% else %}tone-warning{% endif %}">
-                <svg aria-hidden="true"><use href="#i-alert"/></svg>{{ item.row.Allergen }}{% if item.row.Reaction %} · {{ item.row.Reaction|lower }}{% endif %}{% if item.row.Severity %}<span class="visually-hidden">, {{ item.row.Severity|lower }}</span>{% endif %}
+                <svg aria-hidden="true"><use href="#i-alert"/></svg>{{ item.row.Allergen }}{% if item.row.Reaction %} · {{ item.row.Reaction|lower }}{% endif %}{% if item.row.Severity %} · {{ item.row.Severity|lower }}{% endif %}
             </li>
         {% endfor %}
         {% if view.more %}
