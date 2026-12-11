@@ -102,6 +102,13 @@ h3 { margin: var(--space-16) 0 var(--space-4); font: var(--text-body-strong); }
 }
 .skip:focus, .skip-link:focus { transform: none; }
 
+/* [hidden] always hides, even where a rule below sets display (main, .patient-banner). */
+[hidden] { display: none !important; }
+/* Lock and emergency end (shell.js ssprConceal): patient data goes before the page navigates. */
+.sspr-concealed body > :not(.appbar):not(#idle-warning):not(.concealed-note) { display: none !important; }
+.concealed-note { margin: var(--space-24) var(--gutter); }
+.sspr-concealed .appbar-search { visibility: hidden; }
+
 /* Page frame */
 main {
     display: block; width: 100%; max-width: none; margin: 0;
