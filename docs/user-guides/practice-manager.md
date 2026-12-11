@@ -20,5 +20,5 @@ Sign-in and locking: [for everyone](README.md). You start on **Reports**.
 **Practice settings.** **Settings** holds the practice name, time zone, office hours, blood pressure goal and
 follow-up interval. The page lists recent changes.
 
-You also keep the emergency-access log and declare downtime; see the
-[security plan](../security-recovery-plan.md).
+You also review each emergency access, keep the paper log used when the emergency page can't be used, and
+declare downtime; see the [security plan](../security-recovery-plan.md).

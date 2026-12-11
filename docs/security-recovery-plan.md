@@ -174,13 +174,23 @@ ALGORITHM = AES_256;`, and run the script again.
 
 ## 6. Emergency-access procedure (NFR-14, 164.312(a)(2)(ii))
 
-The database has break-glass procedures and the reports show their use, but there is **no break-glass
-screen** (US-20). Until there is one, a nurse or medical assistant who urgently needs more of a chart than
-their role shows does this:
+A nurse or medical assistant who urgently needs more of a chart than their role shows uses the emergency
+(break-glass) page (US-20, [details](break-glass.md)):
+
+1. Select **Emergency access** in the top bar, find the patient and select **Continue to reason**.
+2. Check the name and date of birth, give a reason of at least 10 characters and select
+   **Start emergency access**. A read-only view of that patient's chart opens, recorded under your own name.
+3. When the emergency ends, select **End emergency access**. Otherwise access ends after 4 hours or at
+   sign-out.
+4. The Practice Manager reviews each use within one business day: **Security events** shows the start and
+   reason, and **Who opened a patient's record** also shows each chart view.
+
+**Fallback, only if the emergency page can't be used** (if the application or database is down, see
+section 7):
 
 1. Ask any signed-in Provider to open the chart. The view is recorded under the Provider's name.
 2. If no Provider is available, ask the Practice Manager to create the printable patient record
-   (**Reports**, patient record export). The export is recorded with the patient.
+   (**Reports**, **Export a patient's record**). The export is recorded with the patient.
 3. Write in the emergency-access log (paper, kept by the Practice Manager): date and time, who needed it,
    who opened it, patient MRN, reason.
 4. Shred the printout when the emergency ends.

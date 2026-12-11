@@ -19,5 +19,5 @@ before saving again.
 **Allergies**, select **Flag a difference**, say what the patient reports and select **Send flag**. A nurse
 or provider resolves it.
 
-**You cannot** read visit notes. For urgent need, follow the emergency-access procedure in the
-[security plan](../security-recovery-plan.md).
+**You cannot** read visit notes. For urgent need, select **Emergency access** in the top bar and follow the
+emergency-access procedure in the [security plan](../security-recovery-plan.md).

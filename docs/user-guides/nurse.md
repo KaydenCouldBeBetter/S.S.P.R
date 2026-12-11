@@ -18,5 +18,8 @@ flag does not change the list; update the list too.
 
 **Visits and problems** are read-only for you.
 
+**Urgent need** for more than your chart shows: select **Emergency access** in the top bar and follow the
+emergency-access procedure in the [security plan](../security-recovery-plan.md).
+
 **Reports.** **Follow-up due** and **Blood pressure above goal**. Select a patient name to open the chart,
 or **Print this list**.
