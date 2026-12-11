@@ -234,6 +234,7 @@ function ssprSkew(el) {
 
     function open(deadline) {
         returnFocus = document.activeElement;
+        if (errorText) errorText.hidden = true;   // an error from an earlier warning no longer applies
         if (deadlineText) {
             deadlineText.textContent = new Date(deadline).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
             deadlineText.parentNode.hidden = false;
