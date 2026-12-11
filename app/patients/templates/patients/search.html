@@ -1,58 +1,49 @@
 {% extends "staff/base.html" %}
-{% block title %}Patient search{% endblock %}
+{% load sspr_ui %}
+{% block title %}Find a patient{% endblock %}
 {% block content %}
-        <div class="search-column">
-        <h1>Patient search</h1>
-        <p>Enter at least two characters of the last name, a date of birth, or a phone number.</p>
-        <div class="panel">
-        <form method="post" action="{% url 'patients:search' %}" autocomplete="off">
-            {% csrf_token %}
-            <div class="fields stacked">{{ form.as_div }}</div>
-            <div class="btn-row"><button class="btn" type="submit">Search</button></div>
-        </form>
+        <div class="page-header">
+            <div>
+                <h1>Find a patient</h1>
+                <p class="page-subtitle">Search by last name with date of birth or phone. Search terms are never logged.</p>
+            </div>
         </div>
-        </div>
+        {% url 'patients:search' as search_url %}
+        {% include "patients/search/_filters.html" with action=search_url %}
         {% if error %}
-            <p role="alert">{{ error }}</p>
+            {% include "staff/_notice.html" with tone="critical" role="alert" text=error %}
         {% endif %}
         {% if results is not None %}
-            <h2>Search results</h2>
+            {% include "patients/search/_heading.html" %}
             {% if results %}
-                {% if results|length == 50 %}
-                    <p>Showing up to 50 matches. Add another search field to narrow the results.</p>
-                {% endif %}
-                <div class="table-scroll"><table class="stack">
+                <div class="table"><table class="stack">
                     <caption class="visually-hidden">Matching patients</caption>
                     <thead>
                         <tr>
-                            <th scope="col">Name</th>
+                            <th scope="col">Patient</th>
                             <th scope="col">Date of birth</th>
                             <th scope="col">Phone</th>
-                            {% if can_open_front_desk %}<th scope="col">Action</th>{% endif %}
+                            {% if can_open_rooming or can_open_front_desk %}<th scope="col"><span class="visually-hidden">Action</span></th>{% endif %}
                         </tr>
                     </thead>
                     <tbody>
                         {% for patient in results %}
                             <tr>
+                                <th scope="row" data-label="Patient">{% include "patients/search/_name.html" %}</th>
+                                <td data-label="Date of birth">{{ patient.DateOfBirth|date:"M j, Y" }} ({{ patient.DateOfBirth|age_years }} y)</td>
+                                <td data-label="Phone">{{ patient.Phone|phone_display }}</td>
                                 {% if can_open_rooming %}
-                                    <td data-label="Name">
+                                    <td class="cell-actions">
                                         <form method="post" action="{% url 'patients:open_chart' %}">
                                             {% csrf_token %}
-                                            <button name="patient_id" value="{{ patient.PatientId }}">
-                                                {{ patient.FirstName }} {% if patient.MiddleName %}{{ patient.MiddleName }} {% endif %}{{ patient.LastName }}
-                                            </button>
+                                            <button class="secondary" name="patient_id" value="{{ patient.PatientId }}" aria-label="Open chart for {{ patient.FirstName }} {{ patient.LastName }}">Open chart</button>
                                         </form>
                                     </td>
-                                {% else %}
-                                    <td data-label="Name">{{ patient.FirstName }} {% if patient.MiddleName %}{{ patient.MiddleName }} {% endif %}{{ patient.LastName }}</td>
-                                {% endif %}
-                                <td data-label="Date of birth">{{ patient.DateOfBirth|date:"Y-m-d" }}</td>
-                                <td data-label="Phone">{{ patient.Phone }}</td>
-                                {% if can_open_front_desk %}
+                                {% elif can_open_front_desk %}
                                     <td class="cell-actions">
                                         <form method="post" action="{% url 'patients:open_front_desk' %}">
                                             {% csrf_token %}
-                                            <button name="patient_id" value="{{ patient.PatientId }}" aria-label="Open check-in for {{ patient.FirstName }} {{ patient.LastName }}">Open check-in</button>
+                                            <button class="secondary" name="patient_id" value="{{ patient.PatientId }}" aria-label="Open check-in for {{ patient.FirstName }} {{ patient.LastName }}">Open check-in</button>
                                         </form>
                                     </td>
                                 {% endif %}
@@ -60,6 +51,7 @@
                         {% endfor %}
                     </tbody>
                 </table></div>
+                <p class="muted">Can't find them? Check the spelling or try date of birth alone.{% if request.user.role_code == "FrontDesk" %} <a href="{% url 'patients:register' %}">Register a patient</a>{% else %} New patients are registered by Front Desk.{% endif %}</p>
             {% else %}
                 <div class="card-empty"><svg aria-hidden="true"><use href="#i-search"/></svg><p>No patients match. Check the spelling or try date of birth alone.</p>{% if request.user.role_code == "FrontDesk" %}<a class="btn secondary" href="{% url 'patients:register' %}">Register a patient</a>{% endif %}</div>
             {% endif %}

@@ -1,0 +1,8 @@
+{% load sspr_ui %}{% has_similar_names results as similar %}
+{% with count=results|length term=form.cleaned_data.last_name_prefix %}
+<div class="results-heading">
+    <h2><span class="visually-hidden">Search results: </span>{{ count }} patient{{ count|pluralize }} match{{ count|pluralize:"es," }}{% if term %} ‘{{ term }}’{% else %} your search{% endif %}</h2>
+    {% if similar %}{% badge "warning" "Similar names — confirm date of birth" %}{% endif %}
+</div>
+{% if count == 50 %}{% include "staff/_notice.html" with tone="info" text="Showing the first 50 matches. Add another search field to narrow the results." %}{% endif %}
+{% endwith %}

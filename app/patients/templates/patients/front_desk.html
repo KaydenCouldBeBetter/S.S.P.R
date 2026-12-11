@@ -1,71 +1,102 @@
 {% extends "staff/base.html" %}
-{% load static %}
-{% block title %}Patient check-in{% endblock %}
+{% load static sspr_ui %}
+{% block title %}Check in{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'patients/front_desk.css' %}">{% endblock %}
+{# Front Desk sees no clinical data (minimum necessary): the banner has no allergy line. #}
+{% block banner %}{% include "patients/chart/_patient_banner.html" with allergies=None %}{% endblock %}
 {% block content %}
-    <header class="patient-heading">
-        <h1>{{ patient.FirstName }} {% if patient.MiddleName %}{{ patient.MiddleName }} {% endif %}{{ patient.LastName }}</h1>
-        <p>Date of birth <time datetime="{{ patient.DateOfBirth|date:'Y-m-d' }}">{{ patient.DateOfBirth|date:"F j, Y" }}</time></p>
-        {% if patient.IsActive %}
-            <p><a class="btn secondary" href="{% url 'patients:correct_identity' handle %}">Correct date of birth or sex</a></p>
-        {% else %}
-            <p>Inactive patient</p>
-        {% endif %}
-    </header>
-    <div class="workspace">
+    <div class="page-header">
         <div>
-            <section aria-labelledby="contact-heading">
-                <h2 id="contact-heading">Contact information</h2>
-                <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="contact">
-                    {{ contact.as_div }}
-                    <button type="submit">Save contact</button>
-                </form>
-            </section>
-            <section aria-labelledby="check-in-heading">
-                <h2 id="check-in-heading">Check in</h2>
-                {% if not check_in_available %}
-                    <p>{% if not patient.IsActive %}An inactive patient cannot be checked in.{% else %}No active providers are available.{% endif %}</p>
-                {% endif %}
-                <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="check_in">
-                    {{ check_in.as_div }}
-                    <button type="submit"{% if not check_in_available %} disabled{% endif %}>Check in patient</button>
-                </form>
-                {% if has_cancellable_check_ins %}
-                    <p><a class="btn danger" href="{% url 'patients:cancel_check_in' handle %}">Cancel check-in</a></p>
-                {% endif %}
-            </section>
+            <h2>Check in</h2>
+            <p class="page-subtitle">Confirm who the patient is, then add them to a provider's queue.</p>
         </div>
-        <section aria-labelledby="insurance-heading">
-            <h2 id="insurance-heading">Insurance</h2>
-            {% if not has_active_insurance %}
-                <p class="insurance-warning"><svg aria-hidden="true" focusable="false"><use href="#i-alert"/></svg><strong>{% if policies %}No active insurance on file.{% else %}No insurance on file.{% endif %}</strong></p>
+        <span class="spacer"></span>
+        <a href="{% url 'patients:search' %}">Back to patient search</a>
+    </div>
+    {% if not patient.IsActive %}
+        {% include "staff/_notice.html" with tone="warning" text="Inactive patient. An inactive patient cannot be checked in." %}
+    {% endif %}
+    <div class="desk-grid">
+        <section class="card" aria-labelledby="check-in-heading">
+            <div class="section-header"><svg aria-hidden="true"><use href="#i-user"/></svg><h2 id="check-in-heading">Confirm identity</h2></div>
+            <p>Ask the patient to say their full name and date of birth. Match them to the banner above.</p>
+            {% if patient.IsActive %}
+                <p class="muted">If they don't match, <a href="{% url 'patients:correct_identity' handle %}">correct date of birth or sex</a> before checking in.</p>
             {% endif %}
-            {% for policy_key, policy in policies %}
-                <details{% if policy.is_bound %} open{% endif %}>
-                    <summary>{{ policy.initial.member_id }}{% if not policy.initial.is_active %} (inactive){% endif %}</summary>
+            {% if patient.IsActive and not check_in_available %}
+                {% include "staff/_notice.html" with tone="warning" text="No active providers are available." %}
+            {% endif %}
+            <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off" class="check-in-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="check_in">
+                {{ check_in.non_field_errors }}
+                {% for field in check_in %}{{ field.as_field_group }}{% endfor %}
+                <div class="card-actions">
+                    <button type="submit"{% if not check_in_available %} disabled{% endif %}><svg aria-hidden="true"><use href="#i-check"/></svg>Check in</button>
+                    <p class="muted">Adds the patient to the provider's queue with the time.</p>
+                </div>
+            </form>
+            {% if has_cancellable_check_ins %}
+                <p><a class="btn danger" href="{% url 'patients:cancel_check_in' handle %}">Cancel check-in</a></p>
+            {% endif %}
+        </section>
+        <div class="desk-side">
+            <section class="card" aria-labelledby="contact-heading">
+                <div class="section-header"><svg aria-hidden="true"><use href="#i-user"/></svg><h2 id="contact-heading">Contact details</h2></div>
+                <dl class="facts">
+                    <div><dt>Phone</dt><dd>{{ patient.Phone|phone_display|default:"Not recorded" }}</dd></div>
+                    <div><dt>Address</dt><dd>{{ patient.AddressLine1 }}{% if patient.AddressLine2 %}, {{ patient.AddressLine2 }}{% endif %}<br>{{ patient.City }}, {{ patient.StateCode }} {{ patient.PostalCode }}</dd></div>
+                </dl>
+                <details{% if contact.is_bound %} open{% endif %}>
+                    <summary>Update contact</summary>
+                    <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="contact">
+                        {{ contact.non_field_errors }}
+                        {% for field in contact.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+                        {% for field in contact.visible_fields %}{{ field.as_field_group }}{% endfor %}
+                        <button type="submit">Save contact</button>
+                    </form>
+                </details>
+            </section>
+            <section class="card" aria-labelledby="insurance-heading">
+                <div class="section-header"><svg aria-hidden="true"><use href="#i-shield"/></svg><h2 id="insurance-heading">Insurance</h2></div>
+                {% if not has_active_insurance %}
+                    {% if policies %}{% include "staff/_notice.html" with tone="warning" text="No active insurance on file." %}{% else %}{% include "staff/_notice.html" with tone="warning" text="No insurance on file." %}{% endif %}
+                {% endif %}
+                {% for policy_key, policy, row in policies %}
+                    <div class="policy">
+                        <dl class="facts">
+                            <div><dt>Plan</dt><dd>{{ row.PayerName }} {% if row.IsActive %}{% badge "success" "Active" %}{% else %}{% badge "neutral" "Inactive" %}{% endif %}</dd></div>
+                            <div><dt>Member ID</dt><dd>{{ row.MemberId|masked_id }}</dd></div>
+                        </dl>
+                        <details{% if policy.is_bound %} open{% endif %}>
+                            <summary>Update insurance<span class="visually-hidden"> ending {{ row.MemberId|slice:"-4:" }}</span></summary>
+                            <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="insurance">
+                                <input type="hidden" name="policy" value="{{ policy_key }}">
+                                {{ policy.non_field_errors }}
+                                {% for field in policy.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+                        {% for field in policy.visible_fields %}{{ field.as_field_group }}{% endfor %}
+                                <button type="submit">Save policy</button>
+                            </form>
+                        </details>
+                    </div>
+                {% endfor %}
+                <details{% if new_policy.is_bound or not has_active_insurance %} open{% endif %}>
+                    <summary>Add insurance</summary>
                     <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="insurance">
-                        <input type="hidden" name="policy" value="{{ policy_key }}">
-                        {{ policy.as_div }}
-                        <button type="submit">Save policy</button>
+                        <input type="hidden" name="policy" value="new">
+                        {{ new_policy.non_field_errors }}
+                        {% for field in new_policy.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+                        {% for field in new_policy.visible_fields %}{{ field.as_field_group }}{% endfor %}
+                        <button type="submit">Add policy</button>
                     </form>
                 </details>
-            {% endfor %}
-            <details{% if new_policy.is_bound or not has_active_insurance %} open{% endif %}>
-                <summary>Add insurance</summary>
-                <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="insurance">
-                    <input type="hidden" name="policy" value="new">
-                    {{ new_policy.as_div }}
-                    <button type="submit">Add policy</button>
-                </form>
-            </details>
-        </section>
+            </section>
+        </div>
     </div>
 {% endblock %}

@@ -19,6 +19,9 @@ class ReadingWarning:
     label: str
     severity: str
     requires_confirmation: bool = True
+    # Display only (spec 08 §9.4, 06b): the row the warning belongs to and the one-word badge beside it.
+    measure: str = ""
+    word: str = "Check"
 
 
 def reading_warnings(values, *, adult):
@@ -29,23 +32,38 @@ def reading_warnings(values, *, adult):
     if values["pregnancy_context"] == PREGNANT:
         if systolic is not None:
             if systolic >= 160 or diastolic >= 110:
-                warnings.append(ReadingWarning("Severe-range blood pressure in pregnancy", "severe"))
+                warnings.append(ReadingWarning(
+                    "Severe-range blood pressure in pregnancy", "severe", measure="bp", word="High",
+                ))
             elif systolic >= 140 or diastolic >= 90:
-                warnings.append(ReadingWarning("High blood pressure in pregnancy", "warning"))
+                warnings.append(ReadingWarning(
+                    "High blood pressure in pregnancy", "warning", measure="bp", word="High",
+                ))
             elif systolic < 90:
-                warnings.append(ReadingWarning("Systolic blood pressure below the maternal warning limit", "warning"))
+                warnings.append(ReadingWarning(
+                    "Systolic blood pressure below the maternal warning limit", "warning", measure="bp", word="Low",
+                ))
         pulse = values["pulse_bpm"]
         if pulse is not None and (pulse < 50 or pulse > 120):
-            warnings.append(ReadingWarning("Pulse outside the maternal warning limits", "warning"))
+            warnings.append(ReadingWarning(
+                "Pulse outside the maternal warning limits", "warning",
+                measure="pulse", word="Low" if pulse < 50 else "High",
+            ))
         temperature = values["temp_f"]
         if temperature is not None and temperature >= Decimal("100.4"):
-            warnings.append(ReadingWarning("Temperature at or above the maternal fever threshold", "warning"))
+            warnings.append(ReadingWarning(
+                "Temperature at or above the maternal fever threshold", "warning", measure="temp", word="High",
+            ))
         saturation = values["spo2_pct"]
         if saturation is not None:
             if not values["room_air_at_sea_level"]:
-                warnings.append(ReadingWarning("Oxygen saturation threshold not assessed", "notice", False))
+                warnings.append(ReadingWarning(
+                    "Oxygen saturation threshold not assessed", "notice", False, measure="spo2",
+                ))
             elif saturation < 95:
-                warnings.append(ReadingWarning("Oxygen saturation below the maternal warning limit", "warning"))
+                warnings.append(ReadingWarning(
+                    "Oxygen saturation below the maternal warning limit", "warning", measure="spo2", word="Low",
+                ))
     elif systolic is not None:
         flag = high_blood_pressure_flag(
             systolic, diastolic, nonpregnant_adult=adult and values["pregnancy_context"] == NONPREGNANT,
@@ -57,7 +75,10 @@ def reading_warnings(values, *, adult):
             elif flag == BloodPressureFlag.STAGE_2:
                 severity = "warning"
             label = "Blood pressure category not assessed" if flag == BloodPressureFlag.NOT_ASSESSED else flag.label
-            warnings.append(ReadingWarning(label, severity, flag.requires_confirmation))
+            warnings.append(ReadingWarning(
+                label, severity, flag.requires_confirmation, measure="bp",
+                word="Check" if flag == BloodPressureFlag.NOT_ASSESSED else "High",
+            ))
     return warnings
 
 

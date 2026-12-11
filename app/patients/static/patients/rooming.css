@@ -1,14 +1,36 @@
-/* Vitals entry (rooming). Page layout only: type, colours, buttons, fields and tables come from staff/shell.css. */
-.rooming .patient {
-    margin: 0 0 var(--space-16); padding: var(--space-12) var(--space-16);
-    background: var(--color-bg-selected); border-bottom: 2px solid var(--color-border-selected);
+/* Vitals inside the chart (spec 08 §9.4). Page layout only: type, colours, buttons, fields and tables come
+   from staff/shell.css, and the banner, tabs, page header and sign bar from patients/chart.css. */
+.rooming h2#vitals-history { margin-top: var(--space-24); }
+
+/* 06a entry: rows of measures that wrap; each input carries its unit inside the box. */
+.rooming .vitals-form { gap: var(--space-16); margin-bottom: var(--space-16); }
+.rooming .vitals-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-16); }
+.rooming .measure { flex: 0 1 12rem; min-width: 0; }
+.rooming .input-unit { position: relative; width: 100%; }
+.rooming .input-unit > input { width: 100%; }
+.rooming .input-unit > input, .rooming .input-unit > input:focus-visible, .rooming .input-unit > input[aria-invalid="true"] { padding-right: 5.25rem; }
+.rooming .input-unit .unit {
+    position: absolute; top: 50%; right: var(--space-12); transform: translateY(-50%);
+    color: var(--color-text-muted); font: var(--text-small); pointer-events: none;
 }
-.rooming .patient h1, .rooming .patient p { margin: var(--space-4) 0; }
-.rooming fieldset { margin: var(--space-16) 0; padding: var(--space-12); border: 1px solid var(--color-border-control); border-radius: var(--radius-md); }
-.rooming legend { padding: 0 var(--space-4); font: var(--text-body-strong); }
-.rooming label { display: block; }
-.rooming .grid { display: grid; gap: var(--space-16); grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); margin: var(--space-16) 0; }
-.rooming .grid input, .rooming .grid select { width: 100%; }
+.rooming .bp-group { flex: 0 1 auto; }
+.rooming .bp-group > legend { margin-bottom: var(--space-4); }
+.rooming .bp-pair { display: flex; align-items: flex-end; gap: var(--space-8); }
+.rooming .bp-pair .measure { flex: 0 1 7.5rem; }
+.rooming .bp-pair label { font: var(--text-small); color: var(--color-text-secondary); }
+.rooming .bp-pair .input-unit > input { padding-right: 3.5rem; }
+.rooming .bp-slash { padding-bottom: var(--space-8); color: var(--color-text-muted); }
+.rooming .vitals-context { display: grid; gap: var(--space-12); }
+.rooming .vitals-form > .field select { width: min(100%, 34rem); }
+.rooming .vitals-context select { width: min(100%, 26rem); }
+.rooming .vitals-form .sign-bar { padding: 0; border: 0; background: none; }
+
+/* 06b check step: the reading, then its warning word. */
+.rooming .check-table { max-width: 58rem; margin-bottom: var(--space-16); }
+.rooming .check-today { margin-right: var(--space-4); font: var(--text-body-strong); }
+.rooming .muted-cell { color: var(--color-text-secondary); }
+
+/* Intake (shown above the vitals form). */
 .rooming .intake-form { max-width: 56rem; margin-bottom: var(--space-20); }
 .rooming .intake-form > div { margin-block: var(--space-12); }
 .rooming .intake-form textarea { width: 100%; }
@@ -16,10 +38,7 @@
 .rooming .intake-form .helptext { color: var(--color-text-muted); font: var(--text-small); }
 .rooming .intake-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: var(--space-16); overflow-wrap: anywhere; }
 .rooming .intake-encounters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-12); }
-/* Reading-check notices: info, warning and severe, each with a coloured left edge. */
 .rooming .alert { margin: var(--space-8) 0; padding: var(--space-8) var(--space-12); border: 1px solid; border-left-width: 4px; border-radius: var(--radius-md); }
-.rooming .alert.notice { color: var(--color-status-info-fg); background: var(--color-status-info-bg); border-color: var(--color-status-info-border); }
 .rooming .alert.warning { color: var(--color-status-warning-fg); background: var(--color-status-warning-bg); border-color: var(--color-status-warning-border); }
-.rooming .alert.severe { color: var(--color-status-critical-fg); background: var(--color-status-critical-bg); border-color: var(--color-status-critical-border); }
-.rooming .scroll { overflow-x: auto; }
 .rooming details form { display: grid; gap: var(--space-8); margin-top: var(--space-8); }
+.rooming legend { padding: 0; }

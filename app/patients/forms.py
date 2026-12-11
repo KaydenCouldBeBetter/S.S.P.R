@@ -1,10 +1,15 @@
+import re
+
 from django import forms
-from django.core.validators import RegexValidator
+
+# ASCII digits with the usual separators, optionally led by +1. re.ASCII keeps \d and \s to ASCII.
+_PHONE_SHAPE = re.compile(r"(\+1[\s.-]?)?[0-9\s().-]+", re.ASCII)
 
 
 class PatientSearchForm(forms.Form):
     last_name_prefix = forms.CharField(
-        label="Start of last name", required=False, max_length=60, empty_value=None
+        label="Last name starts with", required=False, max_length=60, empty_value=None,
+        help_text="At least 2 letters",
     )
     date_of_birth = forms.DateField(
         label="Date of birth",
@@ -13,13 +18,12 @@ class PatientSearchForm(forms.Form):
         widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
     )
     phone = forms.CharField(
-        label="Phone number",
+        label="Phone",
         required=False,
         empty_value=None,
-        max_length=10,
-        help_text="Enter 10 digits.",
-        widget=forms.TextInput(attrs={"type": "tel", "inputmode": "numeric"}),
-        validators=[RegexValidator(r"\A[0-9]{10}\Z", "Enter a 10-digit phone number.")],
+        max_length=20,
+        help_text="Any format, 10 digits",
+        widget=forms.TextInput(attrs={"type": "tel", "autocomplete": "off"}),
     )
 
     def clean_last_name_prefix(self):
@@ -28,6 +32,24 @@ class PatientSearchForm(forms.Form):
         if prefix and len(prefix.encode("utf-16-le")) > 120:
             raise forms.ValidationError("The last name prefix is too long.")
         return prefix
+
+    def clean_phone(self):
+        """Accept the usual ways a phone number is written and pass only the 10 digits on.
+
+        Only ASCII digits, spaces, brackets, dots, dashes and a leading "+1" are accepted, so look-alike
+        digits from other scripts are refused rather than silently converted.
+        """
+        phone = self.cleaned_data["phone"]
+        if phone is None:
+            return None
+        if not _PHONE_SHAPE.fullmatch(phone):
+            raise forms.ValidationError("Enter a 10-digit phone number.")
+        digits = re.sub(r"[^0-9]", "", phone)
+        if len(digits) == 11 and digits.startswith("1"):
+            digits = digits[1:]
+        if len(digits) != 10:
+            raise forms.ValidationError("Enter a 10-digit phone number.")
+        return digits
 
     def clean(self):
         cleaned = super().clean()

@@ -6,6 +6,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
@@ -115,7 +116,7 @@ def front_desk_workspace(request, handle):
         return _response("Select the patient again from search.", 404)
 
     try:
-        patient = desk.get_patient(request.user, patient_id=patient_id)
+        patient = desk.get_patient(request.user, patient_id=patient_id, include_identity=True)
         check_ins = desk.list_cancellable_check_ins(request.user, patient_id=patient_id)
         if data is not None and action not in _OPERATIONS:
             return _response("Choose a Front Desk action.", 400)
@@ -168,12 +169,16 @@ def front_desk_workspace(request, handle):
     except desk.FrontDeskUnavailable:
         return _response("The Front Desk workspace is temporarily unavailable.", 503)
 
+    today = timezone.localdate()
+    dob = patient["DateOfBirth"]
     return render(request, "patients/front_desk.html", {
         "patient": patient,
+        "age": today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day)),
         "handle": handle,
         "has_cancellable_check_ins": bool(check_ins),
         "contact": contact,
-        "policies": policy_forms.items(),
+        # Each policy's form with its row, so the card can show the payer name and a masked member ID.
+        "policies": [(str(row["InsuranceId"]), policy_forms[str(row["InsuranceId"])], row) for row in policies],
         "new_policy": new_policy,
         "has_active_insurance": any(policy["IsActive"] for policy in policies),
         "check_in": check_in,

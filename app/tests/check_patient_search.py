@@ -110,7 +110,7 @@ def verify_search(role, expected_status, expected_audit):
     if expected_status == 200:
         table_body = response.content.partition(b"<tbody>")[2].partition(b"</tbody>")[0]
         check(
-            escape(last_name).encode() in table_body and table_body.count(b"<tr>") == match_count,
+            escape(last_name.upper()).encode() in table_body and table_body.count(b"<tr>") == match_count,
             "renders the seeded patient and all returned rows for Front Desk",
         )
     else:

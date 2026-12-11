@@ -15,7 +15,7 @@
                     <li><a href="{% url 'patients:chart_section' handle tab %}"{% if section == tab %} aria-current="page"{% endif %}>{{ label }}</a></li>
                 {% endif %}
             {% endfor %}
-            <li><a href="{% url 'patients:rooming' handle %}">Vitals</a></li>
+            <li><a href="{% url 'patients:rooming' handle %}"{% if section == "vitals" %} aria-current="page"{% endif %}>Vitals</a></li>
             {% if not is_ma %}<li><a href="{% url 'patients:chart_amendments' handle %}"{% if page == "patients:chart_amendments" %} aria-current="page"{% endif %}>Amendments</a></li>{% endif %}
         </ul>
     </nav>
