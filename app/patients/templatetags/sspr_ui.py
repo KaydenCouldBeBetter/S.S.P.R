@@ -143,7 +143,7 @@ def allergy_view(allergies, review=None):
     shown = items if len(items) <= BANNER_ALLERGY_LIMIT else items[:2]
     if items:
         state = "recorded"
-    elif review and not review.get("ChangedSinceReview"):
+    elif review and review.get("ChangedSinceReview") is False:   # fails safe: a missing flag isn't "confirmed"
         state = "no_known"
     elif review:
         state = "unconfirmed"
