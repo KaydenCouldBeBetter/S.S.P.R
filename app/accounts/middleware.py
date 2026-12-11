@@ -36,7 +36,7 @@ def session_is_locked(request):
 
 
 
-def _forced_sign_out(request, reason):
+def forced_sign_out(request, reason):
     """End the session for the server's own reasons, recorded like any sign-out (no patient data).
 
     The sign-out never waits on the audit: if the row can't be written, the failure is logged and the
@@ -63,7 +63,7 @@ class StaffMfaMiddleware(MiddlewareMixin):
         totp_id = enrolled_totp_id(request.user)
         if request.session.get(SESSION_TOTP_ID) != totp_id:
             # A different session changed enrollment. Start a fresh sign-in.
-            _forced_sign_out(request, "EnrollmentChanged")
+            forced_sign_out(request, "EnrollmentChanged")
             return redirect("account_login")
 
         now = time.time()
@@ -71,7 +71,7 @@ class StaffMfaMiddleware(MiddlewareMixin):
         last_active = request.session.get(SESSION_LAST_ACTIVE)
         if (not _valid_timestamp(started, now) or not _valid_timestamp(last_active, now)
                 or now - started >= settings.STAFF_SESSION_MAX_SECONDS):
-            _forced_sign_out(request, "SessionLimit")
+            forced_sign_out(request, "SessionLimit")
             return redirect("account_login")
 
         # Locked by idle time on the server, or by the Lock button (spec 08 §9.1).
@@ -79,7 +79,7 @@ class StaffMfaMiddleware(MiddlewareMixin):
         if idle_locked:
             if totp_id is None:
                 # Password-only sessions cannot unlock. Restart enrollment or first sign-in.
-                _forced_sign_out(request, "IdleWithoutMfa")
+                forced_sign_out(request, "IdleWithoutMfa")
                 return redirect("account_login")
             if view_name == SESSION_LOCK_VIEW:
                 return None

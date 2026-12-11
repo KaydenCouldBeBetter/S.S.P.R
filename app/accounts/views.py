@@ -9,7 +9,6 @@ from allauth.mfa.base.views import AuthenticateView
 from allauth.mfa.models import Authenticator
 from allauth.mfa.totp.views import ActivateTOTPView
 from django.conf import settings
-from django.contrib.auth import logout
 from django.core.exceptions import ValidationError
 from django.contrib.auth.hashers import check_password
 from django.db import Error, transaction
@@ -29,6 +28,7 @@ from .audit import (
     require_security_event,
 )
 from .forms import StaffChangePasswordForm
+from .middleware import forced_sign_out
 from .models import StaffUser
 
 
@@ -104,7 +104,7 @@ class AuditedPasswordChangeView(PasswordChangeView):
             # The lock keeps a concurrent disable or password change from being overwritten.
             user = StaffUser.objects.select_for_update().get(pk=request.user.pk)
             if not user.is_active:
-                logout(request)
+                forced_sign_out(request, "AccountDisabled")
                 return redirect("account_login")
             if not check_password(form.cleaned_data["oldpassword"], user.password):
                 # Another session changed the password after this form was checked.
@@ -195,7 +195,7 @@ class SessionLockView(View):
 
         now = time.time()
         if now - request.session[SESSION_STARTED_AT] >= settings.STAFF_SESSION_MAX_SECONDS:
-            logout(request)
+            forced_sign_out(request, "SessionLimit")
             return redirect("account_login")
         require_security_event(request, "SignIn", "Success", user=user, object_type="SessionUnlock")
         request.session.cycle_key()
