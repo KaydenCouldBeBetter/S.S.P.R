@@ -1,7 +1,9 @@
 # Practice settings (US-30)
 
 Practice Manager can view and save the seven seeded settings in
-`app.PracticeSetting`. The practice name is editable and the application
+`app.PracticeSetting`. No other role can read or save them. System Admin has no read access either, by
+Kayden's decision on Dec 11, 2026: the settings are clinical and business choices, not system
+administration. The practice name is editable and the application
 header remains DB Lab 2. The provider list comes from active staff accounts.
 The page shows the 20 most recent changes from temporal history.
 
