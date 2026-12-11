@@ -71,7 +71,7 @@
                             <div><dt>Member ID</dt><dd>{{ row.MemberId|masked_id }}</dd></div>
                         </dl>
                         <details{% if policy.is_bound %} open{% endif %}>
-                            <summary>Update insurance<span class="visually-hidden"> ending {{ row.MemberId|slice:"-4:" }}</span></summary>
+                            <summary>Update insurance<span class="visually-hidden">: {{ row.PayerName }}, member ID {{ row.MemberId|masked_id }}</span></summary>
                             <form method="post" action="{% url 'patients:front_desk' handle %}" autocomplete="off">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="insurance">
