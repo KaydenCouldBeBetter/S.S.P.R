@@ -167,7 +167,10 @@ class AllergyStateTests(SimpleTestCase):
         self.assertIn("Allergies not recorded", missing)
         self.assertNotIn("No known allergies", missing)
         from datetime import datetime
-        known = self.line([], {"ReviewedAtUtc": datetime(2026, 8, 22), "ReviewedBy": "Synthetic Nurse"})
+        stamp = {"ReviewedAtUtc": datetime(2026, 8, 22), "ReviewedBy": "Synthetic Nurse"}
+        # Without the ChangedSinceReview flag the review doesn't count as a confirmation (fails safe).
+        self.assertNotIn("No known allergies", self.line([], stamp))
+        known = self.line([], {**stamp, "ChangedSinceReview": False})
         self.assertIn('class="badge tone-neutral"', known)
         self.assertIn('href="#i-check"', known)
         self.assertIn("No known allergies", known)

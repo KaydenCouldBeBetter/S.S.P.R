@@ -14,7 +14,7 @@
     <script src="{% static 'staff/shell.js' %}" defer></script>
     {% block scripts %}{% endblock %}
 </head>
-<body>
+<body{% block body_attrs %}{% endblock %}>
     <a class="skip-link" href="#main">Skip to main content</a>
     {% block appbar %}{% include "staff/_appbar.html" %}{% endblock %}
     {% block banner %}{% endblock %}

@@ -32,6 +32,9 @@ failure leaves the session locked. Lock and error responses use `no-store`.
   same audit procedure, and the lock page opens. Unlocking clears the mark.
   - The new key stops a request that was already in flight from writing the unlocked session back over the
     lock: its save goes to the old key, which no longer exists, so it fails.
+  - The cost: a request from another tab sent with the old cookie after the lock finds no session, and
+    Django clears the cookie in its response. If that response arrives last, the user is signed out rather
+    than locked. That fails safe; they sign in again.
   - Locking never waits on the audit. If the row can't be written the session stays locked and the failure
     is logged (no patient data); refusing to lock would leave the screen open.
 - **Idle warning.** One minute before the lock, `shell.js` opens "Are you still there?". **Stay signed in** POSTs
@@ -43,8 +46,14 @@ failure leaves the session locked. Lock and error responses use `no-store`.
   timestamp only). Help doesn't count as activity, so opening it doesn't move the deadline.
   - At the deadline everything except the app bar is hidden by a CSS class that overrides any `display`
     value, and the search box is cleared. Then the lock page replaces the page.
-  - Lock, Lock now and Sign out in one tab write a lock timestamp, and the other tabs hide and lock too.
-    A page restored from the back/forward cache, or a tab coming back into view, checks both again.
+  - Lock, Lock now and Sign out hide the page they were chosen on as soon as they're submitted.
+  - The other tabs follow the server, not the click: the lock page and the sign-in page write a lock
+    timestamp when they load (that is, once the server has locked or ended the session), and the other
+    tabs hide and lock too. A page restored from the back/forward cache, or a tab coming back into view,
+    checks both again. A lock written on a click could arrive before the server had locked, and the
+    other tab would be sent back to its page unhidden.
+  - The 12-hour absolute limit is in the page too: at that time it hides and goes to the lock page, and
+    the server signs the session out.
 - **Without JS** nothing is hidden on screen: the page stays visible until the next click, which goes to the
   lock page. Typing without sending a request isn't activity to the server either. The workstation's own
   screen lock is the backstop; we don't claim more than this.

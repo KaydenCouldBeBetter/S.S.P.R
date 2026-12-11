@@ -6,6 +6,8 @@ shows in UTC, labelled.
 {% endcomment %}
 {% load sspr_ui %}
 {% block title %}Locked{% endblock %}
+{# Shown only while the session is locked: shell.js tells the other tabs to lock too. #}
+{% block body_attrs %} data-broadcast-lock{% endblock %}
 {% block appbar %}{% include "staff/_appbar.html" with brand_only=True %}{% endblock %}
 {% block main_attrs %} class="brand-page"{% endblock %}
 {% block messages %}{% endblock %}

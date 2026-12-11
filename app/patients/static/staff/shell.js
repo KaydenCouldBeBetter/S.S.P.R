@@ -90,7 +90,28 @@ function ssprConceal() {
     if (find) find.value = "";
 }
 
-// Server time minus workstation time, in ms, from a data-server-now attribute (epoch seconds).
+// Pages the server shows only after a lock, a sign-out or an ended emergency tell the other tabs, so they
+// act on what the server has done, not on a click that may still fail. A timestamp only, no patient data.
+var SSPR_LOCK_KEY = "sspr.lockedAt";
+var SSPR_END_KEY = "sspr.emergencyEnded";
+var SSPR_TOUCH_KEY = "sspr.lastServerTouch";
+(function () {
+    var body = document.body;
+    if (body.hasAttribute("data-broadcast-lock")) {
+        try { window.localStorage.removeItem(SSPR_TOUCH_KEY); } catch (e) { /* storage blocked */ }
+        ssprStore(SSPR_LOCK_KEY, String(Date.now()));
+    }
+    if (body.hasAttribute("data-broadcast-emergency-end")) ssprStore(SSPR_END_KEY, String(Date.now()));
+    // This tab hides patient data as soon as Lock, Sign out or End emergency access is submitted.
+    document.addEventListener("submit", function (event) {
+        var form = event.target;
+        if (!form.querySelector) return;
+        if (form.querySelector("input[name=action][value=lock]") || form.hasAttribute("data-sign-out")
+                || form.hasAttribute("data-emergency-end")) ssprConceal();
+    }, true);
+})();
+
+// Workstation time minus server time, in ms, from a data-server-now attribute (epoch seconds).
 function ssprSkew(el) {
     var serverNow = Number(el && el.getAttribute("data-server-now"));
     return serverNow > 0 ? Date.now() - serverNow * 1000 : 0;
@@ -98,9 +119,8 @@ function ssprSkew(el) {
 
 // Emergency access time left (spec 08 §9.2): the server renders it; this keeps it current each minute.
 // At the deadline, or when access is ended in another tab, the chart is hidden and the page reloads so
-// the server shows the "ended" page. The broadcast carries the opaque handle and a time, no patient data.
+// the server shows the "ended" page. A session has one emergency access at a time, so any "ended" counts.
 (function () {
-    var END_KEY = "sspr.emergencyEnded";
     var banner = document.querySelector("[data-emergency-handle]");
     var items = document.querySelectorAll("[data-countdown-until]");
     var ending = false;
@@ -117,15 +137,19 @@ function ssprSkew(el) {
         note.setAttribute("role", "status");
         note.textContent = "Emergency access has ended. Patient information is hidden.";
         document.body.appendChild(note);
+        if (document.body.hasAttribute("data-no-reload")) return;
         try {
             if (window.sessionStorage.getItem(marker) === stamp) return;
             window.sessionStorage.setItem(marker, stamp);
         } catch (e) { return; }
         window.location.reload();
     }
+    // The skew is measured once, at load: measured again each tick, it would cancel the time that passed.
+    var skews = [];
+    items.forEach(function (el) { skews.push(ssprSkew(el)); });
     function update() {
-        items.forEach(function (el) {
-            var ms = Number(el.getAttribute("data-countdown-until")) * 1000 + ssprSkew(el) - Date.now();
+        items.forEach(function (el, i) {
+            var ms = Number(el.getAttribute("data-countdown-until")) * 1000 + skews[i] - Date.now();
             // A second's grace, so the server agrees the access has ended when the page reloads.
             if (banner && ms <= -1000) { end(); return; }
             var left = Math.max(0, Math.floor(ms / 60000));
@@ -138,26 +162,23 @@ function ssprSkew(el) {
         window.setInterval(update, 1000);
     }
     if (!banner) return;
-    var handle = banner.getAttribute("data-emergency-handle");
-    document.querySelectorAll("form[data-emergency-end]").forEach(function (form) {
-        form.addEventListener("submit", function () { ssprStore(END_KEY, handle + "|" + Date.now()); });
-    });
+    var loadedAt = Date.now();
     window.addEventListener("storage", function (event) {
-        if (event.key === END_KEY && event.newValue && event.newValue.split("|")[0] === handle) end();
+        if (event.key === SSPR_END_KEY && Number(event.newValue) > loadedAt) end();
     });
 })();
 
 // Idle lock (spec 08 §9.1, §4.11, screen 10a).
 // The server locks a session 15 minutes after its last request. The deadline here is the same clock:
 // the server's last activity (sent with the page, corrected for clock skew) or "Stay signed in" in any
-// tab, shared through localStorage (a timestamp, no PHI). Lock and sign-out in one tab lock the others.
+// tab, shared through localStorage (a timestamp, no PHI). The lock and sign-in pages lock the other tabs.
+// The absolute session limit (12 hours by default) ends the session whatever the activity.
 // Typing alone sends no request, so it can't keep the server session open; the warning asks first.
 // At the deadline the page is hidden at once, then replaced by the lock page.
 (function () {
     var dialog = document.getElementById("idle-warning");
     if (!dialog || typeof dialog.showModal !== "function") return;
-    var KEY = "sspr.lastServerTouch";
-    var LOCK_KEY = "sspr.lockedAt";
+    var KEY = SSPR_TOUCH_KEY;
     var idleMs = Number(dialog.getAttribute("data-idle-seconds")) * 1000;
     var warnMs = Number(dialog.getAttribute("data-warning-seconds")) * 1000;
     var lockUrl = dialog.getAttribute("data-lock-url");
@@ -169,7 +190,10 @@ function ssprSkew(el) {
     var lastActive = Number(dialog.getAttribute("data-last-active"));
     // The server's last activity in workstation time. Help and other pages that aren't activity send an
     // older time than the page load, so opening them doesn't move the deadline.
-    var loadedAt = lastActive > 0 ? lastActive * 1000 + ssprSkew(dialog) : Date.now();
+    var skew = ssprSkew(dialog);
+    var loadedAt = lastActive > 0 ? lastActive * 1000 + skew : Date.now();
+    var sessionEnds = Number(dialog.getAttribute("data-session-ends"));
+    var endsAt = sessionEnds > 0 ? sessionEnds * 1000 + skew : Infinity;
     var returnFocus = null;
     var locking = false;
     if (!(idleMs > warnMs) || !lockUrl || !keepaliveUrl) return;
@@ -214,6 +238,7 @@ function ssprSkew(el) {
 
     function check() {
         if (locking) return;
+        if (Date.now() >= endsAt) { lock(); return; }   // the server signs the session out
         var deadline = touched() + idleMs;
         var left = deadline - Date.now();
         if (left <= 0) { lock(); return; }
@@ -235,7 +260,8 @@ function ssprSkew(el) {
             headers: { "X-CSRFToken": csrf ? csrf.value : "", "X-Requested-With": "fetch" },
         }).then(function (response) {
             if (response.status === 204) {
-                remember(Date.now());
+                loadedAt = Date.now();   // the server's activity is now, even if storage is blocked
+                remember(loadedAt);
                 close();
             } else {
                 lock();   // already locked or signed out on the server
@@ -246,18 +272,12 @@ function ssprSkew(el) {
     });
 
     function lockedElsewhere() {
-        var at = Number(ssprStore(LOCK_KEY));
+        var at = Number(ssprStore(SSPR_LOCK_KEY));
         return isFinite(at) && at > loadedAt;
     }
-    // Lock, Lock now and Sign out tell the other tabs (a timestamp only).
-    document.addEventListener("submit", function (event) {
-        var form = event.target;
-        var action = form.querySelector && form.querySelector("input[name=action][value=lock]");
-        if (action || form.hasAttribute("data-sign-out")) ssprStore(LOCK_KEY, String(Date.now()));
-    }, true);
 
     window.addEventListener("storage", function (event) {
-        if (event.key === LOCK_KEY && lockedElsewhere()) lock();
+        if (event.key === SSPR_LOCK_KEY && lockedElsewhere()) lock();
         else if (event.key === KEY) check();
     });
     window.addEventListener("pageshow", function (event) {
