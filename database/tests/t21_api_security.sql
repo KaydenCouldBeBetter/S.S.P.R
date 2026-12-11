@@ -30,6 +30,11 @@ BEGIN
 END;
 GO
 -- The actor check ---------------------------------------------------------------------------------
+EXEC #as N'a free-text duplicate override reason is refused before it reaches the audit ledger', N'rt_frontdesk',
+    N'DECLARE @a int = (SELECT Desk FROM #t), @id int; EXEC api.usp_Patient_Register @ActingUserId = @a,
+      @FirstName = N''Sweep'', @LastName = N''Override'', @DateOfBirth = ''1990-01-02'', @SexAtBirth = ''U'',
+      @AddressLine1 = N''1 Example Road'', @City = N''Testville'', @StateCode = ''NY'', @PostalCode = ''00000'',
+      @Phone = ''0000000000'', @OverrideReason = N''Free text that could hold patient details'', @NewPatientId = @id OUTPUT;', 50006;
 EXEC #as N'a nurse''s ID sent down the Front Desk connection is denied', N'rt_frontdesk',
     N'DECLARE @a int = (SELECT Nurse FROM #t); EXEC api.usp_Patient_Search @ActingUserId = @a, @LastNamePrefix = N''zz'';', 50001;
 EXEC #as N'a disabled account is denied', N'rt_ma',

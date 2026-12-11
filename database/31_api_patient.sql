@@ -142,6 +142,11 @@ BEGIN
     SET @FirstName = LTRIM(RTRIM(@FirstName));
     SET @LastName = LTRIM(RTRIM(@LastName));
     SET @OverrideReason = NULLIF(LTRIM(RTRIM(@OverrideReason)), N'');
+    -- The reason goes into audit Detail, which must never hold patient data: only the fixed values the
+    -- app offers are accepted (patients/registration.py, RegistrationOverrideReason).
+    IF @OverrideReason IS NOT NULL
+       AND @OverrideReason NOT IN (N'Shared household phone', N'Verified distinct patient')
+        THROW 50006, 'Choose one of the listed override reasons.', 1;
 
     DECLARE @Matches int, @Detail nvarchar(400), @LockResult int;
 
