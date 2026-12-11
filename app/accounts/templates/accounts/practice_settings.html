@@ -1,5 +1,6 @@
-{% extends "staff/base.html" %}
+{% extends "staff/base.html" %}{% load static %}
 {% block title %}Practice settings{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'staff/workspace.css' %}">{% endblock %}
 {% block content %}
     <h1>Practice settings</h1>
     <form method="post" class="settings-form" autocomplete="off">

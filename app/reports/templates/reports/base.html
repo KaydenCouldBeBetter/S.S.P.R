@@ -1,22 +1,6 @@
-{% load static %}
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="same-origin">
-    <link rel="icon" href="{% static 'staff/favicon.svg' %}" type="image/svg+xml">
-    <title>{% block title %}Reports{% endblock %} – S.S.P.R</title>
-    <link rel="stylesheet" href="{% static 'reports/reports.css' %}">
-    <link rel="stylesheet" href="{% static 'staff/shell.css' %}">
-    <script src="{% static 'staff/shell.js' %}" defer></script>
-    <script src="{% static 'reports/print.js' %}" defer></script>
-</head>
-<body>
-    <a class="skip-link" href="#main">Skip to content</a>
-    {% include "staff/_appbar.html" %}
-    <main id="main" tabindex="-1">
-        {% block main %}{% endblock %}
-    </main>
-</body>
-</html>
+{% extends "staff/base.html" %}{% load static %}
+{% block title %}Reports{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'reports/reports.css' %}">{% endblock %}
+{% block scripts %}<script src="{% static 'reports/print.js' %}" defer></script>{% endblock %}
+{% block messages %}{% endblock %}
+{% block content %}{% block main %}{% endblock %}{% endblock %}

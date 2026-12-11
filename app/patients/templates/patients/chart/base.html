@@ -1,20 +1,9 @@
-{% load static reports_nav %}
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="same-origin">
-    <link rel="stylesheet" href="{% static 'patients/chart.css' %}">
-    <link rel="stylesheet" href="{% static 'patients/flags.css' %}">
-    <link rel="stylesheet" href="{% static 'staff/shell.css' %}">
-    <script src="{% static 'staff/shell.js' %}" defer></script>
-    <link rel="icon" href="{% static 'staff/favicon.svg' %}" type="image/svg+xml">
-    <title>{{ title }} – S.S.P.R</title>
-</head>
-<body>
-    <a class="skip-link" href="#main">Skip to content</a>
-    {% include "staff/_appbar.html" %}
+{% extends "staff/base.html" %}{% load static %}
+{# Chart pages: the shared shell plus the patient banner and chart tabs (spec 08 §3.4, §3.5). #}
+{% block title %}{% if title == "Summary" %}Chart summary{% else %}{{ title }}{% endif %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'patients/chart.css' %}">
+    <link rel="stylesheet" href="{% static 'patients/flags.css' %}">{% endblock %}
+{% block banner %}
     {% include "patients/chart/_patient_banner.html" %}
     {% with page=request.resolver_match.view_name %}
     <nav class="chart-tabs" aria-label="Chart sections">
@@ -31,6 +20,7 @@
         </ul>
     </nav>
     {% endwith %}
-    <main id="main" tabindex="-1">{% block chart_content %}{% endblock %}</main>
-</body>
-</html>
+{% endblock %}
+{# Chart pages place their own status messages inside the content. #}
+{% block messages %}{% endblock %}
+{% block content %}{% block chart_content %}{% endblock %}{% endblock %}

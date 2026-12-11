@@ -12,6 +12,7 @@ class AccountPageTests(SimpleTestCase):
 
     def test_sign_in_page_uses_the_staff_layout_without_dead_links(self):
         response = self.client.get("/accounts/login/")
-        self.assertContains(response, "staff/workspace.css")
+        self.assertContains(response, "staff/shell.css")
+        self.assertContains(response, "Skip to main content")
         for text in ("sign up", "Forgot your password", "Change Email", "/accounts/password/reset/"):
             self.assertNotContains(response, text)

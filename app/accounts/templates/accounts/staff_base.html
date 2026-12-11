@@ -1,21 +1,4 @@
-{% load static %}
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="same-origin">
-    <link rel="icon" href="{% static 'staff/favicon.svg' %}" type="image/svg+xml">
-    <title>{% block title %}Accounts{% endblock %} – S.S.P.R</title>
-    <link rel="stylesheet" href="{% static 'accounts/staff_admin.css' %}">
-    <link rel="stylesheet" href="{% static 'staff/shell.css' %}">
-    <script src="{% static 'staff/shell.js' %}" defer></script>
-</head>
-<body>
-{% include "staff/_appbar.html" %}
-<main>
-    {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
-    {% block main %}{% endblock %}
-</main>
-</body>
-</html>
+{% extends "staff/base.html" %}{% load static %}
+{% block title %}Accounts{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'accounts/staff_admin.css' %}">{% endblock %}
+{% block content %}{% block main %}{% endblock %}{% endblock %}

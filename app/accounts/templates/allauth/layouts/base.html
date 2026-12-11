@@ -1,25 +1,8 @@
-{% load static %}<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="same-origin">
-    <link rel="icon" href="{% static 'staff/favicon.svg' %}" type="image/svg+xml">
-    <title>{% block head_title %}{% endblock head_title %} – S.S.P.R</title>
-    <link rel="stylesheet" href="{% static 'staff/workspace.css' %}">
-    <link rel="stylesheet" href="{% static 'accounts/auth.css' %}">
-    <link rel="stylesheet" href="{% static 'staff/shell.css' %}">
-    <script src="{% static 'staff/shell.js' %}" defer></script>
-    {% block extra_head %}{% endblock extra_head %}
-</head>
-<body>
-    {% block body %}
-        {% include "staff/_appbar.html" %}
-        <main id="main" class="auth {% block main_class %}{% endblock %}">
-            {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
-            {% block content %}{% endblock content %}
-        </main>
-    {% endblock body %}
-    {% block extra_body %}{% endblock extra_body %}
-</body>
-</html>
+{% extends "staff/base.html" %}{% load static %}
+{# Allauth pages (sign-in, MFA, Your account) share the one shell. Signed-out and forced-password-change #}
+{# pages get the brand-only bar (spec 08 §3.7); the card design for them is a later step (§10 item 7). #}
+{% block title %}{% block head_title %}{% endblock head_title %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'accounts/auth.css' %}">{% block extra_head %}{% endblock extra_head %}{% endblock %}
+{% block appbar %}{% if request.user.is_authenticated and not request.user.must_change_password %}{% include "staff/_appbar.html" %}{% else %}{% include "staff/_appbar.html" with brand_only=True %}{% endif %}{% endblock %}
+{% block main_attrs %} class="auth {% block main_class %}{% endblock %}"{% endblock %}
+{% block body_end %}{% block extra_body %}{% endblock extra_body %}{% endblock %}

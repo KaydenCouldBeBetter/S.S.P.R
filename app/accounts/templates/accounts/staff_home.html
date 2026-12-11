@@ -1,21 +1,6 @@
-{% load static %}
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="same-origin">
-    <link rel="icon" href="{% static 'staff/favicon.svg' %}" type="image/svg+xml">
-    <title>Home – S.S.P.R</title>
-    <link rel="stylesheet" href="{% static 'accounts/staff_admin.css' %}">
-    <link rel="stylesheet" href="{% static 'staff/shell.css' %}">
-    <script src="{% static 'staff/shell.js' %}" defer></script>
-</head>
-<body>
-{% include "staff/_appbar.html" %}
-<main>
+{% extends "staff/base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
     <h1>You are signed in</h1>
     <p>There is no workspace page for your role yet. Ask a System Admin if you expected one.</p>
-</main>
-</body>
-</html>
+{% endblock %}
