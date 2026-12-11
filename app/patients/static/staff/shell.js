@@ -137,6 +137,7 @@ function ssprSkew(el) {
         note.setAttribute("role", "status");
         note.textContent = "Emergency access has ended. Patient information is hidden.";
         document.body.appendChild(note);
+        if (document.body.hasAttribute("data-no-reload")) return;
         try {
             if (window.sessionStorage.getItem(marker) === stamp) return;
             window.sessionStorage.setItem(marker, stamp);
