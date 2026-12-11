@@ -29,7 +29,7 @@ Diagram: [architecture and data flow](design/architecture.md).
 | Changed or deleted audit rows | Append-only ledger tables | No separate server audit; ledger verification is not scheduled |
 | Mistake or corruption | Temporal history, no hard deletes, point-in-time restore | Up to 30 minutes between log backups |
 | Ransomware or lost computer | Encrypted backups kept outside the database volume | **Backups, keys and `.env` are on the same computer. No off-computer copy.** |
-| Disk or database file theft | TDE encrypts data and log files (AES-256); backups are encrypted; the database listens on loopback only | Log records written before TDE stay readable until overwritten (section 5). The certificates sit on the same computer |
+| Disk or database file theft | Backups are encrypted; the database listens on loopback only. TDE is built and tested but not turned on for `db_lab2` | **`db_lab2` data and log files are not TDE-encrypted.** After TDE is on, earlier log records stay readable until overwritten (section 5). The certificates sit on the same computer |
 | Network interception | SQL Server forces encryption (TLS 1.2+) and refuses clients that won't encrypt; the app listens on loopback only | **Local web traffic is plain HTTP.** Local database clients don't verify the server's certificate (section 5) |
 
 ## 3. Access control and review
