@@ -9,6 +9,7 @@ support HIPAA Security Rule safeguards.
 | Course | CISY 8503 Applied Database Management, Alfred State College, Fall 2026 |
 | Student | Kayden Streiff |
 | Professor | Prof. Evan Enke |
+| Live demo | https://db-lab-2-demo-2b666b.azurewebsites.net (Azure free tier, synthetic data; [details](docs/azure-deployment.md)) |
 | Status | Sprint 2 built and merged. Requirements approval was recorded Dec 6. Hand acceptance by role and final approval are open |
 
 > **Synthetic data only.** Every patient, visit and staff member is invented. The reference practice,
@@ -76,7 +77,8 @@ flowchart LR
   Schema, procedures, grants and seed data are numbered, re-runnable T-SQL scripts in `database/`.
 - **Application:** Django 6.1 with django-allauth (sign-in and MFA) and django-axes (lockout). Clinical
   pages call parameterized stored procedures and never build SQL from strings.
-- **Planned hosting:** Azure App Service and Azure SQL Database. This is planned, not built.
+- **Hosting:** Azure App Service (Linux, free tier) and Azure SQL Database (free offer), deployed Dec 11, 2026
+  ([as built](docs/azure-deployment.md)). The local Podman setup stays the development and fallback copy.
 
 The full data-flow diagram is in [docs/design/architecture.md](docs/design/architecture.md). The stack
 decision is in [ADR 0001](docs/adr/0001-stack.md).
@@ -216,7 +218,8 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 - **Encryption at rest:** `scripts/enable_tde.sh` runs in two passes. The first exports the certificate
   and stops, so the key can be copied off the computer before anything is encrypted. The steps are in
   section 5 of the security plan.
-- **Azure deployment:** planned, not built. Costs, steps and decisions are in the
+- **Azure deployment:** deployed on the free tier. What runs where, security settings, limits and how to
+  redeploy are in [docs/azure-deployment.md](docs/azure-deployment.md); the research is in the
   [Azure deployment plan](docs/azure-deployment-plan.md).
 - **Database build details:** script order, what each script does and why, and the MFA encryption cutover
   are in [database/README.md](database/README.md).

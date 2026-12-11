@@ -11,7 +11,7 @@ Draft for Kayden to rewrite in his own words. Dec 9, 2026.
 | User experience | Every staff page uses the shared S.S.P.R layout (merged Dec 11). Timed walkthroughs (NFR-15) not done | [workflows](workflows-ui.md), [walkthrough](walkthrough.md) |
 | Secure coding | Role checks in views and database grants, parameterized procedures, MFA, lockout, idle lock, append-only audit | [security plan](security-recovery-plan.md) |
 | User interface | Server-rendered forms in a shared design system, reviewed against WCAG 2.2 AA | [brand pages](brand-pages.md), [session lock](session-lock.md) |
-| Ready for deployment | Runs locally from scripts. **Not deployed to Azure** | [README](../README.md) |
+| Ready for deployment | Deployed to Azure on the free tier (Dec 11); also runs locally from scripts | [Azure deployment](azure-deployment.md) |
 | Security and recovery plan | Written; encrypted scheduled backups and a restore script | [plan](security-recovery-plan.md) |
 
 ## Gaps
