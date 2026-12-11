@@ -37,7 +37,7 @@ _CHART_RESULT = (
                      "LastChangedAtUtc", "LastChangedBy")),
     ("allergies", ("AllergyId", "Allergen", "AllergenType", "Reaction", "Severity", "OnsetDate")),
     ("vitals", ("VitalsId", "EncounterId", "TakenAt", "SystolicMmHg", "DiastolicMmHg", "PulseBpm", "TempF",
-                "WeightLb", "HeightIn", "SpO2Pct")),
+                "WeightLb", "HeightIn", "SpO2Pct", "RespRatePerMin", "PainScore")),
     ("encounters", ("EncounterId", "CheckInAt", "Status", "SignedAt", "NoteText", "Assessment", "PlanText")),
     ("addenda", ("AddendumId", "EncounterId", "AddendumText", "CreatedAtUtc")),
     ("diagnoses", ("EncounterId", "DiagnosisCode", "Sequence", "Description")),
