@@ -79,7 +79,8 @@ failure, write the account, page and what you saw. Don't paste patient details i
 - The copies, the certificate and `.env` are all on this one computer, so none would survive losing this
   machine or ransomware on it. Say this plainly in the demo.
 - Nothing prunes old backups or reports a failed scheduled run; someone has to look.
-- The database files themselves are **not encrypted** at rest (NFR-08); only the backups are.
+- Until `scripts/enable_tde.sh` is run for `db_lab2`, the database files are **not encrypted** at rest
+  (NFR-08); only the backups are. See section 5 of the [security plan](security-recovery-plan.md).
 
 **Enke might ask why the restore goes into a new database.** The live database stays untouched while the
 restored one is checked, so a wrong restore point costs nothing.
