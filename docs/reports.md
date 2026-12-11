@@ -53,6 +53,15 @@ data. The web connection's allowlist (`audit.usp_LogSecurityEvent`) is unchanged
 write `Export`. The flag lives in the procedure that only Billing may run, after its role check,
 so no other caller gains a new event type. Kayden approved this SQL change.
 
+## What "Who opened a patient's record" counts
+
+RPT-6 lists the reads tied to one patient: chart and summary views, changes, printable record exports,
+emergency access and refusals that name the patient. List screens that show several patients at once
+(Today, search results, the billing list) are audited once per request under the staff member, without a
+patient ID, so they appear in RPT-7 but not in RPT-6. Kayden decided on Dec 11, 2026 to keep this scope for
+the lab: those lists show only the minimum needed to pick a patient, and tying each row to a patient would
+need a new append-only audit table.
+
 ## Security events
 
 The Practice Manager sees the patient's name and the emergency-access reason. The System Admin sees
