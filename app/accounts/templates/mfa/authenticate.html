@@ -1,0 +1,21 @@
+{% extends "mfa/base_entrance.html" %}
+{# Authenticator code step (spec 08 §3.7). Cancel signs out of the half-finished sign-in. #}
+{% block head_title %}Authenticator code{% endblock head_title %}
+{% block content %}
+    <h1 class="card-heading"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Enter your authenticator code</h1>
+    <p>Open your authenticator app and enter the 6-digit code for S.S.P.R. You can use a recovery code instead.</p>
+    <form method="post" action="{% url 'mfa_authenticate' %}" class="card-form">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+        {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+        <div class="card-actions">
+            <button type="submit">Sign in</button>
+            <button type="submit" form="logout-from-stage" class="quiet">Cancel</button>
+        </div>
+    </form>
+    <form id="logout-from-stage" method="post" action="{% url 'account_logout' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'account_login' %}">
+    </form>
+{% endblock content %}

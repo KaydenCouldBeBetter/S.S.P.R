@@ -1,8 +1,8 @@
-{% extends "staff/base.html" %}{% load static %}
-{# Allauth pages (sign-in, MFA, Your account) share the one shell. Signed-out and forced-password-change #}
-{# pages get the brand-only bar (spec 08 §3.7); the card design for them is a later step (§10 item 7). #}
+{% extends "staff/base.html" %}{% load static sspr_ui %}
+{# Allauth pages (sign-in, MFA, Your account) share the one shell. Sign-in and its steps, and the forced #}
+{# password change, use the brand-only layout (spec 08 §3.7): the brand bar and one centred card. #}
 {% block title %}{% block head_title %}{% endblock head_title %}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'accounts/auth.css' %}">{% block extra_head %}{% endblock extra_head %}{% endblock %}
-{% block appbar %}{% if request.user.is_authenticated and not request.user.must_change_password %}{% include "staff/_appbar.html" %}{% else %}{% include "staff/_appbar.html" with brand_only=True %}{% endif %}{% endblock %}
-{% block main_attrs %} class="auth {% block main_class %}{% endblock %}"{% endblock %}
+{% block appbar %}{% if request|is_brand_page %}{% include "staff/_appbar.html" with brand_only=True %}{% else %}{% include "staff/_appbar.html" %}{% endif %}{% endblock %}
+{% block main_attrs %} class="auth {% if request|is_brand_page %}auth-card {% endif %}{% block main_class %}{% endblock %}"{% endblock %}
 {% block body_end %}{% block extra_body %}{% endblock extra_body %}{% endblock %}

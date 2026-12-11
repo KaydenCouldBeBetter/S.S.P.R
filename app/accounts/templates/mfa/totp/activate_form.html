@@ -1,0 +1,26 @@
+{% extends "mfa/totp/base.html" %}
+{# Authenticator setup (spec 08 §3.7): required for every staff account before any other page opens. #}
+{% block head_title %}Set up your authenticator{% endblock head_title %}
+{% block content %}
+    <h1 class="card-heading"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Set up your authenticator app</h1>
+    <p>Every staff account needs one. Scan the code with your authenticator app, then enter the 6-digit code it shows.</p>
+    <form method="post" action="{% url 'mfa_activate_totp' %}" class="card-form">
+        {% csrf_token %}
+        <img class="totp-qr" src="{{ totp_svg_data_uri }}" alt="QR code for your authenticator app. If you cannot scan it, enter the setup key below.">
+        <div class="field">
+            <label for="authenticator_secret">Setup key</label>
+            <p class="hint" id="authenticator_secret_helptext">Type this into the app if you cannot scan the code.</p>
+            <input type="text" id="authenticator_secret" value="{{ form.secret }}" readonly aria-describedby="authenticator_secret_helptext">
+        </div>
+        {{ form.non_field_errors }}
+        {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+        {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+        <div class="card-actions">
+            <button type="submit">Activate</button>
+        </div>
+    </form>
+    <form method="post" action="{% url 'account_logout' %}" class="card-secondary-action">
+        {% csrf_token %}
+        <button type="submit" class="quiet"><svg aria-hidden="true"><use href="#i-signout"/></svg>Sign out</button>
+    </form>
+{% endblock content %}

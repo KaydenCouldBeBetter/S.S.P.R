@@ -195,3 +195,20 @@ def masked_id(value):
     """An insurance member ID shown as •••• and its last 4 characters (spec 08 §9.3)."""
     value = str(value or "")
     return f"•••• {value[-4:]}" if len(value) > 4 else "••••"
+
+
+# Sign-in and its steps use the brand-only layout even for a signed-in user (spec 08 §3.7): the
+# authenticator setup and recovery codes, and re-entering a password or code before a sensitive change.
+_BRAND_VIEWS = {
+    "account_login", "mfa_authenticate", "mfa_activate_totp", "mfa_view_recovery_codes",
+    "mfa_generate_recovery_codes", "account_reauthenticate", "mfa_reauthenticate",
+}
+
+
+@register.filter
+def is_brand_page(request):
+    """True for pages shown in the brand-only card: signed out, a forced password change, or a sign-in step."""
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated or getattr(user, "must_change_password", False):
+        return True
+    return getattr(request.resolver_match, "url_name", None) in _BRAND_VIEWS

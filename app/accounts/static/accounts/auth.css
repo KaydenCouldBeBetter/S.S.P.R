@@ -16,3 +16,20 @@
 .identity-detail { color: var(--color-text-muted); font-size: .88rem; }
 .role-tag { display: inline-block; padding: .05rem .4rem; margin-right: .35rem; border: 1px solid #5e6f7c; border-radius: .375rem; background: #fff; color: #3d4850; font-weight: 600; }
 .account-page .account-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.25rem; align-items: start; }
+
+/* Brand-only card (spec 08 §3.7): sign-in, the authenticator code, setup, recovery codes and the forced
+   password change. <main> itself is the 440 px card, so allauth's own pages fit it without extra markup. */
+main.auth.auth-card {
+    display: grid; gap: var(--space-16); align-content: start;
+    width: min(calc(100% - 2 * var(--space-16)), 440px); max-width: none; margin: var(--space-32) auto;
+    padding: var(--space-24); border: 1px solid var(--color-border-default); border-radius: var(--radius-lg);
+    background: var(--color-bg-surface);
+}
+main.auth-card > *, main.auth-card form > :last-child { margin: 0; }
+main.auth-card .card-form { display: grid; gap: var(--space-12); margin: 0; }
+main.auth-card .card-form > .field, main.auth-card .card-form > div { margin: 0; }
+main.auth-card input:not([type=checkbox], [type=radio], [type=hidden]) { width: 100%; }
+main.auth-card .card-actions > .quiet:last-child, main.auth-card .card-action-end { margin-left: auto; }
+main.auth-card .card-actions button { margin: 0; }
+main.auth-card .totp-qr { width: 12rem; max-width: 100%; margin: 0 auto; }
+main.auth-card .recovery-codes { width: 100%; font-family: ui-monospace, monospace; letter-spacing: .05em; }
