@@ -189,7 +189,7 @@ alone makes a practice compliant.
 |---|---|
 | Unique user identification, §164.312(a)(2)(i) | One account per person, one role per account |
 | Emergency access, §164.312(a)(2)(ii) | Break-glass chart with a required reason, audited and reported |
-| Automatic logoff, §164.312(a)(2)(iii) | Screen lock after 15 minutes idle; full sign-in after 12 hours |
+| Automatic logoff, §164.312(a)(2)(iii) | Screen lock after 15 minutes idle; full sign-in after 12 hours. Limits: hiding the open page needs JavaScript (without it the page stays visible until the next request, which goes to the lock page), and typing alone doesn't count as activity ([session lock](docs/session-lock.md)) |
 | Encryption at rest, §164.312(a)(2)(iv) | AES-256 encrypted backups; transparent data encryption through `scripts/enable_tde.sh` |
 | Audit controls, §164.312(b) | Every procedure audits before it returns data; append-only ledger tables; access reports by patient and user |
 | Integrity, §164.312(c)(1) | Temporal history on clinical tables, no hard deletes, row versions that refuse stale saves |

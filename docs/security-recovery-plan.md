@@ -20,7 +20,7 @@ Diagram: [architecture and data flow](design/architecture.md).
 | Risk | Safeguard in place | What is left |
 |---|---|---|
 | Guessed or stolen password | 12-character minimum, authenticator code, lockout after 5 failures in 15 minutes | Phishing of a live code |
-| Unattended workstation | Lock after 15 minutes idle; new sign-in after 12 hours | 15 minutes of exposure |
+| Unattended workstation | Lock after 15 minutes idle; new sign-in after 12 hours | 15 minutes of exposure. Without JavaScript the page stays visible until the next request, which goes to the lock page. Typing alone doesn't count as activity. The workstation's screen lock is the backstop ([session lock](session-lock.md)) |
 | Session taken over from the database | Session data is encrypted; of the application's database users, only `web_app` has a grant on `web`; the idle lock and 12-hour limit apply | **Known limit:** Django's database session backend stores each session key, which is the cookie value, in plain text in `web.django_session`. Whoever reads it can use a session that isn't locked or expired. The cookie travels over TLS with the non-local settings; local web traffic is plain HTTP |
 | Former staff access | Disable ends the session on its next request | Someone has to disable the account |
 | Staff snooping | Every chart view and change is audited; access reports by patient and by user | Review is manual; nothing alerts |

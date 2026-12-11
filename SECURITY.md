@@ -48,4 +48,7 @@ These are documented trade-offs, not new findings. Details are in the
 - Backups, encryption certificates and `.env` sit on the same computer.
 - Local web traffic is plain HTTP on the loopback interface.
 - Local database clients trust the container's self-signed certificate.
+- Hiding an idle page needs JavaScript. Without it the page stays visible until the next request, which goes
+  to the lock page. Typing alone sends no request, so it doesn't count as activity
+  ([session lock](docs/session-lock.md)).
 - Ledger verification is not scheduled, and nothing alerts on suspicious access.
