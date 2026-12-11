@@ -1,6 +1,8 @@
 {% extends "account/base_entrance.html" %}
 {# Sign in (spec 08 §3.7): brand-only card; the authenticator code step follows on its own page. #}
 {% block head_title %}Sign in{% endblock head_title %}
+{# Shown only when signed out: shell.js tells any other open tabs to lock. #}
+{% block body_attrs %} data-broadcast-lock{% endblock %}
 {% block content %}
     <h1 class="card-heading"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>Sign in</h1>
     <p>Use your own account. Ask the System Admin if you cannot sign in.</p>

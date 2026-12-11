@@ -90,6 +90,27 @@ function ssprConceal() {
     if (find) find.value = "";
 }
 
+// Pages the server shows only after a lock, a sign-out or an ended emergency tell the other tabs, so they
+// act on what the server has done, not on a click that may still fail. A timestamp only, no patient data.
+var SSPR_LOCK_KEY = "sspr.lockedAt";
+var SSPR_END_KEY = "sspr.emergencyEnded";
+var SSPR_TOUCH_KEY = "sspr.lastServerTouch";
+(function () {
+    var body = document.body;
+    if (body.hasAttribute("data-broadcast-lock")) {
+        try { window.localStorage.removeItem(SSPR_TOUCH_KEY); } catch (e) { /* storage blocked */ }
+        ssprStore(SSPR_LOCK_KEY, String(Date.now()));
+    }
+    if (body.hasAttribute("data-broadcast-emergency-end")) ssprStore(SSPR_END_KEY, String(Date.now()));
+    // This tab hides patient data as soon as Lock, Sign out or End emergency access is submitted.
+    document.addEventListener("submit", function (event) {
+        var form = event.target;
+        if (!form.querySelector) return;
+        if (form.querySelector("input[name=action][value=lock]") || form.hasAttribute("data-sign-out")
+                || form.hasAttribute("data-emergency-end")) ssprConceal();
+    }, true);
+})();
+
 // Workstation time minus server time, in ms, from a data-server-now attribute (epoch seconds).
 function ssprSkew(el) {
     var serverNow = Number(el && el.getAttribute("data-server-now"));
@@ -98,9 +119,8 @@ function ssprSkew(el) {
 
 // Emergency access time left (spec 08 §9.2): the server renders it; this keeps it current each minute.
 // At the deadline, or when access is ended in another tab, the chart is hidden and the page reloads so
-// the server shows the "ended" page. The broadcast carries the opaque handle and a time, no patient data.
+// the server shows the "ended" page. A session has one emergency access at a time, so any "ended" counts.
 (function () {
-    var END_KEY = "sspr.emergencyEnded";
     var banner = document.querySelector("[data-emergency-handle]");
     var items = document.querySelectorAll("[data-countdown-until]");
     var ending = false;
@@ -141,26 +161,22 @@ function ssprSkew(el) {
         window.setInterval(update, 1000);
     }
     if (!banner) return;
-    var handle = banner.getAttribute("data-emergency-handle");
-    document.querySelectorAll("form[data-emergency-end]").forEach(function (form) {
-        form.addEventListener("submit", function () { ssprStore(END_KEY, handle + "|" + Date.now()); });
-    });
+    var loadedAt = Date.now();
     window.addEventListener("storage", function (event) {
-        if (event.key === END_KEY && event.newValue && event.newValue.split("|")[0] === handle) end();
+        if (event.key === SSPR_END_KEY && Number(event.newValue) > loadedAt) end();
     });
 })();
 
 // Idle lock (spec 08 §9.1, §4.11, screen 10a).
 // The server locks a session 15 minutes after its last request. The deadline here is the same clock:
 // the server's last activity (sent with the page, corrected for clock skew) or "Stay signed in" in any
-// tab, shared through localStorage (a timestamp, no PHI). Lock and sign-out in one tab lock the others.
+// tab, shared through localStorage (a timestamp, no PHI). The lock and sign-in pages lock the other tabs.
 // Typing alone sends no request, so it can't keep the server session open; the warning asks first.
 // At the deadline the page is hidden at once, then replaced by the lock page.
 (function () {
     var dialog = document.getElementById("idle-warning");
     if (!dialog || typeof dialog.showModal !== "function") return;
-    var KEY = "sspr.lastServerTouch";
-    var LOCK_KEY = "sspr.lockedAt";
+    var KEY = SSPR_TOUCH_KEY;
     var idleMs = Number(dialog.getAttribute("data-idle-seconds")) * 1000;
     var warnMs = Number(dialog.getAttribute("data-warning-seconds")) * 1000;
     var lockUrl = dialog.getAttribute("data-lock-url");
@@ -249,18 +265,12 @@ function ssprSkew(el) {
     });
 
     function lockedElsewhere() {
-        var at = Number(ssprStore(LOCK_KEY));
+        var at = Number(ssprStore(SSPR_LOCK_KEY));
         return isFinite(at) && at > loadedAt;
     }
-    // Lock, Lock now and Sign out tell the other tabs (a timestamp only).
-    document.addEventListener("submit", function (event) {
-        var form = event.target;
-        var action = form.querySelector && form.querySelector("input[name=action][value=lock]");
-        if (action || form.hasAttribute("data-sign-out")) ssprStore(LOCK_KEY, String(Date.now()));
-    }, true);
 
     window.addEventListener("storage", function (event) {
-        if (event.key === LOCK_KEY && lockedElsewhere()) lock();
+        if (event.key === SSPR_LOCK_KEY && lockedElsewhere()) lock();
         else if (event.key === KEY) check();
     });
     window.addEventListener("pageshow", function (event) {
