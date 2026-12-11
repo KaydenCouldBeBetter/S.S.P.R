@@ -171,6 +171,7 @@ function ssprSkew(el) {
 // The server locks a session 15 minutes after its last request. The deadline here is the same clock:
 // the server's last activity (sent with the page, corrected for clock skew) or "Stay signed in" in any
 // tab, shared through localStorage (a timestamp, no PHI). The lock and sign-in pages lock the other tabs.
+// The absolute session limit (12 hours by default) ends the session whatever the activity.
 // Typing alone sends no request, so it can't keep the server session open; the warning asks first.
 // At the deadline the page is hidden at once, then replaced by the lock page.
 (function () {
@@ -188,7 +189,10 @@ function ssprSkew(el) {
     var lastActive = Number(dialog.getAttribute("data-last-active"));
     // The server's last activity in workstation time. Help and other pages that aren't activity send an
     // older time than the page load, so opening them doesn't move the deadline.
-    var loadedAt = lastActive > 0 ? lastActive * 1000 + ssprSkew(dialog) : Date.now();
+    var skew = ssprSkew(dialog);
+    var loadedAt = lastActive > 0 ? lastActive * 1000 + skew : Date.now();
+    var sessionEnds = Number(dialog.getAttribute("data-session-ends"));
+    var endsAt = sessionEnds > 0 ? sessionEnds * 1000 + skew : Infinity;
     var returnFocus = null;
     var locking = false;
     if (!(idleMs > warnMs) || !lockUrl || !keepaliveUrl) return;
@@ -233,6 +237,7 @@ function ssprSkew(el) {
 
     function check() {
         if (locking) return;
+        if (Date.now() >= endsAt) { lock(); return; }   // the server signs the session out
         var deadline = touched() + idleMs;
         var left = deadline - Date.now();
         if (left <= 0) { lock(); return; }
@@ -254,7 +259,8 @@ function ssprSkew(el) {
             headers: { "X-CSRFToken": csrf ? csrf.value : "", "X-Requested-With": "fetch" },
         }).then(function (response) {
             if (response.status === 204) {
-                remember(Date.now());
+                loadedAt = Date.now();   // the server's activity is now, even if storage is blocked
+                remember(loadedAt);
                 close();
             } else {
                 lock();   // already locked or signed out on the server

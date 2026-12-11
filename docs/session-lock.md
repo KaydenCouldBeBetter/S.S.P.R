@@ -49,6 +49,8 @@ failure leaves the session locked. Lock and error responses use `no-store`.
     tabs hide and lock too. A page restored from the back/forward cache, or a tab coming back into view,
     checks both again. A lock written on a click could arrive before the server had locked, and the
     other tab would be sent back to its page unhidden.
+  - The 12-hour absolute limit is in the page too: at that time it hides and goes to the lock page, and
+    the server signs the session out.
 - **Without JS** nothing is hidden on screen: the page stays visible until the next click, which goes to the
   lock page. Typing without sending a request isn't activity to the server either. The workstation's own
   screen lock is the backstop; we don't claim more than this.
