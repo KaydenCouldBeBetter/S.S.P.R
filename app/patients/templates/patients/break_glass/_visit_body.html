@@ -1,0 +1,11 @@
+{% if visit.NoteText %}<p><strong>Note:</strong> {{ visit.NoteText|linebreaksbr }}</p>{% endif %}
+{% if visit.Assessment %}<p><strong>Assessment:</strong> {{ visit.Assessment|linebreaksbr }}</p>{% endif %}
+{% if visit.PlanText %}<p><strong>Plan:</strong> {{ visit.PlanText|linebreaksbr }}</p>{% endif %}
+{% if visit.diagnoses %}
+    <p><strong>Diagnoses:</strong>
+        {% for item in visit.diagnoses %}{{ item.DiagnosisCode }} {{ item.Description }}{% if not forloop.last %} · {% endif %}{% endfor %}
+    </p>
+{% endif %}
+{% for item in visit.addenda %}
+    <p><strong>Addendum · {{ item.CreatedAtUtc|date:"M j, Y H:i" }} UTC:</strong> {{ item.AddendumText|linebreaksbr }}</p>
+{% endfor %}

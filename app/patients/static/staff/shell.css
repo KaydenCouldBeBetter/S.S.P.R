@@ -379,15 +379,62 @@ tr.group-row > *, th[scope="rowgroup"] {
 .encounter-strip .strip-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-left: auto; }
 .encounter-strip form { margin: 0; }
 
-/* Emergency access bar (safety screens) */
+/* Emergency access bar (spec 08 §9.2, screen 10c): critical tone, shield icon, two lines, Secondary "End". */
 .emergency-banner {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); padding: var(--space-12) var(--gutter);
     border-bottom: 2px solid var(--color-status-critical-fg); background: var(--color-status-critical-bg); color: var(--color-status-critical-fg);
 }
+.emergency-banner > svg { width: 20px; height: 20px; flex: none; align-self: flex-start; margin-top: var(--space-2); }
+.emergency-text { display: grid; gap: var(--space-2); flex: 1 1 16rem; }
+.emergency-text p { margin: 0; }
+.emergency-text p + p { font: var(--text-small); letter-spacing: .1px; }
 .emergency-banner strong { font-weight: 700; }
 .emergency-banner form { margin: 0 0 0 auto; }
 .emergency-banner button { background: var(--color-bg-surface); border-color: var(--color-status-critical-fg); color: var(--color-status-critical-fg); }
 .emergency-banner button:hover { background: var(--color-status-critical-bg); color: var(--color-status-critical-fg); }
+.emergency-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--space-16); margin-bottom: var(--space-32); }
+.emergency-summary .emergency-note { grid-column: 1 / -1; }
+.record-heading { margin: 0 0 var(--space-12); padding-top: var(--space-16); border-top: 1px solid var(--color-border-default); }
+
+/* Brand-only card pages (spec 08 §3.7, screens 10b, 10d, 10e): one centred card, 440 px (560 px wide). */
+main.brand-page { display: grid; justify-items: center; align-content: start; padding-top: var(--space-32); }
+.brand-card {
+    display: grid; gap: var(--space-16); width: min(100%, 440px); padding: var(--space-24);
+    border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface);
+}
+.brand-card-wide { width: min(100%, 560px); }
+.brand-card > *, .brand-card form > :last-child { margin: 0; }
+.brand-card form { display: grid; gap: var(--space-12); margin: 0; }
+.card-heading { display: flex; align-items: center; gap: var(--space-8); margin: 0; }
+.card-heading svg { width: 24px; height: 24px; flex: none; color: var(--color-icon-default); }
+.identity { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-md); background: var(--color-bg-subtle); color: var(--color-text-secondary); }
+.card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.card-actions form { display: contents; }
+.card-secondary-action { justify-items: start; }
+
+/* App bar Lock and Help (spec 08 §3.3, §3.6) */
+.appbar-lock { margin: 0; }
+.appbar-help { display: inline-flex; align-items: center; gap: var(--space-4); font: var(--text-nav); text-decoration: none; white-space: nowrap; }
+.appbar-help:hover { text-decoration: underline; }
+.appbar-help[aria-current="page"] { color: var(--color-text-selected); font-weight: 600; }
+
+/* Idle warning (spec 08 §4.11, screen 10a): native dialog, 60% #161B22 scrim with a 4 px blur. */
+dialog.idle-warning {
+    width: min(calc(100% - 2 * var(--space-16)), 440px); padding: var(--space-24); border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-lg); background: var(--color-bg-surface); color: var(--color-text-primary);
+}
+dialog.idle-warning::backdrop { background: rgb(22 27 34 / .6); backdrop-filter: blur(4px); }
+dialog.idle-warning h2 { display: flex; align-items: center; gap: var(--space-8); margin: 0 0 var(--space-12); font: var(--text-section-title); }
+dialog.idle-warning h2 svg { width: 20px; height: 20px; flex: none; }
+dialog.idle-warning p { margin: 0 0 var(--space-12); }
+dialog.idle-warning .card-actions { margin-top: var(--space-16); }
+
+/* Help (spec 08 §3.6) */
+.help-page { display: grid; gap: var(--space-16); max-width: 60rem; }
+.help-page h1 { margin: 0; }
+.help-page ul { margin: 0; padding-left: var(--space-20); }
+.help-page li + li { margin-top: var(--space-8); }
 
 /* Empty state (spec 08 §4.10): dashed card, 16 px muted icon, one sentence, optional next action. */
 .card-empty, .empty {

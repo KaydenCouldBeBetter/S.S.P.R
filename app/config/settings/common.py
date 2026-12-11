@@ -37,6 +37,8 @@ MIDDLEWARE = [
     "accounts.middleware.StaffMfaMiddleware",
     "accounts.audit.AuthAuditMiddleware",
     "axes.middleware.AxesMiddleware",
+    # Turns a signed-in user's plain-text 403 into the shell's Access denied page (spec 08 §9.7).
+    "accounts.error_pages.AccessDeniedPageMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -50,6 +52,7 @@ TEMPLATES = [{
         "django.template.context_processors.request",
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
+        "patients.context_processors.shell",
     ]},
 }]
 # Every form field renders through staff/forms/field.html (label, hint, input, error; spec 08 §4.5).

@@ -11,15 +11,26 @@ from django.utils.cache import add_never_cache_headers
 from django.utils.deprecation import MiddlewareMixin
 
 from .adapter import enrolled_totp_id
-from .audit import SESSION_LAST_ACTIVE, SESSION_STARTED_AT, SESSION_TOTP_ID
+from .audit import SESSION_LAST_ACTIVE, SESSION_LOCKED_AT, SESSION_STARTED_AT, SESSION_TOTP_ID
 
 ENROLLMENT_VIEWS = {"mfa_activate_totp", "account_reauthenticate"}
 PASSWORD_CHANGE_VIEW = "account_change_password"
 SESSION_LOCK_VIEW = "session_lock"
+# Pages with no patient or account data that must stay reachable while locked or mid-setup (spec 08 §3.6).
+ALWAYS_OPEN_VIEWS = {"help"}
 
 
 def _valid_timestamp(value, now):
     return type(value) in (int, float) and isfinite(value) and 0 < value <= now
+
+
+def session_is_locked(request):
+    """True when this signed-in session is behind the lock screen (idle on the server, or locked by hand)."""
+    session = request.session
+    last_active = session.get(SESSION_LAST_ACTIVE)
+    if session.get(SESSION_LOCKED_AT):
+        return True
+    return not _valid_timestamp(last_active, time.time()) or time.time() - last_active >= settings.STAFF_IDLE_LOCK_SECONDS
 
 
 class StaffMfaMiddleware(MiddlewareMixin):
@@ -31,7 +42,7 @@ class StaffMfaMiddleware(MiddlewareMixin):
             return None
 
         view_name = request.resolver_match.view_name
-        if view_name == "account_logout":
+        if view_name == "account_logout" or view_name in ALWAYS_OPEN_VIEWS:
             return None
 
         totp_id = enrolled_totp_id(request.user)
@@ -48,7 +59,8 @@ class StaffMfaMiddleware(MiddlewareMixin):
             logout(request)
             return redirect("account_login")
 
-        idle_locked = now - last_active >= settings.STAFF_IDLE_LOCK_SECONDS
+        # Locked by idle time on the server, or by the Lock button (spec 08 §9.1).
+        idle_locked = now - last_active >= settings.STAFF_IDLE_LOCK_SECONDS or bool(request.session.get(SESSION_LOCKED_AT))
         if idle_locked:
             if totp_id is None:
                 # Password-only sessions cannot unlock. Restart enrollment or first sign-in.
@@ -59,7 +71,11 @@ class StaffMfaMiddleware(MiddlewareMixin):
             return redirect(f"{reverse(SESSION_LOCK_VIEW)}?{urlencode({'next': request.path})}")
 
         if view_name == SESSION_LOCK_VIEW:
+            # An unlocked session may only POST "lock" here; anything else has nothing to unlock.
+            if request.method == "POST" and request.POST.get("action") == "lock":
+                return None
             return redirect("staff_home")
+        # Every other request counts as activity, including the keepalive that "Stay signed in" sends.
         request.session[SESSION_LAST_ACTIVE] = now
         if request.user.must_change_password:
             return None if view_name == PASSWORD_CHANGE_VIEW else redirect(PASSWORD_CHANGE_VIEW)

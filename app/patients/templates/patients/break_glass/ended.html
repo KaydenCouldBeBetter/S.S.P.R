@@ -1,0 +1,19 @@
+{% extends "staff/base.html" %}
+{% load sspr_ui %}
+{% comment %}
+Emergency access ended (spec 08 §9.2, screen 10d). No patient identifiers: this page also answers a stale
+tab or an expired grant, where the patient must not be shown again.
+{% endcomment %}
+{% block title %}Emergency access ended{% endblock %}
+{% block main_attrs %} class="brand-page"{% endblock %}
+{% block content %}
+<div class="brand-card brand-card-wide">
+    <h1 class="card-heading"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Emergency access ended</h1>
+    <p>{% if ended_by_user %}You ended emergency access to this patient's chart{% if ended_at %} at {% local_time ended_at %}{% endif %}.{% elif expired %}Your emergency access to this patient's chart ended{% if ended_at %} at {% local_time ended_at %}{% endif %} (4 hours).{% else %}This emergency access has ended or is no longer open.{% endif %}
+        The chart is closed. What you viewed is in the audit log.</p>
+    <div class="card-actions">
+        <a class="btn" href="{% url 'patients:today' %}">Back to Today</a>
+        <a class="btn secondary" href="{% url 'patients:break_glass' %}">Request emergency access again</a>
+    </div>
+</div>
+{% endblock %}

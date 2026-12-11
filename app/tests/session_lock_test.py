@@ -138,7 +138,78 @@ class SessionLockTests(TransactionTestCase):
         session.save()
         response = client.get(reverse("session_lock") + "?next=/")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Your session is locked")
+        self.assertContains(response, "Screen locked")
+        self.assertContains(response, "after 15 minutes without activity")
+        # Brand-only: no navigation, no patient search, no idle warning on the lock page itself.
+        self.assertNotContains(response, 'id="appbar-find"')
+        self.assertNotContains(response, 'id="idle-warning"')
+
+    # --- manual lock, keepalive and help (spec 08 §9.1, §3.6) ---
+
+    @override_settings(STAFF_IDLE_LOCK_SECONDS=900, STAFF_SESSION_MAX_SECONDS=43200)
+    def test_lock_button_locks_and_is_audited(self):
+        client = self._full_sign_in()
+        response = client.post(reverse("session_lock"), {"action": "lock", "next": "/patients/search/"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(urlsplit(response["Location"]).path, reverse("session_lock"))
+        self.assertEqual(parse_qs(urlsplit(response["Location"]).query), {"next": ["/patients/search/"]})
+        self.assertIn(("SignOut", "SessionLock"), self.audit_objects)
+        # Every other page now goes to the lock screen until the password is given.
+        blocked = client.get(reverse("account_change_password"))
+        self.assertEqual(urlsplit(blocked["Location"]).path, reverse("session_lock"))
+        page = client.get(reverse("session_lock") + "?next=/")
+        self.assertContains(page, "Screen locked")
+        self.assertNotContains(page, "without activity")
+        response = client.post(reverse("session_lock"), {"password": self.password, "next": "/accounts/password/change/"})
+        self.assertRedirects(response, "/accounts/password/change/", fetch_redirect_response=False)
+        self.assertEqual(client.get(reverse("account_change_password")).status_code, 200)
+
+    @override_settings(STAFF_IDLE_LOCK_SECONDS=900, STAFF_SESSION_MAX_SECONDS=43200)
+    def test_unlocked_session_cannot_open_the_lock_page_or_get_it_any_other_way(self):
+        client = self._full_sign_in()
+        self.assertRedirects(client.get(reverse("session_lock")), reverse("staff_home"), fetch_redirect_response=False)
+        response = client.post(reverse("session_lock"), {"password": self.password})
+        self.assertRedirects(response, reverse("staff_home"), fetch_redirect_response=False)
+
+    @override_settings(STAFF_IDLE_LOCK_SECONDS=900, STAFF_SESSION_MAX_SECONDS=43200)
+    def test_keepalive_extends_an_open_session_only(self):
+        client = self._full_sign_in()
+        session = client.session
+        session[SESSION_LAST_ACTIVE] = time.time() - 840
+        session.save()
+        self.assertEqual(client.get(reverse("session_keepalive")).status_code, 405)
+        response = client.post(reverse("session_keepalive"))
+        self.assertEqual(response.status_code, 204)
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertAlmostEqual(client.session[SESSION_LAST_ACTIVE], time.time(), delta=5)
+        session = client.session
+        session[SESSION_LAST_ACTIVE] = time.time() - 901
+        session.save()
+        late = client.post(reverse("session_keepalive"))
+        self.assertEqual(late.status_code, 302)
+        self.assertEqual(urlsplit(late["Location"]).path, reverse("session_lock"))
+        self.assertEqual(Client().post(reverse("session_keepalive")).status_code, 401)
+
+    @override_settings(STAFF_IDLE_LOCK_SECONDS=900, STAFF_SESSION_MAX_SECONDS=43200)
+    def test_help_stays_reachable_while_locked_without_counting_as_activity(self):
+        client = self._full_sign_in()
+        session = client.session
+        session[SESSION_LAST_ACTIVE] = idle_since = time.time() - 901
+        session.save()
+        response = client.get(reverse("help"))
+        self.assertContains(response, "Screen lock")
+        self.assertNotContains(response, 'id="appbar-find"')
+        self.assertNotContains(response, 'id="idle-warning"')
+        self.assertEqual(client.session[SESSION_LAST_ACTIVE], idle_since)
+        self.assertEqual(urlsplit(client.get(reverse("account_change_password"))["Location"]).path, reverse("session_lock"))
+
+    @override_settings(STAFF_IDLE_LOCK_SECONDS=900, STAFF_SESSION_MAX_SECONDS=43200)
+    def test_signed_in_pages_carry_the_idle_warning(self):
+        client = self._full_sign_in()
+        page = client.get(reverse("account_change_password"))
+        self.assertContains(page, 'id="idle-warning"')
+        self.assertContains(page, 'data-idle-seconds="900"')
+        self.assertContains(page, "Unsaved changes are lost when it locks.")
 
     # --- re-auth on lock screen ---
 

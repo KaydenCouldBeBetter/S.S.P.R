@@ -1,0 +1,20 @@
+"""Values every staff page needs for the shell (spec 08 §3.3, §9.1, §9.2)."""
+
+from django.conf import settings
+
+from clinical import break_glass_session
+
+# The idle warning opens this many seconds before the lock (spec 08 §8: at least 20 s; we give 60 s).
+IDLE_WARNING_SECONDS = 60
+
+
+def shell(request):
+    session = getattr(request, "session", None)
+    active = session.get(break_glass_session.ACTIVE) if session is not None else None
+    timing = break_glass_session.timing(active) if isinstance(active, dict) else None
+    emergency_active = isinstance(active, dict) and not (timing and timing["expired"])
+    return {
+        "idle_seconds": settings.STAFF_IDLE_LOCK_SECONDS,
+        "idle_warning_seconds": IDLE_WARNING_SECONDS,
+        "emergency_active": emergency_active,
+    }

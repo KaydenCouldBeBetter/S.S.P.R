@@ -71,11 +71,11 @@ There is no insurance in the break-glass chart. Searching uses the existing `api
 ## Django contract
 
 1. The view refuses an anonymous request by redirecting to sign-in. An active staff member in another role
-   gets a plain 403 and one `AccessDenied / Denied / BreakGlass` row (`audit.usp_LogSecurityEvent`) with no
+   gets a 403 (shown as the shell's Access denied page, spec 08 §9.7) and one `AccessDenied / Denied / BreakGlass` row (`audit.usp_LogSecurityEvent`) with no
    patient. That check runs before CSRF and method checks, as the report pages do.
 2. **Reason** is required, 10 to 400 characters after trimming (SQL counts UTF-16 units). It travels only in the
    POST body and is excluded from exception reports (`sensitive_post_parameters`). Error messages never repeat it.
-3. On success the session keeps `{handle, patient_id, break_glass_id, label}` in one slot, and `BreakGlassHold`
+3. On success the session keeps `{handle, patient_id, break_glass_id, label, started}` in one slot, and `BreakGlassHold`
    gets one row for the entry and the user (entry ID, user ID, start and end times: no patient, no reason).
    Opening a hold ends **every other open hold of that user in the database**, in the same transaction and after
    locking the user's account row, so two starts at once (two tabs, two sessions) leave exactly one open hold, and a
@@ -84,8 +84,9 @@ There is no insurance in the break-glass chart. Searching uses the existing `api
    can't be reached, and ends at the next start or the entry's four hours. Signing out, the 12-hour limit
    and a disabled account all drop the session and with it the slot. This is "time-limited to the session". The
    database also stops reading four hours after the start, and the page then says access has ended.
-4. **End emergency access** sets `ended_at` on the hold in one UPDATE and removes the slot. If the UPDATE fails
-   the page says so and access stays as it was. The ledger is append-only, so nothing is written to it, and the
+4. **End emergency access** sets `ended_at` on the hold in one UPDATE, removes the slot and redirects to the
+   **Emergency access ended** page (no patient identifiers). If the UPDATE fails the emergency bar stays, with
+   "Couldn't end emergency access. Try again; it will still end at …", and access stays as it was. The ledger is append-only, so nothing is written to it, and the
    entry stays on record until it expires.
    *Why a table:* the session backend saves the whole session on every request. A slow request that loaded the
    session before the end could save its older copy back and bring the slot back. Every chart load therefore
@@ -93,7 +94,13 @@ There is no insurance in the break-glass chart. Searching uses the existing `api
 5. The hold is checked before the read and again just before the page is returned; if access was ended in between,
    the page is withheld (403). Every chart page load calls `usp_BreakGlass_GetChart` again, so every view is its own `View` row. Nothing is
    cached: responses are `no-store`.
-6. Layout is `staff/base.html`, with the account links and **Sign out**. Its referrer policy is `same-origin`
+6. Every chart page starts with the emergency bar (spec 08 §9.2): "Emergency access active · ends <time>
+   (N h N min left)", when it started, that everything opened is audited, and **End emergency access**. The
+   end time is the `started` time Django recorded when `usp_BreakGlass_Start` returned plus four hours, so it can
+   trail the database's `ExpiresAtUtc` by the round trip; SQL still enforces the real expiry. The chart is read
+   only: summary cards (allergies, medications, problems, latest vitals, last signed note), then the full record.
+   The **Emergency access** navigation item shows an **Active** badge while the slot is open.
+7. Layout is `staff/base.html`, with the account links and **Sign out**. Its referrer policy is `same-origin`
    (a `no-referrer` page makes browsers send `Origin: null` and Django refuses the form). A test fails if any
    page with a form uses `no-referrer`.
 
@@ -102,14 +109,14 @@ There is no insurance in the break-glass chart. Searching uses the existing `api
 | Request | Result | Audit |
 |---|---|---|
 | Anonymous | Redirect to sign-in | None |
-| Provider, Front Desk, Billing, Practice Manager, System Admin | 403 | `AccessDenied / BreakGlass`, no patient, one row per request |
+| Provider, Front Desk, Billing, Practice Manager, System Admin | 403 Access denied page | `AccessDenied / BreakGlass`, no patient, one row per request |
 | POST without a CSRF token | 403 | None |
 | Reason missing or under 10 characters | Page again with an error, status 400 | None (SQL isn't called) |
 | Reason over 400 characters | Same | None |
 | Patient not from the latest search | 400 "Choose a patient from the latest search results." | None |
-| Handle from another session, an old handle, or the wrong step's handle | 404 | None |
-| Chart after the access was ended, even by a stale session copy | 403 "Emergency access has ended." | None (refused before SQL) |
-| Chart after the four hours | 403 "Emergency access has ended." | `AccessDenied / BreakGlass_GetChart` with the patient |
+| Handle from another session, an old handle, or the wrong step's handle | 404 (chart and end: the ended page, no patient) | None |
+| Chart after the access was ended, even by a stale session copy | 403 Emergency access ended page | None (refused before SQL) |
+| Chart after the four hours | 403 Emergency access ended page, "(4 hours)" | `AccessDenied / BreakGlass_GetChart` with the patient |
 | Database unavailable | 503 with no detail | None |
 
 ## Audit behavior
@@ -133,9 +140,10 @@ Use synthetic users and synthetic patients only.
 2. Expect the patient's name and birth date, a warning that the use is recorded and reported, and a reason box.
    Submit with "urgent" (6 characters). Expect an error and no access. Submit a real reason (10 or more
    characters). Expect the full chart: problems, medications, allergies, vitals, visits with notes, addenda,
-   diagnoses and amendments, and a banner saying this is emergency access.
+   diagnoses and amendments, and the red emergency bar with the end time.
 3. Check the address bar and browser history: no name, ID or reason. Reload the chart page: it still works.
-4. Press **End emergency access**. Press Back: expect not found. Sign out and in again: the earlier chart
+4. Press **End emergency access**. Expect **Emergency access ended** with no patient details. Press Back:
+   expect the ended page again, still with no patient details. Sign out and in again: the earlier chart
    address must not open.
 5. Sign in as the Provider, then Billing, and open `/patients/break-glass/`. Expect 403 each time.
 6. Sign in as the Practice Manager and run **Who opened a patient's record** (RPT-6) for that patient and **Security
