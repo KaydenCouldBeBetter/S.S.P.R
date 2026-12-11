@@ -1,4 +1,4 @@
-{% extends "patients/chart/base.html" %}
+{% extends "patients/chart/base.html" %}{% load sspr_ui %}
 {% block chart_content %}
 {% url 'patients:chart_section' handle section as list_url %}
 {% if dose_history %}
@@ -41,43 +41,55 @@
     {% endif %}
 {% else %}
     {% include "staff/_messages.html" %}
-    <div class="card-title">
+    <div class="page-header">
         <h2>{{ title }}</h2>
-        {% if section == "medications" %}
-            <a class="btn secondary" href="{% url 'patients:flag_medication' handle %}">Flag a difference</a>
-        {% else %}
-            <a class="btn secondary" href="{% url 'patients:flag_allergy' handle %}">Flag a difference</a>
+        <span class="spacer"></span>
+        <a class="btn secondary" href="{% if section == "medications" %}{% url 'patients:flag_medication' handle %}{% else %}{% url 'patients:flag_allergy' handle %}{% endif %}"><svg aria-hidden="true"><use href="#i-flag"/></svg>Flag a difference</a>
+        {% if can_write %}
+            <form method="post">
+                {% csrf_token %}
+                <button class="secondary" name="action" value="review"><svg aria-hidden="true"><use href="#i-check"/></svg>Mark list reviewed with patient today</button>
+            </form>
         {% endif %}
         {% if can_write and section == "medications" %}
             <form method="post">
                 {% csrf_token %}
-                <button class="clinical-button secondary" name="action" value="new">Add medication</button>
+                <button name="action" value="new"><svg aria-hidden="true"><use href="#i-plus"/></svg>Add medication</button>
             </form>
         {% endif %}
     </div>
-    <p class="stamp">{% if section == "medications" %}Current medications{% else %}Active allergies{% endif %} ({{ active|length }})</p>
-    {% if active %}
-        {% include "patients/chart/list_table.html" with rows=active %}
-    {% elif section == "medications" %}
-        <div class="card-empty"><svg aria-hidden="true"><use href="#i-pill"/></svg><p>No medications recorded.</p></div>
+    {% if section == "allergies" and not active and not stamp %}
+        {# Only one warning: "not recorded" already says to ask the patient. #}
+    {% elif stamp %}
+        {% with when=stamp.ReviewedAtUtc|date:"M j, Y" %}
+            {% include "staff/_notice.html" with tone="info" text="Last reviewed with the patient "|add:when|add:" by "|add:stamp.ReviewedBy|add:"." %}
+        {% endwith %}
     {% else %}
-        <div class="card-empty"><svg aria-hidden="true"><use href="#i-allergy"/></svg><p>No active allergies recorded.</p></div>
+        {% include "staff/_notice.html" with tone="warning" text="Not yet reviewed with the patient. Review it at the next visit." %}
+    {% endif %}
+    {% if section == "allergies" and not active %}
+        {% if stamp %}
+            <p>{% badge "neutral" "No known allergies" icon="check" %}</p>
+        {% else %}
+            {% include "staff/_notice.html" with tone="warning" text="Allergies not recorded. Ask the patient and record allergies or ‘No known allergies’." %}
+        {% endif %}
+    {% endif %}
+    {% if active or section == "medications" %}
+    <section class="list-group" aria-labelledby="list-active">
+        <h3 id="list-active" class="list-group-title">{% if section == "medications" %}Active{% else %}Active allergies{% endif %} · {{ active|length }}</h3>
+        {% if active %}
+            {% include "patients/chart/list_table.html" with rows=active caption=title %}
+        {% elif section == "medications" %}
+            <div class="card-empty"><svg aria-hidden="true"><use href="#i-pill"/></svg><p>No current medications recorded.</p></div>
+        {% endif %}
+    </section>
     {% endif %}
     {% if inactive %}
         <details class="clinical-history">
-            <summary>Show inactive and entered-in-error entries ({{ inactive|length }})</summary>
-            {% include "patients/chart/list_table.html" with rows=inactive %}
+            <summary>{% if section == "medications" %}Discontinued and entered in error{% else %}Inactive and entered in error{% endif %} · {{ inactive|length }}</summary>
+            {% include "patients/chart/list_table.html" with rows=inactive caption="Inactive and entered in error" %}
         </details>
     {% endif %}
-    <div class="clinical-review">
-        <span>{% if stamp %}Last reviewed with the patient {{ stamp.ReviewedAtUtc|date:"m/d/Y H:i" }} UTC by {{ stamp.ReviewedBy }}{% else %}No review recorded.{% endif %}</span>
-        {% if can_write %}
-            <form method="post">
-                {% csrf_token %}
-                <button class="clinical-button secondary" name="action" value="review">Mark list reviewed with patient</button>
-            </form>
-        {% endif %}
-    </div>
     {% if can_write and allergy_form %}
         <h3>Add an allergy</h3>
         {% include "patients/chart/list_form.html" with form=allergy_form %}

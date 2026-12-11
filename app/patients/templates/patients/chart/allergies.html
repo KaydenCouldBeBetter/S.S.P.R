@@ -1,3 +1,5 @@
+{% load sspr_ui %}
+{% allergy_state allergies review_stamps.Allergy as allergy %}
 <section class="card" aria-labelledby="allergies">
     <div class="section-header">
         <svg aria-hidden="true"><use href="#i-allergy"/></svg>
@@ -5,16 +7,20 @@
         <span class="count" aria-label="{{ allergies|length }} recorded">{{ allergies|length }}</span>
         {% if section == "summary" %}<a class="action" href="{% url 'patients:chart_section' handle 'allergies' %}">Manage allergies</a>{% endif %}
     </div>
-    <ul class="list-items">
-        {% for item in allergies %}
-            <li>
-                <span class="primary">{{ item.Allergen }}</span>
-                <span class="secondary">{{ item.Reaction }} · {% if item.Severity == "Severe" %}<strong>{{ item.Severity|lower }}</strong>{% else %}{{ item.Severity|lower }}{% endif %}</span>
-            </li>
-        {% empty %}
-            <li><span class="secondary">No active allergies recorded.</span></li>
-        {% endfor %}
-    </ul>
+    {% if allergy.state == "recorded" %}
+        <ul class="list-items">
+            {% for item in allergy.items %}
+                <li>
+                    <span class="primary">{{ item.row.Allergen }}</span>
+                    <span class="secondary">{{ item.row.Reaction }} · {% if item.conflict %}severity marked {{ item.row.Severity|lower }} (conflict){% elif item.row.Severity == "Severe" %}<strong>{{ item.row.Severity|lower }}</strong>{% else %}{{ item.row.Severity|lower }}{% endif %}</span>
+                </li>
+            {% endfor %}
+        </ul>
+    {% elif allergy.state == "no_known" %}
+        <p>{% badge "neutral" "No known allergies" icon="check" %}</p>
+    {% else %}
+        {% include "staff/_notice.html" with tone="warning" text="Allergies not recorded. Ask the patient and record allergies or ‘No known allergies’." %}
+    {% endif %}
     {% with review=review_stamps.Allergy %}
         {% if review %}<p class="stamp">Reviewed with patient {{ review.ReviewedAtUtc|date:"M j, Y" }} by {{ review.ReviewedBy }}</p>{% endif %}
     {% endwith %}

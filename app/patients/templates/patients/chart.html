@@ -1,4 +1,4 @@
-{% extends "patients/chart/base.html" %}
+{% extends "patients/chart/base.html" %}{% load sspr_ui %}
 {% block chart_content %}
 {% if section == "summary" %}
     {% include "staff/_messages.html" %}
@@ -25,7 +25,7 @@
                     <div class="section-header">
                         <svg aria-hidden="true"><use href="#i-vitals"/></svg>
                         <h2 id="latest-vitals">Latest vitals</h2>
-                        {% if vitals %}<span class="count">{{ vitals.0.TakenAt|date:"M j, Y g:i A" }} UTC</span>{% endif %}
+                        {% if vitals %}<span class="count">{{ vitals.0.TakenAt|date:"M j, Y" }} {% local_time vitals.0.TakenAt %}</span>{% endif %}
                         <a class="action" href="{% url 'patients:rooming' handle %}">All vitals</a>
                     </div>
                     {% for item in vitals %}

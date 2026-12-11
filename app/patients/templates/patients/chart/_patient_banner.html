@@ -1,4 +1,4 @@
-{# Figma "Patient banner": FAMILY, Given · DOB with month name (age) · Sex · MRN, then allergies by severity. #}
+{% load sspr_ui %}{# Figma "Patient banner": FAMILY, Given · DOB with month name (age) · Sex · MRN, then allergies by severity. #}
 <section class="patient-banner" aria-label="Selected patient">
     <div class="patient-identity">
         <h1 class="patient-name">{{ patient.LastName|upper }}, {{ patient.FirstName }}{% if patient.MiddleName %} {{ patient.MiddleName }}{% endif %}</h1>
@@ -6,16 +6,6 @@
         <span class="fact"><span>Sex</span> <strong>{{ patient.SexAtBirth }}</strong></span>
         <span class="fact"><span>MRN</span> <strong>{{ patient.MRN }}</strong></span>
     </div>
-    {% if allergies is not None %}
-        <ul class="patient-allergies" aria-label="Allergies">
-            <li class="allergy-label" aria-hidden="true"><svg class="icon-sm" aria-hidden="true"><use href="#i-allergy"/></svg>Allergies</li>
-            {% for item in allergies %}
-                <li class="badge {% if item.Severity == 'Severe' %}tone-critical{% else %}tone-warning{% endif %}">
-                    <svg aria-hidden="true"><use href="#i-alert"/></svg>{{ item.Allergen }}{% if item.Reaction %} · {{ item.Reaction|lower }}{% endif %}<span class="visually-hidden">, {{ item.Severity|lower }}</span>
-                </li>
-            {% empty %}
-                <li class="none">No allergies recorded</li>
-            {% endfor %}
-        </ul>
-    {% endif %}
+    {# Line 2 (spec 08 §6). Front Desk never reaches this banner (minimum necessary). #}
+    {% if allergies is not None %}{% allergy_line allergies review_stamps.Allergy %}{% endif %}
 </section>

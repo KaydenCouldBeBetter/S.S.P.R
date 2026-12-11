@@ -5,16 +5,18 @@
         <span class="count" aria-label="{{ medications|length }} current">{{ medications|length }}</span>
         {% if section == "summary" %}<a class="action" href="{% url 'patients:chart_section' handle 'medications' %}">Manage medications</a>{% endif %}
     </div>
+    {% if medications %}
     <ul class="list-items">
         {% for item in medications %}
             <li>
-                <span class="primary">{{ item.DrugName }} {{ item.DoseAmount|floatformat:"-4" }} {{ item.DoseUnit }} · {{ item.Route }} · {{ item.Frequency }}</span>
+                <span class="primary">{{ item.DrugName }} {{ item.DoseAmount|floatformat:"-3" }} {{ item.DoseUnit }} · {{ item.Route|lower }} · {{ item.Frequency|lower }}</span>
                 {% if item.LastChangedAtUtc %}<span class="secondary">Changed {{ item.LastChangedAtUtc|date:"M j, Y" }}{% if item.LastChangedBy %} by {{ item.LastChangedBy }}{% endif %}</span>{% endif %}
             </li>
-        {% empty %}
-            <li><span class="secondary">No current medications recorded.</span></li>
         {% endfor %}
     </ul>
+    {% else %}
+    <p class="muted">No current medications recorded</p>
+    {% endif %}
     {% with review=review_stamps.Medication %}
         {% if review %}<p class="stamp">Reviewed with patient {{ review.ReviewedAtUtc|date:"M j, Y" }} by {{ review.ReviewedBy }}</p>{% endif %}
     {% endwith %}

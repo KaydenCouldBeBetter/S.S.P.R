@@ -45,6 +45,14 @@ function ssprStore(key, value) {
     if (summary) summary.focus();
 })();
 
+// Clinical context beside the visit note (screen 05): open on wide screens, a closed disclosure below 1200 px.
+(function () {
+    document.querySelectorAll("details[data-collapse-below]").forEach(function (el) {
+        var width = Number(el.getAttribute("data-collapse-below"));
+        if (window.innerWidth < width) el.open = false;
+    });
+})();
+
 // Times: the server renders "13:40 UTC"; show the workstation's local time instead ("1:40 PM").
 (function () {
     var format = { hour: "numeric", minute: "2-digit" };

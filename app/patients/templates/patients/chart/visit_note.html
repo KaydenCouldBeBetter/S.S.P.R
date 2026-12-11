@@ -1,16 +1,25 @@
-{% extends "patients/chart/base.html" %}
+{% extends "patients/chart/base.html" %}{% load sspr_ui %}
 {% block chart_content %}
 <div class="visit-content">
-    <a class="btn secondary" href="{% url 'patients:visits' handle %}">Back to visits</a>
-    <h2>Visit on {{ visit_note.CheckInAt|date:"m/d/Y" }}</h2>
+    <div class="page-header visit-header">
+        <div>
+            <h2 class="visit-title">Visit note · {{ visit_note.CheckInAt|date:"M j, Y" }}</h2>
+            <p class="page-subtitle">{% if can_edit_note %}Assigned to you{% elif encounter.ProviderName %}{{ encounter.ProviderName }}{% endif %} · checked in {% local_time visit_note.CheckInAt %}</p>
+        </div>
+        <span class="spacer"></span>
+        {% if visit_note.Status == 'Signed' %}
+            {% badge "success" "Signed" %}
+        {% elif visit_note.RowVer %}
+            {% badge "neutral" "Draft saved" %}
+        {% else %}
+            {% badge "neutral" "Note not started" %}
+        {% endif %}
+    </div>
     {% if visit_note.Status == 'Signed' %}
-        <p><strong>Signed {{ visit_note.SignedAt|date:"m/d/Y H:i" }} UTC{% if encounter.SignedByName %} by {{ encounter.SignedByName }}{% endif %} · Locked</strong></p>
-    {% else %}
-        <p class="visit-status">
-            Checked in {{ visit_note.CheckInAt|date:"H:i" }} UTC · {{ visit_note.Status }} ·
-            {% if can_edit_note %}Assigned to you{% else %}Assigned to {{ encounter.ProviderName }}{% endif %}
-            {% if visit_note.RowVer %} · Draft saved{% endif %}
-        </p>
+        {% with signed=visit_note.SignedAt|date:"M j, Y" %}
+            {% include "staff/_notice.html" with tone="info" text="Signed "|add:signed|add:". Locked: later changes are made as an amendment or addendum." %}
+        {% endwith %}
+        {% if encounter.SignedByName %}<p class="stamp">Signed by {{ encounter.SignedByName }}</p>{% endif %}
     {% endif %}
     {% if can_take_over %}
         <p><a class="btn secondary" href="{% url 'patients:visit_takeover' handle visit %}">Take over this visit</a></p>
@@ -22,17 +31,25 @@
         </section>
     {% endif %}
     {% if note_form %}
-        <form method="post" class="clinical-form visit-form">
+        <form method="post" class="clinical-form visit-form visit-grid">
             {% csrf_token %}
-            {{ note_form.as_div }}
+            <div class="card visit-fields">{{ note_form.as_div }}</div>
+            {% include "patients/chart/_visit_context.html" %}
             {% if can_edit_note %}
-                <button class="clinical-button secondary" name="action" value="save_draft">Save draft</button>
-                <button class="clinical-button" name="action" value="save_review">Review and sign</button>
+                <div class="sign-bar">
+                    <p><svg class="icon-sm" aria-hidden="true"><use href="#i-alert"/></svg>Signing locks the note. Later changes are made as an amendment, with your name and the time.</p>
+                    <div class="sign-actions">
+                        <button class="clinical-button secondary" name="action" value="save_draft">Save draft</button>
+                        <button class="clinical-button" name="action" value="save_review"><svg aria-hidden="true"><use href="#i-check"/></svg>Review and sign</button>
+                    </div>
+                </div>
             {% endif %}
         </form>
-    {% endif %}
-    {% if not can_edit_note %}
-        {% include "patients/chart/visit_snapshot.html" %}
+    {% else %}
+        <div class="visit-grid">
+            {% include "patients/chart/visit_snapshot.html" %}
+            {% include "patients/chart/_visit_context.html" %}
+        </div>
     {% endif %}
 
     {% include "patients/chart/amendment_entries.html" %}
@@ -53,7 +70,7 @@
         <h3>Addenda ({{ addenda|length }})</h3>
         {% for item in addenda %}
             <article class="visit-status">
-                <strong>{{ item.CreatedAtUtc|date:"m/d/Y H:i" }} UTC · {{ item.CreatedBy }}</strong>
+                <strong>{{ item.CreatedAtUtc|date:"M j, Y" }} {% local_time item.CreatedAtUtc %} · {{ item.CreatedBy }}</strong>
                 <p>{{ item.AddendumText|linebreaksbr }}</p>
             </article>
         {% empty %}

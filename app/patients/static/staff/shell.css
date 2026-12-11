@@ -317,14 +317,15 @@ form > div, form > fieldset, form > .field { margin: 0 0 var(--space-16); }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 caption { padding: 0 0 var(--space-8); text-align: left; font: var(--text-section-title); }
 th, td { padding: var(--space-12) var(--space-16); vertical-align: middle; }
-thead th, .table-scroll th, .clinical-table thead th {
+/* Column headers only: a row header (th scope=row) keeps body type. */
+thead th, th[scope="col"] {
     padding-block: var(--space-12); border-bottom: 1px solid var(--color-border-default); background: var(--color-bg-subtle);
     color: var(--color-text-secondary); font: var(--text-small-strong); letter-spacing: .2px; white-space: nowrap;
 }
 .clinical-table thead { background: none; border: 0; }
 td, tbody th { border-bottom: 1px solid var(--color-border-default); overflow-wrap: anywhere; }
 tbody tr:last-child > * { border-bottom: 0; }
-tbody th { font-weight: 600; }
+tbody th { color: var(--color-text-primary); font: var(--text-body-strong); letter-spacing: 0; white-space: normal; }
 th[scope="row"] { background: none; }
 td.number, th.number { text-align: right; font-variant-numeric: tabular-nums; }
 tr.group-row > *, th[scope="rowgroup"] {
@@ -355,16 +356,30 @@ tr.group-row > *, th[scope="rowgroup"] {
 .patient-allergies .allergy-label { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--color-text-secondary); font: var(--text-small-strong); letter-spacing: .2px; }
 .patient-allergies .allergy-label svg { width: 16px; height: 16px; }
 .patient-allergies .none { color: var(--color-text-secondary); font: var(--text-small); }
+.patient-allergies-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
+.patient-allergies .allergy-reviewed, .patient-allergies .allergy-more { color: var(--color-text-secondary); font: var(--text-small); }
+.patient-allergies a.allergy-more { color: var(--color-text-link); font: var(--text-small-strong); }
+/* Severity conflict (spec 08 §3.4): warning tone, with an underlined link to the exact allergy entry. */
+.allergy-conflict { display: inline-flex; align-items: center; gap: var(--space-4); margin: 0; padding: var(--space-2) var(--space-8);
+    border-radius: var(--radius-sm); background: var(--color-status-warning-bg); color: var(--color-status-warning-fg); font: var(--text-small); }
+.allergy-conflict a { color: inherit; font-weight: 600; text-decoration: underline; }
+/* The allergy entry the conflict link points at. */
+tr.allergy-conflict-row > * { background: var(--color-status-warning-bg); }
+[id^="allergy-"] { scroll-margin-top: 8rem; }
 
-/* Chart sections (Figma component "Tab"): nav list with aria-current, 3 px underline. */
+/* Chart sections (spec 08 §3.5): links, not ARIA tabs. The current one is bold with a 2 px text-primary underline. */
 .chart-tabs { border-bottom: 1px solid var(--color-border-default); background: var(--color-bg-surface); }
 .chart-tabs ul { display: flex; flex-wrap: wrap; gap: 0; margin: 0; padding: 0 var(--gutter); list-style: none; }
 .chart-tabs a {
-    display: flex; align-items: center; height: 44px; padding: var(--space-8) var(--space-12) 5px;
-    border-bottom: 3px solid transparent; color: var(--color-text-secondary); font-weight: 500; text-decoration: none; white-space: nowrap;
+    display: flex; align-items: center; height: 44px; padding: var(--space-8) var(--space-12) 6px;
+    border-bottom: 2px solid transparent; color: var(--color-text-secondary); font-weight: 500; text-decoration: none; white-space: nowrap;
 }
 .chart-tabs a:hover { color: var(--color-text-primary); border-bottom-color: var(--color-border-strong); }
-.chart-tabs a[aria-current] { border-bottom-color: var(--color-border-selected); color: var(--color-text-primary); font-weight: 600; }
+.chart-tabs a[aria-current] { border-bottom-color: var(--color-text-primary); color: var(--color-text-primary); font-weight: 700; }
+/* Breadcrumb on a single visit (spec 08 §3.5): "Visits › Dec 11, 2026 visit". */
+.breadcrumb ol { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 var(--space-16); padding: 0; list-style: none; font: var(--text-small); }
+.breadcrumb li + li::before { content: "›"; margin-right: var(--space-4); color: var(--color-text-muted); }
+.breadcrumb [aria-current] { color: var(--color-text-secondary); }
 
 /* Encounter strip (Figma component) */
 .encounter-strip {

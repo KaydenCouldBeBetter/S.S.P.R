@@ -147,3 +147,52 @@ class AccessDeniedPageTests(SimpleTestCase):
         self.assertContains(self.respond(Role.NURSE), "Use emergency access", status_code=403)
         self.assertNotContains(self.respond(Role.NURSE, "patients:break_glass"), "Use emergency access", status_code=403)
         self.assertNotContains(self.respond(Role.NURSE, "reports:index", "reports"), "Use emergency access", status_code=403)
+
+
+class AllergyStateTests(SimpleTestCase):
+    """Spec 08 §6: the exact allergy states. "No known" and "not recorded" never look alike."""
+
+    def allergy(self, allergen, reaction, severity, allergy_id=1):
+        return {"AllergyId": allergy_id, "Allergen": allergen, "AllergenType": "Drug", "Reaction": reaction, "Severity": severity}
+
+    def line(self, allergies, review=None, **context):
+        return render("{% allergy_line allergies review %}", allergies=allergies, review=review, **context)
+
+    def test_not_recorded_is_a_warning_and_no_known_is_neutral_with_a_check(self):
+        missing = self.line([])
+        self.assertIn('class="badge tone-warning"', missing)
+        self.assertIn("Allergies not recorded", missing)
+        self.assertNotIn("No known allergies", missing)
+        from datetime import datetime
+        known = self.line([], {"ReviewedAtUtc": datetime(2026, 8, 22), "ReviewedBy": "Synthetic Nurse"})
+        self.assertIn('class="badge tone-neutral"', known)
+        self.assertIn('href="#i-check"', known)
+        self.assertIn("No known allergies", known)
+        self.assertIn("reviewed Aug 22, 2026", known)
+        self.assertNotIn("not recorded", known)
+
+    def test_most_severe_first_critical_for_severe_or_anaphylaxis(self):
+        from patients.templatetags.sspr_ui import allergy_view
+        view = allergy_view([self.allergy("Latex", "Rash", "Moderate"), self.allergy("Shellfish", "Hives", "Severe"),
+                             self.allergy("Pollen", "Anaphylaxis", "Mild")])
+        self.assertEqual([item["row"]["Allergen"] for item in view["items"]], ["Shellfish", "Pollen", "Latex"])
+        self.assertEqual([item["critical"] for item in view["items"]], [True, True, False])
+        self.assertEqual(view["more"], 0)
+
+    def test_more_than_three_shows_two_and_a_link_to_the_tab(self):
+        rows = [self.allergy(f"Allergen {n}", "Hives", "Mild", n) for n in range(5)]
+        html = self.line(rows, handle="abcdefghijklmnopqrstuvwx")
+        self.assertEqual(html.count('class="badge'), 2)
+        self.assertIn("+3 more", html)
+        self.assertIn("/allergies/", html)
+        no_link = self.line(rows, handle="abcdefghijklmnopqrstuvwx", allergies_linkable=False)
+        self.assertIn("+3 more, listed below", no_link)
+        self.assertNotIn("href=\"/", no_link)
+
+    def test_severity_conflict_links_to_the_exact_entry(self):
+        html = self.line([self.allergy("Pollen", "Anaphylaxis", "Mild", 42)], handle="abcdefghijklmnopqrstuvwx")
+        self.assertIn("Severity conflict: pollen recorded as anaphylaxis but marked mild.", html)
+        self.assertIn("#allergy-42", html)
+        self.assertIn("Review pollen allergy", html)
+        self.assertNotIn("Severity conflict", self.line([self.allergy("Pollen", "Anaphylaxis", "Severe")]))
+        self.assertEqual(render("{{ row|allergy_conflict }}", row=self.allergy("Pollen", "anaphylactic shock", "Moderate")), "True")

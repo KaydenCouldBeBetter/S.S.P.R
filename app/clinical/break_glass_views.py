@@ -213,6 +213,8 @@ def break_glass_chart(request, handle):
     page = render(request, "patients/break_glass/chart.html", {
         **sections, "patient": patient, "age": age, "handle": handle, "timing": state.timing(entry),
         "notes_by_encounter": visits,
+        # The handle here is a break-glass handle: never link it to the ordinary chart tabs.
+        "allergies_linkable": False,
         # The procedure returns vitals and visits newest first.
         "latest_vitals": sections["vitals"][0] if sections["vitals"] else None,
         "last_signed": next((visit for visit in visits if visit.get("SignedAt")), None),
