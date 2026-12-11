@@ -1,4 +1,5 @@
 """Record authentication events through the web user's limited audit procedure."""
+import re
 from ipaddress import ip_address
 from logging import getLogger
 from unicodedata import normalize
@@ -50,6 +51,23 @@ def normalize_attempted_username(username):
     return normalize("NFKC", username).casefold()[:150] if username else None
 
 
+# Staff usernames use Django's username characters (accounts/forms.py, UnicodeUsernameValidator).
+_USERNAME_SHAPE = re.compile(r"[\w.@+-]+\Z")
+NOT_A_USERNAME = "(not a username)"
+
+
+def audit_username(name):
+    """What the audit log keeps of a typed sign-in name.
+
+    A name shaped like a staff username is kept, so failed sign-ins can be traced to an account. Anything else,
+    such as a full name typed into the wrong box, becomes a fixed label: the audit log is append-only and must
+    never hold patient data.
+    """
+    if name is None:
+        return None
+    return name if _USERNAME_SHAPE.match(name) else NOT_A_USERNAME
+
+
 def attempted_username(request, credentials=None):
     supplied = (credentials or {}).get("username") or request.POST.get("login")
     return normalize_attempted_username(supplied)
@@ -62,7 +80,7 @@ def record_security_event(
         cursor.execute(
             "EXEC audit.usp_LogSecurityEvent @EventType=%s, @Outcome=%s, "
             "@StaffUserId=%s, @Username=%s, @ObjectType=%s, @ObjectId=%s, @ClientIp=%s",
-            [event, outcome, user.pk if user else None, username, object_type, object_id,
+            [event, outcome, user.pk if user else None, audit_username(username), object_type, object_id,
              client_ip(request)],
         )
 
