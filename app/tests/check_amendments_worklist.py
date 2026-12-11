@@ -119,12 +119,15 @@ def run_checks(*, query, audit_mark, audit_since, succeeds, fails, denied_and_lo
                f"{role[0]} MineOnly={mine} respects practice date, status and provider assignment")
         waiting = fixtures.get(queue_patients["waiting"], {})
         signed = fixtures.get(queue_patients["signed"], {})
+        # Reason for visit (spec 08 §9.3) is the one clinical column: the intake chief complaint, for the
+        # clinical roles that run this procedure. No note, vitals or intake notes.
         report(set(waiting) == {"PatientId", "FirstName", "MiddleName", "LastName", "DateOfBirth", "Age", "MRN",
-                               "CheckInLocal", "MinutesWaiting", "Status", "ProviderName"}
+                               "CheckInLocal", "MinutesWaiting", "Status", "ProviderName", "ReasonForVisit"}
                and waiting.get("Status") == "CheckedIn" and waiting["MinutesWaiting"] >= 0
                and waiting["CheckInLocal"].hour == 0 and signed.get("Status") == "Signed"
-               and signed.get("MinutesWaiting", -1) is None,
-               f"{role[0]} MineOnly={mine} has the queue projection and no clinical columns")
+               and signed.get("MinutesWaiting", -1) is None
+               and waiting.get("ReasonForVisit") == "Synthetic complaint",
+               f"{role[0]} MineOnly={mine} has the queue projection with only the reason for visit")
         rows = audit_since(mark)
         report(len(rows) == 1 and rows[0]["EventType"] == "View" and rows[0]["ObjectType"] == "Worklist"
                and rows[0]["PatientId"] is None and rows[0]["Detail"] == f"rows={len(queue)}",

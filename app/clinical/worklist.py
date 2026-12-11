@@ -15,7 +15,7 @@ ALIASES = _READ_ALIASES
 _SQL = "EXEC api.usp_Worklist_List @ActingUserId = %s, @MineOnly = %s;"
 _COLUMNS = (
     "PatientId", "FirstName", "MiddleName", "LastName", "DateOfBirth", "Age", "MRN", "CheckInLocal",
-    "MinutesWaiting", "Status", "ProviderName",
+    "MinutesWaiting", "Status", "ProviderName", "ReasonForVisit",
 )
 
 

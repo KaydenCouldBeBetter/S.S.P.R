@@ -23,19 +23,19 @@
         <table class="stack" aria-describedby="queue-order">
             <caption class="visually-hidden">Today's visits</caption>
             <thead><tr>
-                <th scope="col">Checked in</th><th scope="col">Patient</th><th scope="col">Provider</th>
+                <th scope="col">Checked in</th><th scope="col">Patient</th><th scope="col">Reason for visit</th><th scope="col">Provider</th>
                 <th scope="col">Status</th><th scope="col">Waiting</th><th scope="col"><span class="visually-hidden">Action</span></th>
             </tr></thead>
             {% localtime off %}
             {% if waiting %}
                 <tbody>
-                    <tr class="group-row"><th scope="rowgroup" colspan="6">Waiting · {{ waiting|length }}</th></tr>
+                    <tr class="group-row"><th scope="rowgroup" colspan="7">Waiting · {{ waiting|length }}</th></tr>
                     {% for row in waiting %}{% include "patients/_worklist_row.html" %}{% endfor %}
                 </tbody>
             {% endif %}
             {% if done %}
                 <tbody>
-                    <tr class="group-row"><th scope="rowgroup" colspan="6">Done today · {{ done|length }}</th></tr>
+                    <tr class="group-row"><th scope="rowgroup" colspan="7">Done today · {{ done|length }}</th></tr>
                     {% for row in done %}{% include "patients/_worklist_row.html" %}{% endfor %}
                 </tbody>
             {% endif %}

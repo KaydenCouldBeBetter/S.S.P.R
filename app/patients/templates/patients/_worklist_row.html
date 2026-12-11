@@ -2,6 +2,8 @@
     <td data-label="Checked in">{{ row.CheckInLocal|date:"g:i A" }}</td>
     <td data-label="Patient"><span class="cell-stack"><strong>{{ row.LastName|upper }}, {{ row.FirstName }}{% if row.MiddleName %} {{ row.MiddleName }}{% endif %}</strong>
         <small>{{ row.DateOfBirth|date:"M j, Y" }} ({{ row.Age }} y) · MRN {{ row.MRN }}</small></span></td>
+    {# The chief complaint from intake, shortened; the full text is on the visit. #}
+    <td data-label="Reason for visit">{% if row.ReasonForVisit %}{{ row.ReasonForVisit|truncatechars:60 }}{% else %}<span class="muted-cell">Not recorded</span>{% endif %}</td>
     <td data-label="Provider" class="secondary-cell">{{ row.ProviderName }}</td>
     <td data-label="Status">
         {% if row.Status == "Signed" %}{% badge "success" row.StatusLabel %}

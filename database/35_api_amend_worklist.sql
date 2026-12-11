@@ -131,7 +131,10 @@ BEGIN
                    CASE WHEN e.CheckInAt > @Now THEN 0 ELSE DATEDIFF(second, e.CheckInAt, @Now) / 60 END
                END AS MinutesWaiting,
                e.Status, CONCAT(u.first_name, N' ', u.last_name, N' ', u.Credentials) AS ProviderName,
-               e.CheckInAt, e.EncounterId
+               e.CheckInAt, e.EncounterId,
+               -- Reason for visit (spec 08 §9.3): the chief complaint recorded at intake, if any. Clinical
+               -- roles only; Front Desk can't run this procedure.
+               e.ChiefComplaint AS ReasonForVisit
         INTO #result
         FROM clinical.Encounter AS e
         JOIN clinical.Patient AS p ON p.PatientId = e.PatientId
@@ -146,7 +149,7 @@ BEGIN
 
     SELECT @Today AS PracticeDate;
     SELECT PatientId, FirstName, MiddleName, LastName, DateOfBirth, Age, MRN, CheckInLocal,
-           MinutesWaiting, Status, ProviderName
+           MinutesWaiting, Status, ProviderName, ReasonForVisit
     FROM #result ORDER BY CASE WHEN Status = 'CheckedIn' THEN 0 ELSE 1 END, CheckInAt, EncounterId;
 END;
 GO
