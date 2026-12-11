@@ -18,6 +18,7 @@ from patients.registration_confirmation import claim_confirmation, issue_confirm
 from patients.views import PatientSearchExceptionFilter
 
 from . import chart_actions, flags, intake, patient_workspace, vitals
+from .chart_views import _TABS as CHART_TABS
 from .rooming_forms import IntakeForm, MarkErrorForm, VitalsEntryForm, reading_warnings
 
 READ_ROLES = (Role.MEDICAL_ASSISTANT, Role.NURSE, Role.PROVIDER)
@@ -26,6 +27,20 @@ _UNAVAILABLE = "Vitals are temporarily unavailable. Check the history before try
 _DENIED = "You do not have access to this vitals action."
 _MISSING = "The selected patient, encounter or reading is unavailable."
 _INTAKE_SELECTION = "rooming_intake_encounter"
+# The 06b check table (spec 08 §9.4): row label, the reading columns it shows and their unit.
+_CHECK_MEASURES = (
+    ("bp", "Blood pressure", ("SystolicMmHg", "DiastolicMmHg"), "mmHg"),
+    ("pulse", "Pulse", ("PulseBpm",), "beats/min"),
+    ("spo2", "SpO₂", ("SpO2Pct",), "%"),
+    ("temp", "Temperature", ("TempF",), "°F"),
+    ("weight", "Weight", ("WeightLb",), "lb"),
+    ("height", "Height", ("HeightIn",), "in"),
+)
+_FORM_TO_READING = {
+    "systolic_mmhg": "SystolicMmHg", "diastolic_mmhg": "DiastolicMmHg", "pulse_bpm": "PulseBpm", "temp_f": "TempF",
+    "weight_lb": "WeightLb", "height_in": "HeightIn", "spo2_pct": "SpO2Pct",
+}
+_BADGE_TONES = {"severe": "critical", "warning": "warning", "notice": "info"}
 
 
 def _failure(message, status):
@@ -113,6 +128,10 @@ def _workspace(request, handle, patient_id, action):
     context = {
         "patient": patient, "age": age, "form": form, "can_write": can_write,
         "open_visits": open_visits, "handle": handle,
+        # Chart layout (spec 08 §3.4, §3.5). The rooming read carries no allergies, so the banner says so
+        # and links to the Allergies tab instead of showing a state it has not read.
+        "tabs": CHART_TABS, "section": "vitals", "title": "Vitals", "allergies_elsewhere": True,
+        "is_ma": request.user.role_code == Role.MEDICAL_ASSISTANT,
     }
     status = 200
 
@@ -163,14 +182,62 @@ def _workspace(request, handle, patient_id, action):
     elif request.method == "POST":
         return _failure("Choose a vitals action.", 400)
 
-    if "receipt" not in context:
-        context["readings"] = vitals.list_vitals(request.user, patient_id=patient_id)
+    # The check step compares with the last reading, so both steps read the same audited history.
+    context["readings"] = vitals.list_vitals(request.user, patient_id=patient_id)
+    context.update(_last_readings(context["readings"]))
+    # 06a: the last weight and height sit under their inputs, linked by aria-describedby as help text.
+    for name, column, unit in (("weight_lb", "WeightLb", "lb"), ("height_in", "HeightIn", "in")):
+        last = context["last_values"].get(column)
+        if last:
+            form.fields[name].help_text = f'Last: {last["value"]} {unit} ({last["taken_at"]:%b} {last["taken_at"].day})'
+    if "receipt" in context:
+        context["check_rows"] = _check_rows(form.cleaned_data, context["warnings"], context["last_reading"])
+    else:
         context["open_flags"] = flags.list_flags(request.user, patient_id=patient_id)
         context["can_resolve_flags"] = request.user.role_code in flags.RESOLVE_ROLES
         context.update(_intake_context(
             request, handle, patient_id, visits, intake_form, conflict=action == "save_intake" and status == 409,
         ))
     return render(request, "patients/rooming.html", context, status=status)
+
+
+def _active_newest_first(readings):
+    active = [row for row in readings if row["Status"] == "Active"]
+    return sorted(active, key=lambda row: row["TakenAt"], reverse=True)
+
+
+def _last_readings(readings):
+    """The newest active reading, and the newest active value of each measure for the entry hints."""
+    active = _active_newest_first(readings)
+    last_values = {}
+    for row in active:
+        for column in _FORM_TO_READING.values():
+            if column not in last_values and row[column] is not None:
+                last_values[column] = {"value": row[column], "taken_at": row["TakenAt"]}
+    return {"last_reading": active[0] if active else None, "last_values": last_values}
+
+
+def _measure_text(values, columns, unit):
+    if any(values.get(column) is None for column in columns):
+        return ""
+    return "/".join(f"{values[column]}" for column in columns) + f" {unit}"
+
+
+def _check_rows(cleaned, warnings, last_reading):
+    """Rows for the 06b table: today's value with its warning words, and the last saved value."""
+    today = {column: cleaned[name] for name, column in _FORM_TO_READING.items()}
+    rows = []
+    for key, label, columns, unit in _CHECK_MEASURES:
+        value = _measure_text(today, columns, unit)
+        if not value:
+            continue
+        rows.append({
+            "label": label, "today": value,
+            "last": _measure_text(last_reading, columns, unit) if last_reading else "",
+            "badges": [(_BADGE_TONES.get(warning.severity, "info"), warning.word, warning.label)
+                       for warning in warnings if warning.measure == key],
+        })
+    return rows
 
 
 @sensitive_variables()
@@ -234,9 +301,6 @@ def _process_entry(request, patient_id, form, context, action):
         context.update(
             receipt=receipt, warnings=warnings,
             context_label=dict(form.fields["pregnancy_context"].choices)[form.cleaned_data["pregnancy_context"]],
-            reviewed_readings=[
-                (form.fields[name].label, value) for name, value in form.measurements().items() if value is not None
-            ],
         )
         return 200
 

@@ -53,3 +53,49 @@ class RoomingWarningTests(SimpleTestCase):
             {"pregnancy_context": PREGNANT, "systolic_mmhg": 105, "diastolic_mmhg": 110},
         ):
             self.assertFalse(VitalsEntryForm(data).is_valid())
+
+
+class VitalsCheckDisplayTests(SimpleTestCase):
+    """The 06b check table (spec 08 §9.4): each warning sits on its own row, beside today's value."""
+
+    def test_each_warning_names_its_measure_and_word(self):
+        form = VitalsEntryForm({
+            "pregnancy_context": PREGNANT, "systolic_mmhg": 160, "diastolic_mmhg": 89, "pulse_bpm": 45,
+            "temp_f": "100.4", "spo2_pct": 94, "room_air_at_sea_level": "on",
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        found = {(warning.measure, warning.word) for warning in reading_warnings(form.cleaned_data, adult=True)}
+        self.assertEqual(found, {("bp", "High"), ("pulse", "Low"), ("temp", "High"), ("spo2", "Low")})
+
+    def test_check_rows_compare_with_the_newest_active_reading(self):
+        from datetime import datetime
+        from decimal import Decimal
+
+        from .rooming_views import _check_rows, _last_readings
+
+        def reading(day, status="Active", **values):
+            row = dict.fromkeys(
+                ("SystolicMmHg", "DiastolicMmHg", "PulseBpm", "TempF", "WeightLb", "HeightIn", "SpO2Pct"),
+            )
+            return {**row, **values, "TakenAt": datetime(2026, 10, day, 9), "Status": status}
+
+        readings = [
+            reading(19, SystolicMmHg=127, DiastolicMmHg=83, WeightLb=Decimal("177.7")),
+            reading(20, "EnteredInError", SystolicMmHg=200, DiastolicMmHg=100),
+            reading(2, WeightLb=Decimal("180.0"), HeightIn=Decimal("63.1")),
+        ]
+        last = _last_readings(readings)
+        self.assertEqual(last["last_reading"]["TakenAt"].day, 19)
+        self.assertEqual(last["last_values"]["WeightLb"]["value"], Decimal("177.7"))
+        self.assertEqual(last["last_values"]["HeightIn"]["taken_at"].day, 2)
+
+        form = VitalsEntryForm({
+            "pregnancy_context": NONPREGNANT, "systolic_mmhg": 142, "diastolic_mmhg": 88, "pulse_bpm": 72,
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        warnings = reading_warnings(form.cleaned_data, adult=True)
+        rows = _check_rows(form.cleaned_data, warnings, last["last_reading"])
+        self.assertEqual([row["label"] for row in rows], ["Blood pressure", "Pulse"])
+        self.assertEqual((rows[0]["today"], rows[0]["last"]), ("142/88 mmHg", "127/83 mmHg"))
+        self.assertEqual([(tone, word) for tone, word, _ in rows[0]["badges"]], [("warning", "High")])
+        self.assertEqual((rows[1]["today"], rows[1]["last"], rows[1]["badges"]), ("72 beats/min", "", []))

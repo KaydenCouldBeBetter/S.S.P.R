@@ -1,0 +1,14 @@
+{% comment %}
+The patient search filter bar (spec 08 §9.8), shared by patient search and emergency-access search.
+POST only: names, dates of birth and phone numbers never reach the URL or browser history.
+Field errors are listed by the error summary at the top of the page; the "enter one of" message shows here.
+{% endcomment %}
+{{ form.non_field_errors }}
+<form class="filters search-filters" method="post" action="{{ action }}" autocomplete="off">
+    {% csrf_token %}
+    {% for field in form %}{{ field.as_field_group }}{% endfor %}
+    <div class="filters-actions">
+        <a class="btn quiet" href="{{ action }}">Clear</a>
+        <button type="submit"><svg aria-hidden="true"><use href="#i-search"/></svg>Search</button>
+    </div>
+</form>

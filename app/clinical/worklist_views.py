@@ -7,6 +7,7 @@ in the POST body and the chart URL receives only the opaque session handle.
 from django.contrib.auth.views import redirect_to_login
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_variables
 from django.views.decorators.http import require_http_methods
@@ -52,5 +53,5 @@ def today(request):
     done = [row for row in rows if row["Status"] == "Signed"]
     return render(request, "patients/worklist.html", {
         "practice_date": practice_date, "rows": rows, "waiting": waiting, "done": done,
-        "provider": provider, "mine_only": mine_only,
+        "provider": provider, "mine_only": mine_only, "loaded_at": timezone.now(),
     })

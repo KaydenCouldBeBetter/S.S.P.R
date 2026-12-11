@@ -172,7 +172,7 @@ check(opened.status_code == 302 and str(selected_patient) not in opened.url.spli
       "opens the workspace with an opaque handle")
 workspace = opened.url
 response = client.get(workspace)
-check(response.status_code == 200 and last_name.encode() in response.content
+check(response.status_code == 200 and last_name.upper().encode() in response.content
       and "no-store" in response["Cache-Control"]
       and b"Chief complaint" not in response.content,
       "renders the selected workspace privately with no clinical field")

@@ -196,3 +196,34 @@ class AllergyStateTests(SimpleTestCase):
         self.assertIn("Review pollen allergy", html)
         self.assertNotIn("Severity conflict", self.line([self.allergy("Pollen", "Anaphylaxis", "Severe")]))
         self.assertEqual(render("{{ row|allergy_conflict }}", row=self.allergy("Pollen", "anaphylactic shock", "Moderate")), "True")
+
+
+class SearchDisplayTests(SimpleTestCase):
+    """Patient search formatting helpers (spec 08 §9.8)."""
+
+    def test_phone_display_formats_ten_digits_only(self):
+        from patients.templatetags.sspr_ui import phone_display
+        self.assertEqual(phone_display("2025550101"), "(202) 555-0101")
+        self.assertEqual(phone_display("555"), "555")
+        self.assertEqual(phone_display(None), "")
+
+    def test_similar_names_ignores_case(self):
+        from patients.templatetags.sspr_ui import has_similar_names
+        self.assertTrue(has_similar_names([{"LastName": "Tucker"}, {"LastName": "TUCKER"}]))
+        self.assertFalse(has_similar_names([{"LastName": "Tucker"}, {"LastName": "Reyes"}]))
+        self.assertFalse(has_similar_names(None))
+
+    def test_age_counts_whole_years(self):
+        from datetime import date
+        from unittest.mock import patch
+        from patients.templatetags import sspr_ui
+        with patch.object(sspr_ui.timezone, "localdate", return_value=date(2026, 12, 11)):
+            self.assertEqual(sspr_ui.age_years(date(1960, 7, 17)), 66)
+            self.assertEqual(sspr_ui.age_years(date(1960, 12, 12)), 65)
+            self.assertEqual(sspr_ui.age_years(None), "")
+
+    def test_member_id_shows_only_the_last_four(self):
+        from patients.templatetags.sspr_ui import masked_id
+        self.assertEqual(masked_id("XJ55512344821"), "•••• 4821")
+        self.assertEqual(masked_id("4821"), "••••")
+        self.assertEqual(masked_id(None), "••••")

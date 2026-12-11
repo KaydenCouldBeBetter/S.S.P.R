@@ -134,3 +134,40 @@ def allergy_conflict(allergy):
     """True when an anaphylaxis reaction is recorded with a severity other than Severe (spec 08 §6)."""
     severity = (allergy.get("Severity") or "").strip().lower() if isinstance(allergy, dict) else ""
     return isinstance(allergy, dict) and _is_anaphylaxis(allergy) and bool(severity) and severity != "severe"
+
+
+@register.filter
+def age_years(birth_date):
+    """Whole years from a date of birth to today in the server's time zone; "" when there is no date."""
+    if not birth_date:
+        return ""
+    today = timezone.localdate()
+    return today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
+
+
+@register.filter
+def phone_display(phone):
+    """2025550101 -> (202) 555-0101. Anything that is not exactly 10 digits is shown as stored."""
+    phone = phone or ""
+    if len(phone) == 10 and phone.isascii() and phone.isdigit():
+        return f"({phone[:3]}) {phone[3:6]}-{phone[6:]}"
+    return phone
+
+
+@register.simple_tag
+def has_similar_names(patients):
+    """True when two or more search results share a last name, so staff are told to confirm identity."""
+    seen = set()
+    for patient in patients or ():
+        name = (patient.get("LastName") or "").casefold()
+        if name in seen:
+            return True
+        seen.add(name)
+    return False
+
+
+@register.filter
+def masked_id(value):
+    """An insurance member ID shown as •••• and its last 4 characters (spec 08 §9.3)."""
+    value = str(value or "")
+    return f"•••• {value[-4:]}" if len(value) > 4 else "••••"

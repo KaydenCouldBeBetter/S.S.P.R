@@ -1,5 +1,5 @@
 {% extends "staff/base.html" %}
-{% load static %}
+{% load static sspr_ui %}
 {% block title %}Emergency access{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'patients/break_glass.css' %}">{% endblock %}
 {% block content %}
@@ -12,38 +12,31 @@
             <p><a class="btn secondary" href="{% url 'patients:break_glass_chart' active_handle %}">Return to your open emergency chart</a></p>
         {% endif %}
         <h2>Find the patient</h2>
-        <p>Enter at least two characters of the last name, a date of birth, or a phone number.</p>
-        <form method="post" action="{% url 'patients:break_glass' %}" autocomplete="off">
-            {% csrf_token %}
-            {{ form.as_div }}
-            <button type="submit">Search</button>
-        </form>
-        {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+        {% url 'patients:break_glass' as search_url %}
+        {% include "patients/search/_filters.html" with action=search_url %}
+        {% if error %}{% include "staff/_notice.html" with tone="critical" role="alert" text=error %}{% endif %}
         {% if results is not None %}
-            <h2>Search results</h2>
+            {% include "patients/search/_heading.html" %}
             {% if results %}
-                {% if results|length == 50 %}
-                    <p>Showing up to 50 matches. Add another search field to narrow the results.</p>
-                {% endif %}
-                <div class="table-scroll"><table class="stack"><caption class="visually-hidden">Matching patients</caption>
+                <div class="table"><table class="stack"><caption class="visually-hidden">Matching patients</caption>
                     <thead>
                         <tr>
-                            <th scope="col">Name</th>
+                            <th scope="col">Patient</th>
                             <th scope="col">Date of birth</th>
                             <th scope="col">Phone</th>
-                            <th scope="col">Action</th>
+                            <th scope="col"><span class="visually-hidden">Action</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for patient in results %}
                             <tr>
-                                <td data-label="Name">{{ patient.FirstName }} {% if patient.MiddleName %}{{ patient.MiddleName }} {% endif %}{{ patient.LastName }}</td>
-                                <td data-label="Date of birth">{{ patient.DateOfBirth|date:"Y-m-d" }}</td>
-                                <td data-label="Phone">{{ patient.Phone }}</td>
+                                <th scope="row" data-label="Patient">{% include "patients/search/_name.html" %}</th>
+                                <td data-label="Date of birth">{{ patient.DateOfBirth|date:"M j, Y" }} ({{ patient.DateOfBirth|age_years }} y)</td>
+                                <td data-label="Phone">{{ patient.Phone|phone_display }}</td>
                                 <td class="cell-actions">
                                     <form method="post" action="{% url 'patients:break_glass_select' %}">
                                         {% csrf_token %}
-                                        <button name="patient_id" value="{{ patient.PatientId }}" aria-label="Continue to reason for {{ patient.FirstName }} {{ patient.LastName }}">Continue to reason</button>
+                                        <button class="secondary" name="patient_id" value="{{ patient.PatientId }}" aria-label="Continue to reason for {{ patient.FirstName }} {{ patient.LastName }}">Continue to reason</button>
                                     </form>
                                 </td>
                             </tr>
@@ -51,7 +44,7 @@
                     </tbody>
                 </table></div>
             {% else %}
-                <p>No patients match your search.</p>
+                <div class="card-empty"><svg aria-hidden="true"><use href="#i-search"/></svg><p>No patients match your search. Check the spelling or try date of birth alone.</p></div>
             {% endif %}
         {% endif %}
 {% endblock %}

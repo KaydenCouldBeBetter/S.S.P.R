@@ -184,8 +184,8 @@ check(selection.status_code == 302 and re.fullmatch(r"/patients/vitals/[-\w]{24}
       "opens the workspace via an opaque session handle")
 room = selection.url
 initial = ma_client.get(room)
-check(initial.status_code == 200 and b"<legend>Pregnancy</legend>" in initial.content
-      and "no-store" in initial["Cache-Control"], "shows a dedicated Pregnancy section on an uncached screen")
+check(initial.status_code == 200 and b"<legend>Context</legend>" in initial.content
+      and "no-store" in initial["Cache-Control"], "shows the Context row with pregnancy context on an uncached screen")
 check(ma_client.post(room, {"action": "save"}).status_code == 403, "rejects missing CSRF")
 details = {
     "encounter_id": encounter_id, "pregnancy_context": "pregnant",
@@ -229,7 +229,7 @@ provider_room = post(provider_client, open_url, patient_id=patient_id).url
 provider_page = provider_client.get(provider_room)
 check(provider_client.get(room).status_code == 404
       and provider_page.status_code == 200 and b"Vitals history" in provider_page.content
-      and b"<legend>Pregnancy</legend>" not in provider_page.content, "Provider sees audited history through their own handle")
+      and b"<legend>Context</legend>" not in provider_page.content, "Provider sees audited history through their own handle")
 before = events(web_provider)
 check(post(provider_client, provider_room, action="save", **details).status_code == 403
       and events(web_provider)[len(before):] == [("AccessDenied", "Denied", "RoomingVitals", None, None, None)],

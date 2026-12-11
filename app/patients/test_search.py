@@ -69,7 +69,7 @@ class PatientSearchTests(SimpleTestCase):
 
     def test_get_ignores_query_string_and_renders_post_form(self):
         response = self.client.get(self.url, {"last_name_prefix": "Example"})
-        self.assertContains(response, '<form method="post" action="/patients/search/" autocomplete="off">')
+        self.assertContains(response, '<form class="filters search-filters" method="post" action="/patients/search/" autocomplete="off">')
         self.assertContains(response, 'name="csrfmiddlewaretoken"')
         self.assertNotContains(response, "Example")
         self.assertNotContains(response, "Search results")
@@ -106,14 +106,15 @@ class PatientSearchTests(SimpleTestCase):
         self.search.assert_called_once_with(
             self.actor, last_name_prefix="Ex", date_of_birth=date(2001, 2, 3), phone="2025550101"
         )
-        self.assertContains(response, "&lt;script&gt;test&lt;/script&gt; Q. Example")
+        self.assertContains(response, "EXAMPLE, &lt;script&gt;test&lt;/script&gt; Q.")
         self.assertNotContains(response, "<script>test</script>")
         workspace = reverse("patients:open_front_desk")
         self.assertContains(response, f'action="{workspace}"')
         self.assertContains(response, 'name="patient_id" value="8675309"')
         self.assertNotContains(response, ">8675309</td>")
-        self.assertContains(response, "<td data-label=\"Date of birth\">2001-02-03</td>")
-        self.assertContains(response, "<td data-label=\"Phone\">2025550101</td>")
+        self.assertContains(response, "<td data-label=\"Date of birth\">Feb 3, 2001 (")
+        self.assertContains(response, "<td data-label=\"Phone\">(202) 555-0101</td>")
+        self.assertContains(response, "1 patient matches ‘Ex’")
         self.assertIn("no-store", response["Cache-Control"])
         self.assertNotIn("Location", response)
 
@@ -124,7 +125,9 @@ class PatientSearchTests(SimpleTestCase):
             {"last_name_prefix": "E" * 61},
             {"last_name_prefix": "𐐀" * 31},
             {"date_of_birth": "2001-02-29"},
-            {"phone": "202-555-0101"},
+            {"phone": "202-555-010"},
+            {"phone": "2-202-555-0101"},
+            {"phone": "202 555 0101 x2"},
             {"phone": "٢٠٢٥٥٥٠١٠١"},
             {"last_name_prefix": "Ex", "phone": "202"},
         )
@@ -142,6 +145,9 @@ class PatientSearchTests(SimpleTestCase):
                 {"last_name_prefix": "E", "date_of_birth": date(2001, 2, 3), "phone": None},
             ),
             ({"phone": "2025550101"}, {"last_name_prefix": None, "date_of_birth": None, "phone": "2025550101"}),
+            ({"phone": "(202) 555-0101"}, {"last_name_prefix": None, "date_of_birth": None, "phone": "2025550101"}),
+            ({"phone": "+1 202.555.0101"}, {"last_name_prefix": None, "date_of_birth": None, "phone": "2025550101"}),
+            ({"phone": "1-202-555-0101"}, {"last_name_prefix": None, "date_of_birth": None, "phone": "2025550101"}),
         )
         for submitted, cleaned in cases:
             with self.subTest(submitted=submitted):
@@ -211,7 +217,7 @@ class PatientSearchServiceIntegrationTests(SimpleTestCase):
         with patch.object(service, "connections", {"rt_frontdesk": connection}):
             response = self.client.post(self.url, {"last_name_prefix": "Ex", "date_of_birth": "2001-02-03"})
 
-        self.assertContains(response, "<td data-label=\"Name\">Synthetic Example</td>")
+        self.assertContains(response, '<span class="patient-name">EXAMPLE, Synthetic</span>')
         self.assertEqual(cursor.execute.call_args.args[1], (self.actor.pk, "Ex", birth_date, None))
 
     def test_real_service_audits_web_role_denial_without_opening_a_search_connection(self):

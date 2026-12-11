@@ -1,0 +1,10 @@
+{% comment %}
+One vitals input with its unit inside the box (spec 08 §9.4, 06a). The unit is part of the label for screen
+readers; the visible copy in the box is decoration. Django adds aria-invalid and aria-describedby to the input,
+so the hint and error ids below must match. The view puts the last saved weight and height in the help text.
+{% endcomment %}<div class="field measure">
+    <label for="{{ field.id_for_label }}">{{ name }}<span class="visually-hidden"> ({{ unit }})</span></label>
+    <div class="input-unit">{{ field }}<span class="unit" aria-hidden="true">{{ unit }}</span></div>
+    {% if field.help_text %}<p class="hint measure-last"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text }}</p>{% endif %}
+    {{ field.errors }}
+</div>

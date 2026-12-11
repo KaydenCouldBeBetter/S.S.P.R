@@ -1,5 +1,5 @@
 {% extends "staff/base.html" %}
-{% load static tz %}
+{% load static tz sspr_ui %}
 {% block title %}Today{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'patients/worklist.css' %}">{% endblock %}
 {% block content %}
@@ -15,6 +15,7 @@
             <a href="{% url 'patients:today' %}?scope=all"{% if not mine_only %} aria-current="page"{% endif %}>All providers</a>
         </nav>
     {% endif %}
+    <p class="muted updated-at">Updated {% local_time loaded_at %}</p>
     <a class="btn secondary" href="{% url 'patients:today' %}{% if mine_only %}?scope=mine{% endif %}"><svg aria-hidden="true"><use href="#i-clock"/></svg>Refresh</a>
 </div>
 {% if rows %}
