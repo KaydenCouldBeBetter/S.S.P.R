@@ -1,9 +1,8 @@
 {% extends "patients/chart/base.html" %}
 {% block chart_content %}
 {% if section == "summary" %}
-    {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
-    {% include "patients/chart/flags.html" with raise_view="patients:raise_flag" resolve_view="patients:resolve_flag" %}
-    {% if not is_ma %}<p><a class="btn secondary" href="{% url 'patients:chart_amendments' handle %}">Chart amendments</a></p>{% endif %}
+    {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+    {% if open_flags %}{% include "patients/chart/flags.html" with raise_view="patients:raise_flag" resolve_view="patients:resolve_flag" %}{% endif %}
     <div class="chart-grid">
         <div class="card-column">
             {% include "patients/chart/allergies.html" %}
@@ -13,58 +12,67 @@
         <div class="card-column">
             {% if is_ma %}
                 {% include "patients/chart/problems.html" %}
-                <section class="card">
-                    <h2>Last plan{% if plan %} · {{ plan.0.CheckInAt|date:"m/d/Y" }}{% endif %}</h2>
+                <section class="card" aria-labelledby="last-plan">
+                    <div class="section-header">
+                        <svg aria-hidden="true"><use href="#i-note"/></svg>
+                        <h2 id="last-plan">Last plan</h2>
+                        {% if plan %}<span class="count">{{ plan.0.CheckInAt|date:"M j, Y" }}</span>{% endif %}
+                    </div>
                     <p>{{ plan.0.PlanText|default:"No signed plan recorded."|linebreaksbr }}</p>
                 </section>
             {% else %}
-                <section class="card">
-                    <div class="card-title">
-                        <h2>Latest vitals{% if vitals %} · {{ vitals.0.TakenAt|date:"m/d/Y H:i" }} UTC{% endif %}</h2>
-                        <a class="btn secondary" href="{% url 'patients:rooming' handle %}">All vitals</a>
+                <section class="card" aria-labelledby="latest-vitals">
+                    <div class="section-header">
+                        <svg aria-hidden="true"><use href="#i-vitals"/></svg>
+                        <h2 id="latest-vitals">Latest vitals</h2>
+                        {% if vitals %}<span class="count">{{ vitals.0.TakenAt|date:"M j, Y g:i A" }} UTC</span>{% endif %}
+                        <a class="action" href="{% url 'patients:rooming' handle %}">All vitals</a>
                     </div>
                     {% for item in vitals %}
-                        <ul class="measurements">
-                            {% if item.SystolicMmHg is not None %}<li>BP {{ item.SystolicMmHg }}/{{ item.DiastolicMmHg }} mmHg</li>{% endif %}
-                            {% if item.PulseBpm is not None %}<li>Pulse {{ item.PulseBpm }} beats/min</li>{% endif %}
-                            {% if item.TempF is not None %}<li>Temperature {{ item.TempF }} °F</li>{% endif %}
-                            {% if item.WeightLb is not None %}<li>Weight {{ item.WeightLb }} lb</li>{% endif %}
-                            {% if item.HeightIn is not None %}<li>Height {{ item.HeightIn }} in</li>{% endif %}
-                            {% if item.SpO2Pct is not None %}<li>SpO₂ {{ item.SpO2Pct }}%</li>{% endif %}
+                        <ul class="vital-tiles">
+                            {% if item.SystolicMmHg is not None %}<li class="vital-tile"><span class="label">Blood pressure</span><span class="reading"><span class="value">{{ item.SystolicMmHg }}/{{ item.DiastolicMmHg }}</span><span class="unit">mmHg</span></span></li>{% endif %}
+                            {% if item.PulseBpm is not None %}<li class="vital-tile"><span class="label">Pulse</span><span class="reading"><span class="value">{{ item.PulseBpm }}</span><span class="unit">beats/min</span></span></li>{% endif %}
+                            {% if item.TempF is not None %}<li class="vital-tile"><span class="label">Temperature</span><span class="reading"><span class="value">{{ item.TempF }}</span><span class="unit">°F</span></span></li>{% endif %}
+                            {% if item.SpO2Pct is not None %}<li class="vital-tile"><span class="label">SpO₂</span><span class="reading"><span class="value">{{ item.SpO2Pct }}</span><span class="unit">%</span></span></li>{% endif %}
+                            {% if item.WeightLb is not None %}<li class="vital-tile"><span class="label">Weight</span><span class="reading"><span class="value">{{ item.WeightLb }}</span><span class="unit">lb</span></span></li>{% endif %}
+                            {% if item.HeightIn is not None %}<li class="vital-tile"><span class="label">Height</span><span class="reading"><span class="value">{{ item.HeightIn }}</span><span class="unit">in</span></span></li>{% endif %}
                         </ul>
                     {% empty %}
-                        <p>No vitals recorded.</p>
+                        <p class="muted">No vitals recorded.</p>
                     {% endfor %}
                 </section>
-                <section class="card">
-                    <div class="card-title">
-                        <h2>Last signed visit{% if note %} · {{ note.0.CheckInAt|date:"m/d/Y" }}{% endif %}</h2>
+                <section class="card" aria-labelledby="last-visit">
+                    <div class="section-header">
+                        <svg aria-hidden="true"><use href="#i-note"/></svg>
+                        <h2 id="last-visit">Last signed visit</h2>
                         {% if note %}
-                            <form method="post" action="{% url 'patients:visits' handle %}" class="row-actions">
+                            <span class="count">{{ note.0.CheckInAt|date:"M j, Y" }}</span>
+                            <form method="post" action="{% url 'patients:visits' handle %}" class="action">
                                 {% csrf_token %}
                                 <input type="hidden" name="encounter_id" value="{{ note.0.EncounterId }}">
-                                <button>Open note</button>
+                                <button class="link-button">Open signed note</button>
                             </form>
                         {% endif %}
                     </div>
                     {% for visit in note %}
-                        {% if visit.Assessment %}<p><strong>Assessment:</strong> {{ visit.Assessment|linebreaksbr }}</p>{% endif %}
-                        {% if visit.PlanText %}<p><strong>Plan:</strong> {{ visit.PlanText|linebreaksbr }}</p>{% endif %}
-                        <p class="stamp">Signed {{ visit.SignedAt|date:"m/d/Y" }} by {{ visit.SignedBy }}{% if diagnoses %} · Codes {% for diagnosis in diagnoses %}{{ diagnosis.DiagnosisCode }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</p>
+                        {% if visit.Assessment %}<div class="labelled"><span>Assessment</span><p>{{ visit.Assessment|linebreaksbr }}</p></div>{% endif %}
+                        {% if visit.PlanText %}<div class="labelled"><span>Plan</span><p>{{ visit.PlanText|linebreaksbr }}</p></div>{% endif %}
+                        <p class="stamp">Signed {{ visit.SignedAt|date:"M j, Y" }} by {{ visit.SignedBy }}{% if diagnoses %} · Diagnosis {% for diagnosis in diagnoses %}{{ diagnosis.DiagnosisCode }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</p>
                         {% if visit.NoteText or addenda %}
                             <details>
                                 <summary>Visit note and addenda</summary>
                                 {% if visit.NoteText %}<p>{{ visit.NoteText|linebreaksbr }}</p>{% endif %}
                                 {% for item in addenda %}
-                                    <p><strong>Addendum · {{ item.CreatedAtUtc|date:"m/d/Y H:i" }} UTC · {{ item.CreatedBy }}</strong><br>{{ item.AddendumText|linebreaksbr }}</p>
+                                    <p><strong>Addendum · {{ item.CreatedAtUtc|date:"M j, Y g:i A" }} UTC · {{ item.CreatedBy }}</strong><br>{{ item.AddendumText|linebreaksbr }}</p>
                                 {% endfor %}
                             </details>
                         {% endif %}
                     {% empty %}
-                        <p>No signed visit recorded.</p>
+                        <p class="muted">No signed visit recorded.</p>
                     {% endfor %}
                 </section>
             {% endif %}
+            {% if not open_flags %}{% include "patients/chart/flags.html" with raise_view="patients:raise_flag" resolve_view="patients:resolve_flag" %}{% endif %}
         </div>
     </div>
 {% elif section == "medications" %}

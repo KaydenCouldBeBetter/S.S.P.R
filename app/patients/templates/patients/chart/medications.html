@@ -1,19 +1,21 @@
 <section class="card" aria-labelledby="medications">
-    <div class="card-title">
+    <div class="section-header">
+        <svg aria-hidden="true"><use href="#i-pill"/></svg>
         <h2 id="medications">Current medications</h2>
-        {% if section == "summary" %}<a class="btn secondary" href="{% url 'patients:chart_section' handle 'medications' %}">All current medications</a>{% endif %}
+        <span class="count" aria-label="{{ medications|length }} current">{{ medications|length }}</span>
+        {% if section == "summary" %}<a class="action" href="{% url 'patients:chart_section' handle 'medications' %}">Manage medications</a>{% endif %}
     </div>
-    <ul class="entries">
+    <ul class="list-items">
         {% for item in medications %}
             <li>
-                {{ item.DrugName }} {{ item.DoseAmount|floatformat:"-4" }} {{ item.DoseUnit }} {{ item.Route }}, {{ item.Frequency }}
-                {% if item.LastChangedAtUtc %} · changed {{ item.LastChangedAtUtc|date:"m/d/Y" }}{% if item.LastChangedBy %} by {{ item.LastChangedBy }}{% endif %}{% endif %}
+                <span class="primary">{{ item.DrugName }} {{ item.DoseAmount|floatformat:"-4" }} {{ item.DoseUnit }} · {{ item.Route }} · {{ item.Frequency }}</span>
+                {% if item.LastChangedAtUtc %}<span class="secondary">Changed {{ item.LastChangedAtUtc|date:"M j, Y" }}{% if item.LastChangedBy %} by {{ item.LastChangedBy }}{% endif %}</span>{% endif %}
             </li>
         {% empty %}
-            <li>No current medications recorded.</li>
+            <li><span class="secondary">No current medications recorded.</span></li>
         {% endfor %}
     </ul>
     {% with review=review_stamps.Medication %}
-        {% if review %}<p class="stamp">Reviewed with patient {{ review.ReviewedAtUtc|date:"m/d/Y" }} by {{ review.ReviewedBy }}</p>{% endif %}
+        {% if review %}<p class="stamp">Reviewed with patient {{ review.ReviewedAtUtc|date:"M j, Y" }} by {{ review.ReviewedBy }}</p>{% endif %}
     {% endwith %}
 </section>

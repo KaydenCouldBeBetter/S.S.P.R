@@ -8,33 +8,29 @@
     <link rel="stylesheet" href="{% static 'patients/chart.css' %}">
     <link rel="stylesheet" href="{% static 'patients/flags.css' %}">
     <link rel="stylesheet" href="{% static 'staff/shell.css' %}">
+    <script src="{% static 'staff/shell.js' %}" defer></script>
     <link rel="icon" href="{% static 'staff/favicon.svg' %}" type="image/svg+xml">
-    <title>{{ title }} · DB Lab 2</title>
+    <title>{{ title }} – S.S.P.R</title>
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to content</a>
     {% include "staff/_appbar.html" %}
-    <section class="patient-banner" aria-label="Selected patient">
-        <h1>{{ patient.LastName|upper }}, {{ patient.FirstName }} {{ patient.MiddleName|default_if_none:"" }}</h1>
-        <span>DOB {{ patient.DateOfBirth|date:"m/d/Y" }} ({{ age }} y)</span>
-        <span>Sex {{ patient.SexAtBirth }}</span>
-        <span>MRN {{ patient.MRN }}</span>
-        <strong>Allergies:
-            {% for item in allergies %}{{ item.Allergen }} ({{ item.Severity|lower }}){% if not forloop.last %} · {% endif %}{% empty %}None recorded{% endfor %}
-        </strong>
-    </section>
+    {% include "patients/chart/_patient_banner.html" %}
+    {% with page=request.resolver_match.view_name %}
     <nav class="chart-tabs" aria-label="Chart sections">
         <ul>
-            <li><a href="{% url 'patients:chart_summary' handle %}"{% if section == "summary" %} aria-current="page"{% endif %}>Summary</a></li>
+            <li><a href="{% url 'patients:chart_summary' handle %}"{% if section == "summary" and page != "patients:chart_amendments" %} aria-current="page"{% endif %}>Summary</a></li>
+            {% if not is_ma %}<li><a href="{% url 'patients:visits' handle %}"{% if section == "visits" %} aria-current="page"{% endif %}>Visits</a></li>{% endif %}
             {% for tab, label in tabs.items %}
                 {% if tab != "summary" %}
                     <li><a href="{% url 'patients:chart_section' handle tab %}"{% if section == tab %} aria-current="page"{% endif %}>{{ label }}</a></li>
                 {% endif %}
             {% endfor %}
             <li><a href="{% url 'patients:rooming' handle %}">Vitals</a></li>
-            {% if not is_ma %}<li><a href="{% url 'patients:visits' handle %}"{% if section == "visits" %} aria-current="page"{% endif %}>Visits</a></li>{% endif %}
+            {% if not is_ma %}<li><a href="{% url 'patients:chart_amendments' handle %}"{% if page == "patients:chart_amendments" %} aria-current="page"{% endif %}>Amendments</a></li>{% endif %}
         </ul>
     </nav>
+    {% endwith %}
     <main id="main" tabindex="-1">{% block chart_content %}{% endblock %}</main>
 </body>
 </html>

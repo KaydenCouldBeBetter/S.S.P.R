@@ -1,13 +1,18 @@
 <section class="card" aria-labelledby="problems">
-    <div class="card-title">
+    <div class="section-header">
+        <svg aria-hidden="true"><use href="#i-list"/></svg>
         <h2 id="problems">Active problems</h2>
-        {% if section == "summary" %}<a class="btn secondary" href="{% url 'patients:chart_section' handle 'problems' %}">All active problems</a>{% endif %}
+        <span class="count" aria-label="{{ problems|length }} active">{{ problems|length }}</span>
+        {% if section == "summary" %}<a class="action" href="{% url 'patients:chart_section' handle 'problems' %}">Manage problems</a>{% endif %}
     </div>
-    <ul class="entries">
+    <ul class="list-items">
         {% for item in problems %}
-            <li>{{ item.Description }}{% if not is_ma %} ({{ item.DiagnosisCode }}){% endif %}{% if item.OnsetDate %} · since {{ item.OnsetDate|date:"m/d/Y" }}{% endif %}</li>
+            <li>
+                <span class="primary">{{ item.Description }}</span>
+                {% if not is_ma or item.OnsetDate %}<span class="secondary">{% if not is_ma %}{{ item.DiagnosisCode }}{% endif %}{% if not is_ma and item.OnsetDate %} · {% endif %}{% if item.OnsetDate %}since {{ item.OnsetDate|date:"M j, Y" }}{% endif %}</span>{% endif %}
+            </li>
         {% empty %}
-            <li>No active problems recorded.</li>
+            <li><span class="secondary">No active problems recorded.</span></li>
         {% endfor %}
     </ul>
 </section>
