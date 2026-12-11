@@ -4,6 +4,8 @@ SET NOCOUNT ON;
 GO
 -- Accounts are disabled, never deleted (US-02). DENY overrides the schema-wide grant in 03.
 DENY DELETE ON OBJECT::web.StaffUser TO web_app;
+-- Roles are set when an account is created and never changed in place; the serving login can't change one.
+DENY UPDATE ON OBJECT::web.StaffUser (RoleCode) TO web_app;
 -- Django's connection logs sign-in and account events, and can do nothing else outside web.
 GRANT EXECUTE ON OBJECT::audit.usp_LogSecurityEvent TO web_app;
 GO

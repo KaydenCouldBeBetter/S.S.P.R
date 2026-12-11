@@ -199,9 +199,9 @@ report(StaffUser.objects.count() == before, "public sign-up is closed")
 
 try:
     StaffUser.objects.filter(pk=user.pk).update(role_code="Intruder")
-    report(False, "an unknown role is rejected by the database")
+    report(False, "web_app cannot change a role, even to an unknown one")
 except DatabaseError:
-    report(True, "an unknown role is rejected by the database")
+    report(True, "web_app cannot change a role, even to an unknown one")
 
 try:
     with connections["default"].cursor() as cursor:

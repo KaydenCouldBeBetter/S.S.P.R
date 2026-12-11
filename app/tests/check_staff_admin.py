@@ -316,7 +316,7 @@ check(denied.status_code == 403 and web_username.encode() not in denied.content
       and [row for row in events(web_billing) if row[0] == "AccessDenied"]
       == [("AccessDenied", "Denied", "StaffAdmin", None, None, None)],
       "denies Billing and writes exactly one patient-free event")
-StaffUser.objects.filter(pk=web_admin.pk).update(role_code=Role.BILLING)
+StaffUser.objects.using("deploy").filter(pk=web_admin.pk).update(role_code=Role.BILLING)
 demoted = admin_client.get(accounts_url)
 check(demoted.status_code == 403 and events(web_admin)[-1]
       == ("AccessDenied", "Denied", "StaffAdmin", None, None, None),

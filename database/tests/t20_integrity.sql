@@ -66,6 +66,8 @@ IF (SELECT MRN FROM clinical.Patient WHERE PatientId = @patient) LIKE 'HP[0-9][0
 ELSE PRINT 'FAIL t20 MRN format';
 GO
 -- Patient ----------------------------------------------------------------------------------------
+EXEC #expect_error N'an unknown staff role is rejected',
+    N'UPDATE web.StaffUser SET RoleCode = ''Intruder'' WHERE id = (SELECT MIN(id) FROM web.StaffUser)', 547, N'CK_StaffUser_RoleCode';
 EXEC #expect_error N'a birth date in the future is rejected',
     N'UPDATE clinical.Patient SET DateOfBirth = DATEADD(day, 2, GETUTCDATE()) WHERE PatientId = (SELECT PatientId FROM #ids)', 547, N'CK_Patient_DateOfBirth';
 EXEC #expect_error N'a lower-case state code is rejected',

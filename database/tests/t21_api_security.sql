@@ -92,6 +92,8 @@ GO
 -- Security events from Django --------------------------------------------------------------------
 EXEC #as N'web_app logs a failed sign-in', N'web_app',
     N'EXEC audit.usp_LogSecurityEvent @EventType = ''SignInFailed'', @Outcome = ''Failure'', @Username = N''nosuchuser'', @ClientIp = ''127.0.0.1'';', 0;
+EXEC #as N'web_app cannot change a staff role outside the audited admin flow', N'web_app',
+    N'UPDATE web.StaffUser SET RoleCode = RoleCode WHERE 1 = 0;', 230;
 EXEC #as N'web_app cannot forge a chart view', N'web_app',
     N'EXEC audit.usp_LogSecurityEvent @EventType = ''View'', @Outcome = ''Success'';', 50006;
 EXEC #as N'web_app cannot attach a patient to a sign-in event', N'web_app',
