@@ -1,0 +1,2 @@
+{% comment %}An inline notice (spec 08 §4.7). tone: info, success, warning or critical. text: one sentence.{% endcomment %}
+<p class="notice tone-{{ tone|default:'info' }}"{% if role %} role="{{ role }}"{% endif %}><svg aria-hidden="true"><use href="#i-{% if tone == 'success' %}check{% elif tone == 'warning' or tone == 'critical' %}alert{% else %}clock{% endif %}"/></svg><span>{{ text }}</span></p>

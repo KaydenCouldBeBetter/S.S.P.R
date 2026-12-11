@@ -53,7 +53,7 @@
         <section aria-labelledby="vitals">
             <h2 id="vitals">Vitals</h2>
             {% if vitals %}
-                <div class="table-scroll"><table>
+                <div class="table-scroll"><table class="stack"><caption class="visually-hidden">Vitals</caption>
                     <thead>
                         <tr>
                             <th scope="col">Taken (UTC)</th><th scope="col">BP mmHg</th><th scope="col">Pulse</th>
@@ -63,13 +63,13 @@
                     <tbody>
                         {% for item in vitals %}
                             <tr>
-                                <td>{{ item.TakenAt|date:"m/d/Y H:i" }}</td>
-                                <td>{% if item.SystolicMmHg is not None %}{{ item.SystolicMmHg }}/{{ item.DiastolicMmHg }}{% else %}—{% endif %}</td>
-                                <td>{{ item.PulseBpm|default_if_none:"—" }}</td>
-                                <td>{{ item.TempF|default_if_none:"—" }}</td>
-                                <td>{{ item.WeightLb|default_if_none:"—" }}</td>
-                                <td>{{ item.HeightIn|default_if_none:"—" }}</td>
-                                <td>{{ item.SpO2Pct|default_if_none:"—" }}</td>
+                                <td data-label="Taken (UTC)">{{ item.TakenAt|date:"m/d/Y H:i" }}</td>
+                                <td data-label="BP mmHg">{% if item.SystolicMmHg is not None %}{{ item.SystolicMmHg }}/{{ item.DiastolicMmHg }}{% else %}—{% endif %}</td>
+                                <td data-label="Pulse">{{ item.PulseBpm|default_if_none:"—" }}</td>
+                                <td data-label="Temp °F">{{ item.TempF|default_if_none:"—" }}</td>
+                                <td data-label="Weight lb">{{ item.WeightLb|default_if_none:"—" }}</td>
+                                <td data-label="Height in">{{ item.HeightIn|default_if_none:"—" }}</td>
+                                <td data-label="SpO₂ %">{{ item.SpO2Pct|default_if_none:"—" }}</td>
                             </tr>
                         {% endfor %}
                     </tbody>

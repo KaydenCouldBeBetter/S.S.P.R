@@ -2,21 +2,22 @@
 {% block chart_content %}
 <h2>Visits</h2>
 {% if visits %}
-    <div class="clinical-table"><table>
-        <thead><tr><th>Checked in (UTC)</th><th>Status</th><th>Provider</th><th>Visit note</th></tr></thead>
+    <div class="clinical-table"><table class="stack">
+        <caption class="visually-hidden">Visits</caption>
+        <thead><tr><th scope="col">Checked in (UTC)</th><th scope="col">Status</th><th scope="col">Provider</th><th scope="col">Visit note</th></tr></thead>
         <tbody>{% for encounter in visits %}
             <tr>
                 <th scope="row">{{ encounter.CheckInAt|date:"m/d/Y H:i" }}</th>
-                <td>{{ encounter.Status }}</td><td>{{ encounter.ProviderName }}</td>
-                <td><form method="post" class="row-actions">
+                <td data-label="Status">{{ encounter.Status }}</td><td data-label="Provider">{{ encounter.ProviderName }}</td>
+                <td class="cell-actions"><form method="post" class="row-actions">
                     {% csrf_token %}
                     <input type="hidden" name="encounter_id" value="{{ encounter.EncounterId }}">
-                    <button>Open visit</button>
+                    <button aria-label="Open visit from {{ encounter.CheckInAt|date:"m/d/Y" }}">Open visit</button>
                 </form></td>
             </tr>
         {% endfor %}</tbody>
     </table></div>
 {% else %}
-    <p>No visits recorded.</p>
+    <div class="card-empty"><svg aria-hidden="true"><use href="#i-note"/></svg><p>No visits recorded.</p></div>
 {% endif %}
 {% endblock %}

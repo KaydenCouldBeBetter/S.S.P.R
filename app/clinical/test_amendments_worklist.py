@@ -147,7 +147,7 @@ class AmendmentWorklistViews(SimpleTestCase):
             for role in (Role.NURSE, Role.MEDICAL_ASSISTANT):
                 self.actor.role_code = role
                 response = self.client.get(reverse("patients:today"))
-                self.assertContains(response, "No check-ins for today")
+                self.assertContains(response, "No patients checked in yet")
                 self.assertNotContains(response, ">My visits<")
 
     def test_provider_records_amendment_using_scoped_visit_and_single_use_receipt(self):

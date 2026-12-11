@@ -1,4 +1,4 @@
-{% load static %}
+{% load static sspr_ui %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -19,7 +19,8 @@
     {% block appbar %}{% include "staff/_appbar.html" %}{% endblock %}
     {% block banner %}{% endblock %}
     <main id="main" tabindex="-1"{% block main_attrs %}{% endblock %}>
-        {% block messages %}{% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}{% endblock %}
+        {% block error_summary %}{% error_summary %}{% endblock %}
+        {% block messages %}{% include "staff/_messages.html" %}{% endblock %}
         {% block content %}{% endblock %}
     </main>
     {% block body_end %}{% endblock %}

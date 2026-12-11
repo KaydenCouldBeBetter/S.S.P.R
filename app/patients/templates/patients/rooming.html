@@ -10,12 +10,8 @@
             <h1>{{ patient.LastName|upper }}, {{ patient.FirstName }} {{ patient.MiddleName|default_if_none:"" }}</h1>
             <p>DOB {{ patient.DateOfBirth|date:"m/d/Y" }} ({{ age }} years) · Sex {{ patient.SexAtBirth }} · MRN {{ patient.MRN }}</p>
         </section>
-        {% for message in messages %}
-            <p role="status" {% if message.tags == "info" %}class="alert notice"{% endif %}>
-                {% if message.tags == "info" %}<span aria-hidden="true">ⓘ</span>{% endif %} {{ message }}
-            </p>
-        {% endfor %}
-        {% if error %}<p role="alert" class="alert warning">{{ error }}</p>{% endif %}
+        {% include "staff/_messages.html" %}
+        {% if error %}{% include "staff/_notice.html" with tone="warning" text=error role="alert" %}{% endif %}
         {% if receipt %}
             <h2>Check these readings before saving</h2>
             <p>Pregnancy context: {{ context_label }}</p>
@@ -70,22 +66,22 @@
             {% endif %}
             <h2>Vitals history</h2>
             {% if readings %}
-                <div class="scroll" tabindex="0" aria-label="Vitals history table">
-                    <table>
+                <div class="scroll" tabindex="0" role="region" aria-label="Vitals history table">
+                    <table class="stack"><caption class="visually-hidden">Vitals history</caption>
                         <thead><tr><th scope="col">Recorded</th><th scope="col">BP (mmHg)</th><th scope="col">Pulse (beats/min)</th>
                             <th scope="col">Temp (°F)</th><th scope="col">Weight (lb)</th><th scope="col">Height (in)</th>
                             <th scope="col">SpO₂ (%)</th><th scope="col">Status</th>{% if can_write %}<th scope="col">Action</th>{% endif %}</tr></thead>
                         <tbody>
                         {% for reading in readings %}
                             <tr>
-                                <td>{{ reading.TakenAt|date:"m/d/Y H:i" }} UTC</td>
-                                <td>{% if reading.SystolicMmHg %}{{ reading.SystolicMmHg }}/{{ reading.DiastolicMmHg }}{% else %}—{% endif %}</td>
-                                <td>{{ reading.PulseBpm|default_if_none:"—" }}</td><td>{{ reading.TempF|default_if_none:"—" }}</td>
-                                <td>{{ reading.WeightLb|default_if_none:"—" }}</td><td>{{ reading.HeightIn|default_if_none:"—" }}</td>
-                                <td>{{ reading.SpO2Pct|default_if_none:"—" }}</td>
-                                <td>{% if reading.Status == "EnteredInError" %}Entered in error{% else %}{{ reading.Status }}{% endif %}</td>
+                                <td data-label="Recorded">{{ reading.TakenAt|date:"m/d/Y H:i" }} UTC</td>
+                                <td data-label="BP (mmHg)">{% if reading.SystolicMmHg %}{{ reading.SystolicMmHg }}/{{ reading.DiastolicMmHg }}{% else %}—{% endif %}</td>
+                                <td data-label="Pulse (beats/min)">{{ reading.PulseBpm|default_if_none:"—" }}</td><td data-label="Temp (°F)">{{ reading.TempF|default_if_none:"—" }}</td>
+                                <td data-label="Weight (lb)">{{ reading.WeightLb|default_if_none:"—" }}</td><td data-label="Height (in)">{{ reading.HeightIn|default_if_none:"—" }}</td>
+                                <td data-label="SpO₂ (%)">{{ reading.SpO2Pct|default_if_none:"—" }}</td>
+                                <td data-label="Status">{% if reading.Status == "EnteredInError" %}Entered in error{% else %}{{ reading.Status }}{% endif %}</td>
                                 {% if can_write %}
-                                    <td>{% if reading.Status == "Active" %}
+                                    <td class="cell-actions">{% if reading.Status == "Active" %}
                                         <details>
                                             <summary>Mark in error</summary>
                                             <form method="post" autocomplete="off">
@@ -103,6 +99,6 @@
                         </tbody>
                     </table>
                 </div>
-            {% else %}<p>No vitals have been recorded.</p>{% endif %}
+            {% else %}<div class="card-empty"><svg aria-hidden="true"><use href="#i-vitals"/></svg><p>No vitals recorded.</p></div>{% endif %}
         {% endif %}
 {% endblock %}

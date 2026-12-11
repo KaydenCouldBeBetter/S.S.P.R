@@ -34,11 +34,11 @@
     <h2>Recent changes</h2>
     {% if changes %}
         <div class="table-scroll" role="region" aria-label="Recent changes" tabindex="0">
-            <table>
+            <table class="stack"><caption class="visually-hidden">Settings change history</caption>
                 <thead><tr><th scope="col">Changed (UTC)</th><th scope="col">Setting</th><th scope="col">From → to</th><th scope="col">By</th></tr></thead>
                 <tbody>
                     {% for label, previous, current, changed_at, author in changes %}
-                        <tr><td>{{ changed_at|date:"M j, Y H:i" }}</td><td>{{ label }}</td><td>{{ previous }} → {{ current }}</td><td>{{ author }}</td></tr>
+                        <tr><td data-label="Changed (UTC)">{{ changed_at|date:"M j, Y H:i" }}</td><td data-label="Setting">{{ label }}</td><td data-label="From → to">{{ previous }} → {{ current }}</td><td data-label="By">{{ author }}</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

@@ -19,7 +19,8 @@
     {% if rows %}
         <p class="muted">Oldest first. No notes or vitals. The CSV is a new run of these filters and is recorded like this one.</p>
         <div class="table">
-            <table>
+            <table class="stack">
+                <caption class="visually-hidden">Encounters for billing</caption>
                 <thead><tr>
                     <th scope="col">Date</th><th scope="col">Patient</th><th scope="col">DOB</th>
                     <th scope="col">Insurance on visit date</th><th scope="col">Provider</th>
@@ -28,20 +29,20 @@
                 <tbody>
                 {% for row in rows %}
                     <tr>
-                        <td>{{ row.VisitDate|date:"m/d/Y" }}</td>
-                        <td>{{ row.LastName }}, {{ row.FirstName }}</td>
-                        <td>{{ row.DateOfBirth|date:"m/d/Y" }}</td>
-                        <td>{% if row.PrimaryPayer %}{{ row.PrimaryPayer }} · {{ row.PrimaryMemberId }}{% if row.PrimaryGroup %} · group {{ row.PrimaryGroup }}{% endif %}{% if row.SecondaryPayer %}<br>Secondary: {{ row.SecondaryPayer }} · {{ row.SecondaryMemberId }}{% endif %}{% else %}No coverage on file{% endif %}</td>
-                        <td>{{ row.Provider }}</td>
-                        <td>{{ row.DiagnosisCodes|default:"—" }}</td>
-                        <td>{{ row.IsSigned|yesno:"Yes,No" }}</td>
+                        <td data-label="Date">{{ row.VisitDate|date:"m/d/Y" }}</td>
+                        <td data-label="Patient">{{ row.LastName }}, {{ row.FirstName }}</td>
+                        <td data-label="DOB">{{ row.DateOfBirth|date:"m/d/Y" }}</td>
+                        <td data-label="Insurance on visit date">{% if row.PrimaryPayer %}{{ row.PrimaryPayer }} · {{ row.PrimaryMemberId }}{% if row.PrimaryGroup %} · group {{ row.PrimaryGroup }}{% endif %}{% if row.SecondaryPayer %}<br>Secondary: {{ row.SecondaryPayer }} · {{ row.SecondaryMemberId }}{% endif %}{% else %}No coverage on file{% endif %}</td>
+                        <td data-label="Provider">{{ row.Provider }}</td>
+                        <td data-label="Codes">{{ row.DiagnosisCodes|default:"—" }}</td>
+                        <td data-label="Signed">{{ row.IsSigned|yesno:"Yes,No" }}</td>
                     </tr>
                 {% endfor %}
                 </tbody>
             </table>
         </div>
     {% else %}
-        <div class="empty"><p>No encounters match these filters. Try a wider date range or All providers.</p></div>
+        <div class="empty"><svg aria-hidden="true"><use href="#i-reports"/></svg><p>No encounters match these filters. Try a wider date range or All providers.</p></div>
     {% endif %}
 {% endif %}
 {% endblock %}

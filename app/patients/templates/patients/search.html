@@ -21,7 +21,8 @@
                 {% if results|length == 50 %}
                     <p>Showing up to 50 matches. Add another search field to narrow the results.</p>
                 {% endif %}
-                <div class="table-scroll"><table>
+                <div class="table-scroll"><table class="stack">
+                    <caption class="visually-hidden">Matching patients</caption>
                     <thead>
                         <tr>
                             <th scope="col">Name</th>
@@ -34,7 +35,7 @@
                         {% for patient in results %}
                             <tr>
                                 {% if can_open_rooming %}
-                                    <td>
+                                    <td data-label="Name">
                                         <form method="post" action="{% url 'patients:open_chart' %}">
                                             {% csrf_token %}
                                             <button name="patient_id" value="{{ patient.PatientId }}">
@@ -43,15 +44,15 @@
                                         </form>
                                     </td>
                                 {% else %}
-                                    <td>{{ patient.FirstName }} {% if patient.MiddleName %}{{ patient.MiddleName }} {% endif %}{{ patient.LastName }}</td>
+                                    <td data-label="Name">{{ patient.FirstName }} {% if patient.MiddleName %}{{ patient.MiddleName }} {% endif %}{{ patient.LastName }}</td>
                                 {% endif %}
-                                <td>{{ patient.DateOfBirth|date:"Y-m-d" }}</td>
-                                <td>{{ patient.Phone }}</td>
+                                <td data-label="Date of birth">{{ patient.DateOfBirth|date:"Y-m-d" }}</td>
+                                <td data-label="Phone">{{ patient.Phone }}</td>
                                 {% if can_open_front_desk %}
-                                    <td>
+                                    <td class="cell-actions">
                                         <form method="post" action="{% url 'patients:open_front_desk' %}">
                                             {% csrf_token %}
-                                            <button name="patient_id" value="{{ patient.PatientId }}">Open check-in</button>
+                                            <button name="patient_id" value="{{ patient.PatientId }}" aria-label="Open check-in for {{ patient.FirstName }} {{ patient.LastName }}">Open check-in</button>
                                         </form>
                                     </td>
                                 {% endif %}
@@ -60,7 +61,7 @@
                     </tbody>
                 </table></div>
             {% else %}
-                <p>No patients match your search. Search matches the start of the <strong>last</strong> name, and every field you fill in must match.</p>
+                <div class="card-empty"><svg aria-hidden="true"><use href="#i-search"/></svg><p>No patients match. Check the spelling or try date of birth alone.</p>{% if request.user.role_code == "FrontDesk" %}<a class="btn secondary" href="{% url 'patients:register' %}">Register a patient</a>{% endif %}</div>
             {% endif %}
         {% endif %}
 {% endblock %}

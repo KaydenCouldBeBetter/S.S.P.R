@@ -19,7 +19,8 @@
 </div>
 {% if rows %}
     <div class="table-scroll" role="region" aria-label="Today's visits" tabindex="0">
-        <table aria-describedby="queue-order">
+        <table class="stack" aria-describedby="queue-order">
+            <caption class="visually-hidden">Today's visits</caption>
             <thead><tr>
                 <th scope="col">Checked in</th><th scope="col">Patient</th><th scope="col">Provider</th>
                 <th scope="col">Status</th><th scope="col">Waiting</th><th scope="col"><span class="visually-hidden">Action</span></th>
@@ -27,13 +28,13 @@
             {% localtime off %}
             {% if waiting %}
                 <tbody>
-                    <tr class="group-row"><th scope="colgroup" colspan="6">Waiting · {{ waiting|length }}</th></tr>
+                    <tr class="group-row"><th scope="rowgroup" colspan="6">Waiting · {{ waiting|length }}</th></tr>
                     {% for row in waiting %}{% include "patients/_worklist_row.html" %}{% endfor %}
                 </tbody>
             {% endif %}
             {% if done %}
                 <tbody>
-                    <tr class="group-row"><th scope="colgroup" colspan="6">Done today · {{ done|length }}</th></tr>
+                    <tr class="group-row"><th scope="rowgroup" colspan="6">Done today · {{ done|length }}</th></tr>
                     {% for row in done %}{% include "patients/_worklist_row.html" %}{% endfor %}
                 </tbody>
             {% endif %}
@@ -41,6 +42,6 @@
         </table>
     </div>
 {% else %}
-    <div class="card card-empty"><p>No check-ins for today{% if mine_only %} assigned to you{% endif %}. Patients appear here after the Front Desk checks them in.</p></div>
+    <div class="card-empty"><svg aria-hidden="true"><use href="#i-calendar"/></svg><p>No patients checked in yet{% if mine_only %} for you{% endif %}. New check-ins appear here automatically when you refresh.</p></div>
 {% endif %}
 {% endblock %}

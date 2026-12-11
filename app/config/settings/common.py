@@ -52,6 +52,8 @@ TEMPLATES = [{
         "django.contrib.messages.context_processors.messages",
     ]},
 }]
+# Every form field renders through staff/forms/field.html (label, hint, input, error; spec 08 §4.5).
+FORM_RENDERER = "config.form_renderer.StaffFormRenderer"
 
 AUTH_USER_MODEL = "accounts.StaffUser"
 AUTHENTICATION_BACKENDS = [

@@ -10,18 +10,19 @@
         <h2>Choose the patient</h2>
         {% if results|length == 50 %}<p class="muted">Showing the first 50 matches. Enter more of the last name.</p>{% endif %}
         <div class="table">
-            <table>
+            <table class="stack">
+                <caption class="visually-hidden">Matching patients</caption>
                 <thead><tr><th scope="col">Patient</th><th scope="col">Date of birth</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
                 <tbody>
                 {% for row in results %}
                     <tr>
-                        <td>{{ row.LastName }}, {{ row.FirstName }}{% if row.MiddleName %} {{ row.MiddleName }}{% endif %}</td>
-                        <td>{{ row.DateOfBirth|date:"m/d/Y" }}</td>
-                        <td>
+                        <td data-label="Patient">{{ row.LastName }}, {{ row.FirstName }}{% if row.MiddleName %} {{ row.MiddleName }}{% endif %}</td>
+                        <td data-label="Date of birth">{{ row.DateOfBirth|date:"m/d/Y" }}</td>
+                        <td class="cell-actions">
                             <form method="post" action="{{ request.path }}">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="choose">
-                                <button class="button secondary" name="offer" value="{{ row.offer }}">Choose</button>
+                                <button class="button secondary" name="offer" value="{{ row.offer }}" aria-label="Choose {{ row.LastName }}, {{ row.FirstName }}">Choose</button>
                             </form>
                         </td>
                     </tr>
@@ -30,7 +31,7 @@
             </table>
         </div>
     {% else %}
-        <div class="empty"><h2>No patient matches</h2><p>Check the spelling of the last name and the date of birth.</p></div>
+        <div class="empty"><svg aria-hidden="true"><use href="#i-reports"/></svg><h2>No patient matches</h2><p>Check the spelling of the last name and the date of birth.</p></div>
     {% endif %}
 {% endif %}
 {% endblock %}

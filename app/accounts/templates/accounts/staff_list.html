@@ -15,22 +15,25 @@
     <button class="button secondary" type="submit">Filter</button>
 </form>
 {% if accounts %}
-<p class="muted">{{ accounts|length }} account{{ accounts|length|pluralize }}, sorted by last name.</p>
+<p class="muted">{{ page.paginator.count }} account{{ page.paginator.count|pluralize }}, sorted by last name.</p>
 <div class="table">
-    <table>
+    <table class="stack">
+        <caption class="visually-hidden">Staff accounts</caption>
         <thead><tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Authenticator</th><th scope="col">Last sign-in</th></tr></thead>
         <tbody>
         {% for account in accounts %}
             <tr>
-                <td><a href="{% url 'staff_admin_detail' account.pk %}">{{ account.get_full_name|default:account.username }}</a></td>
-                <td>{{ account.username }}</td><td>{{ account.get_role_code_display }}</td>
-                <td>{% include "accounts/staff_status.html" %}</td>
-                <td>{% if account.has_totp %}Set up{% else %}Not set up{% endif %}</td>
-                <td>{{ account.last_login|date:"m/d/Y g:i A"|default:"Never" }}</td>
+                <td data-label="Name"><a href="{% url 'staff_admin_detail' account.pk %}">{{ account.get_full_name|default:account.username }}</a></td>
+                <td data-label="Username">{{ account.username }}</td><td data-label="Role">{{ account.get_role_code_display }}</td>
+                <td data-label="Status">{% include "accounts/staff_status.html" %}</td>
+                <td data-label="Authenticator">{% if account.has_totp %}Set up{% else %}Not set up{% endif %}</td>
+                <td data-label="Last sign-in">{{ account.last_login|date:"m/d/Y g:i A"|default:"Never" }}</td>
             </tr>
         {% endfor %}
         </tbody>
     </table>
 </div>
-{% else %}<p>No accounts match these filters.</p>{% endif %}
+{% url 'staff_admin_accounts' as pager_action %}
+{% include "staff/_pagination.html" with action=pager_action keep_q=q keep_role=role keep_status=status %}
+{% else %}<div class="card-empty"><svg aria-hidden="true"><use href="#i-users"/></svg><p>No accounts match these filters.</p><a class="btn quiet" href="{% url 'staff_admin_accounts' %}">Clear filters</a></div>{% endif %}
 {% endblock %}

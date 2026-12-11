@@ -1,7 +1,7 @@
 {% extends "patients/chart/base.html" %}
 {% block chart_content %}
 {% if section == "summary" %}
-    {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+    {% include "staff/_messages.html" %}
     {% if open_flags %}{% include "patients/chart/flags.html" with raise_view="patients:raise_flag" resolve_view="patients:resolve_flag" %}{% endif %}
     <div class="chart-grid">
         <div class="card-column">

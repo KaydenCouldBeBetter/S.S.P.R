@@ -63,6 +63,10 @@
     --text-data-large: 600 1.25rem/1.5rem var(--font-family);       /* 20/24, -0.2 px */
     --text-nav: 500 .875rem/1.25rem var(--font-family);             /* 14/20 */
 
+    /* Icons used from CSS (error lines, checkbox tick); the same paths as the sprite in staff/_icons.html. */
+    --icon-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 3.33L2.5 16.67H17.5L10 3.33Z'/%3E%3Cpath d='M10 8.33V11.67M10 14.17V14.18'/%3E%3C/svg%3E");
+    --icon-check-white: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.17 10L8.33 14.17L15.83 5.83'/%3E%3C/svg%3E");
+
     /* Page frame: 24 px side padding and no max width on work pages (spec 08 §3.1). */
     --gutter: var(--space-24);
 
@@ -82,6 +86,7 @@ p { margin: var(--space-8) 0; }
 small, .small { font: var(--text-small); letter-spacing: .1px; }
 .muted, .helptext, .stamp, .intro { color: var(--color-text-muted); }
 .muted, .helptext, .stamp { font: var(--text-small); letter-spacing: .1px; }
+.helptext { display: block; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .icon-sprite { display: none; }
 svg.icon { width: 20px; height: 20px; flex: none; }
@@ -176,9 +181,9 @@ button:disabled, button[aria-disabled="true"], .btn[aria-disabled="true"] { opac
 button svg, .btn svg { width: 16px; height: 16px; flex: none; }
 .btn-row, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: var(--space-16) 0; }
 
-/* Badges (Figma component "Badge"): icon + word, never colour alone. */
+/* Badges (spec 08 §4.2): a tone icon plus a word, never colour alone. Render with {% badge %}. */
 .badge {
-    display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8);
+    display: inline-flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-8);
     border: 1px solid var(--color-status-neutral-border); border-radius: var(--radius-full);
     background: var(--color-status-neutral-bg); color: var(--color-status-neutral-fg);
     font: var(--text-small-strong); letter-spacing: .2px; white-space: nowrap; vertical-align: middle;
@@ -231,47 +236,86 @@ button svg, .btn svg { width: 16px; height: 16px; flex: none; }
 .vital-tile .value { font: var(--text-data-large); letter-spacing: -.2px; font-variant-numeric: tabular-nums; }
 .vital-tile .unit { color: var(--color-text-muted); font: var(--text-small); }
 
-/* Notices */
-.notice, .warning, .insurance-warning, .error-summary, .errorlist.nonfield, [role="alert"].message {
+/* Notices (spec 08 §4.7): inline strips in a tone, with an icon and one sentence. Render with staff/_notice.html.
+   A notice without a tone class is Info. .warning and .insurance-warning are older names for the Warning tone. */
+.notice, .warning, .insurance-warning, [role="alert"].message {
     display: block; margin: 0 0 var(--space-16); padding: var(--space-12) var(--space-16);
-    border: 1px solid var(--color-status-info-border); border-radius: var(--radius-lg);
+    border: 1px solid var(--color-status-info-border); border-radius: var(--radius-md);
     background: var(--color-status-info-bg); color: var(--color-status-info-fg);
 }
-.notice { border-color: var(--color-status-success-bg); background: var(--color-status-success-bg); color: var(--color-status-success-fg); }
-.warning, .insurance-warning { border-color: var(--color-status-warning-border); background: var(--color-status-warning-bg); color: var(--color-status-warning-fg); }
-.insurance-warning { display: flex; align-items: center; gap: var(--space-8); }
-.error-summary, .errorlist.nonfield { border-color: var(--color-status-critical-border); background: var(--color-status-critical-bg); color: var(--color-status-critical-fg); }
-.error-summary h2 { margin: 0; color: inherit; }
+.notice:has(> svg:first-child), .insurance-warning { display: flex; align-items: flex-start; gap: var(--space-8); }
+.notice > svg:first-child, .insurance-warning > svg { width: 20px; height: 20px; flex: none; }
+.notice.tone-success { border-color: var(--color-status-success-bg); background: var(--color-status-success-bg); color: var(--color-status-success-fg); }
+.notice.tone-warning, .warning, .insurance-warning { border-color: var(--color-status-warning-border); background: var(--color-status-warning-bg); color: var(--color-status-warning-fg); }
+.notice.tone-critical { border-color: var(--color-status-critical-border); background: var(--color-status-critical-bg); color: var(--color-status-critical-fg); }
 .warning h2 { margin-top: 0; color: inherit; }
 
-/* Forms */
-form label, legend, .fields label { display: block; margin-bottom: var(--space-4); color: var(--color-text-primary); font-weight: 600; }
+/* Error summary (spec 08 §4.6): first thing in <main>, one link per field. Rendered by {% error_summary %}. */
+.error-summary, .errorlist.nonfield {
+    margin: 0 0 var(--space-16); padding: var(--space-12) var(--space-16);
+    border: 1px solid var(--color-status-critical-border); border-left-width: 4px; border-radius: var(--radius-md);
+    background: var(--color-status-critical-bg); color: var(--color-status-critical-fg);
+}
+.error-summary { display: grid; grid-template-columns: auto 1fr; gap: var(--space-4) var(--space-8); }
+.error-summary > svg { width: 20px; height: 20px; }
+.error-summary h2 { margin: 0; color: inherit; font: var(--text-body-strong); }
+.error-summary ul { grid-column: 2; margin: 0; padding: 0; list-style: none; }
+.error-summary li + li { margin-top: var(--space-4); }
+.error-summary a { color: inherit; font-weight: 600; }
+.error-summary:focus { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.errorlist.nonfield { list-style: none; font: var(--text-body); }
+
+/* Form field (spec 08 §4.5): label, hint, input, error. Rendered by staff/forms/field.html for every Django field. */
+form label, legend, .fields label { display: block; margin-bottom: var(--space-4); color: var(--color-text-primary); font: var(--text-body-strong); }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-fieldset label, label:has(input[type="radio"]), label:has(input[type="checkbox"]) { font-weight: 400; }
+.field > .hint, .field > .helptext, .hint { display: block; margin: 0 0 var(--space-4); color: var(--color-text-muted); font: var(--text-small); letter-spacing: .1px; }
 input:not([type="radio"], [type="checkbox"], [type="hidden"], [type="submit"]), select, textarea {
-    display: block; width: min(100%, 21rem); min-height: 36px; margin: 0; padding: var(--space-8) var(--space-12);
-    border: 1px solid var(--color-border-control); border-radius: var(--radius-md); background: var(--color-bg-surface);
+    display: block; width: min(100%, 21rem); min-height: 36px; margin: 0; padding: 7px 11px;
+    border: 1px solid var(--color-border-input); border-radius: var(--radius-md); background: var(--color-bg-surface);
     color: var(--color-text-primary); font: var(--text-body);
 }
+/* Focus: a 2 px focus-ring border plus the shared outline. Padding drops 1 px so the text does not move. */
+input:not([type="radio"], [type="checkbox"], [type="hidden"], [type="submit"]):focus-visible, select:focus-visible, textarea:focus-visible {
+    padding: 6px 10px; border: 2px solid var(--color-focus-ring);
+}
+/* Invalid: 2 px critical-fg border (the pale critical border is only 1.71:1). Django sets aria-invalid. */
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { padding: 6px 10px; border: 2px solid var(--color-status-critical-fg); }
 textarea { width: 100%; min-height: 96px; resize: vertical; }
-input[type="radio"], input[type="checkbox"] { width: 16px; height: 16px; margin: 0 var(--space-8) 0 0; accent-color: var(--color-action-primary); vertical-align: -3px; }
-input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--color-status-critical-fg); border-width: 2px; }
-.errorlist { margin: var(--space-4) 0 0; padding: 0; list-style: none; color: var(--color-status-critical-fg); font: var(--text-small-strong); }
-.errorlist.nonfield { font: var(--text-body); }
-form > div, form > fieldset { margin: 0 0 var(--space-16); }
+.errorlist { margin: var(--space-4) 0 0; padding: 0; list-style: none; color: var(--color-status-critical-fg); font: var(--text-small-strong); letter-spacing: .2px; }
+.field .errorlist li, form > div > .errorlist li, .filters .errorlist li { display: flex; align-items: flex-start; gap: var(--space-4); }
+.field .errorlist li::before, form > div > .errorlist li::before, .filters .errorlist li::before {
+    content: ""; flex: none; width: 16px; height: 16px; background: currentColor;
+    -webkit-mask: var(--icon-alert) center / contain no-repeat; mask: var(--icon-alert) center / contain no-repeat;
+}
+/* Checkbox and radio (spec 08 §4.5): 20 px with a 1.5 px border-control edge; checked fills with action-primary. */
+input[type="checkbox"], input[type="radio"] {
+    appearance: none; flex: none; display: inline-grid; place-content: center; width: 20px; height: 20px; margin: 0 var(--space-8) 0 0;
+    border: 1.5px solid var(--color-border-control); border-radius: var(--radius-sm); background: var(--color-bg-surface); vertical-align: -5px; cursor: pointer;
+}
+input[type="radio"] { border-radius: 50%; }
+input[type="checkbox"]:checked { border-color: var(--color-action-primary); background: var(--color-action-primary) var(--icon-check-white) center / 16px no-repeat; }
+input[type="radio"]:checked { border-color: var(--color-action-primary); box-shadow: inset 0 0 0 4px var(--color-bg-surface); background: var(--color-action-primary); }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
+fieldset label, label:has(> input[type="radio"]), label:has(> input[type="checkbox"]), .field-check label { font: var(--text-body); }
+label:has(> input[type="radio"]), label:has(> input[type="checkbox"]) { display: flex; align-items: center; min-height: 24px; cursor: pointer; }
+.field-check { display: flex; align-items: center; flex-wrap: wrap; }
+.field-check label { margin: 0; cursor: pointer; }
+.field-check > .hint, .field-check > .errorlist { flex-basis: 100%; margin-left: 28px; }
+form > div, form > fieldset, form > .field { margin: 0 0 var(--space-16); }
+.field { min-width: 0; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-16); align-items: start; }
 .fields > div { display: flex; flex-direction: column; min-width: 0; margin: 0; }
 .fields > div input, .fields > div select { width: 100%; }
 .fields > ul { grid-column: 1 / -1; margin: 0; }
-.fields .helptext { order: 1; margin-top: var(--space-4); }
 .fields.stacked { grid-template-columns: 1fr; }
 
-/* Tables (Figma "Visit queue" pattern): rounded surface, subtle header, 12 px uppercase-free header labels. */
+/* Tables (spec 08 §4.4): subtle header, 12/16 rows, group rows, and a stacked card layout under 640 px. */
 .table, .table-scroll, .clinical-table {
     overflow-x: auto; margin: 0 0 var(--space-16); border: 1px solid var(--color-border-default); border-radius: var(--radius-lg);
     background: var(--color-bg-surface);
 }
 table { width: 100%; border-collapse: collapse; text-align: left; }
+caption { padding: 0 0 var(--space-8); text-align: left; font: var(--text-section-title); }
 th, td { padding: var(--space-12) var(--space-16); vertical-align: middle; }
 thead th, .table-scroll th, .clinical-table thead th {
     padding-block: var(--space-12); border-bottom: 1px solid var(--color-border-default); background: var(--color-bg-subtle);
@@ -283,9 +327,13 @@ tbody tr:last-child > * { border-bottom: 0; }
 tbody th { font-weight: 600; }
 th[scope="row"] { background: none; }
 td.number, th.number { text-align: right; font-variant-numeric: tabular-nums; }
-tr.group-row > * { padding-block: var(--space-8); background: var(--color-bg-canvas); color: var(--color-text-muted); font: var(--text-small-strong); letter-spacing: .2px; }
+tr.group-row > *, th[scope="rowgroup"] {
+    padding-block: var(--space-8); background: var(--color-bg-canvas); color: var(--color-text-muted); font: var(--text-small-strong); letter-spacing: .2px;
+}
 .cell-stack { display: grid; }
 .cell-stack small { color: var(--color-text-muted); }
+.cell-actions { white-space: nowrap; }
+.cell-actions > * + * { margin-left: var(--space-8); }
 
 /* Definition lists */
 .summary, .facts { margin: 0 0 var(--space-16); }
@@ -341,6 +389,29 @@ tr.group-row > * { padding-block: var(--space-8); background: var(--color-bg-can
 .emergency-banner button { background: var(--color-bg-surface); border-color: var(--color-status-critical-fg); color: var(--color-status-critical-fg); }
 .emergency-banner button:hover { background: var(--color-status-critical-bg); color: var(--color-status-critical-fg); }
 
+/* Empty state (spec 08 §4.10): dashed card, 16 px muted icon, one sentence, optional next action. */
+.card-empty, .empty {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); margin: 0 0 var(--space-16); padding: var(--space-16);
+    border: 1px dashed var(--color-border-strong); border-radius: var(--radius-lg); background: transparent; color: var(--color-text-secondary);
+}
+.card-empty > svg, .empty > svg { width: 16px; height: 16px; flex: none; color: var(--color-icon-muted); }
+.card-empty p, .empty p, .empty h2 { margin: 0; }
+.card-empty > p, .empty > p { flex: 1 1 14rem; }
+.empty h2 { flex-basis: 100%; }
+.card-empty > .btn, .card-empty > form, .empty > .btn { margin-left: auto; }
+
+/* Pagination (spec 08 §4.9): "Showing 1–25 of 134", Previous, numbered pages, Next. Rendered by staff/_pagination.html.
+   Page controls are POST buttons, so filters travel in the form body, never the URL. */
+.pagination { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); margin: 0 0 var(--space-16); }
+.pagination > p { margin: 0; color: var(--color-text-muted); font: var(--text-small); }
+.pagination ol { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 0 auto; padding: 0; list-style: none; }
+.pagination button, .pagination [aria-disabled="true"], .pagination [aria-current] {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; padding: 0 var(--space-8);
+    border: 1px solid transparent; border-radius: var(--radius-md); font: var(--text-body-strong);
+}
+.pagination [aria-current] { border-color: var(--color-border-selected); background: var(--color-bg-selected); color: var(--color-text-selected); }
+.pagination [aria-disabled="true"] { color: var(--color-text-muted); opacity: .45; cursor: not-allowed; }
+
 /* Shared layouts */
 .search-column { max-width: 40rem; }
 .report-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: var(--space-16); margin: 0; padding: 0; list-style: none; }
@@ -348,9 +419,11 @@ tr.group-row > * { padding-block: var(--space-8); background: var(--color-bg-can
 .report-list a { display: inline; padding: 0; border: 0; font: var(--text-section-title); text-align: left; text-decoration: none; }
 .report-list a:hover { background: none; text-decoration: underline; }
 .report-list p { margin: 0; color: var(--color-text-muted); }
-.filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-12) var(--space-16); margin: 0 0 var(--space-16); padding: var(--space-16);
+/* Filter bar: fields bottom-align on their inputs; hints sit above the input, so they do not push it out of line. */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-12) var(--space-16); margin: 0 0 var(--space-16); padding: var(--space-16);
     border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
-.filters > div { min-width: 10rem; margin: 0; }
+.filters > div, .filters > .field { min-width: 10rem; margin: 0; }
+.filters > button { margin-bottom: 2px; }
 details > summary { color: var(--color-text-link); font-weight: 600; cursor: pointer; }
 
 @media (max-width: 75rem) {
@@ -362,6 +435,24 @@ details > summary { color: var(--color-text-link); font-weight: 600; cursor: poi
     .appbar-account { margin-left: 0; }
     .appbar-search { order: 5; width: 100%; }
     .summary div, .facts div, dl.pairs div { grid-template-columns: 1fr; gap: var(--space-2); }
+}
+/* Under 640 px each row of a table.stack becomes a card of "Label: value" lines (spec 08 §4.4); no sideways scrolling. */
+@media screen and (max-width: 40rem) {
+    table.stack, table.stack tbody, table.stack tr, table.stack td, table.stack tbody th { display: block; width: 100%; }
+    table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .table-scroll:has(> table.stack), .table:has(> table.stack) { overflow-x: visible; }
+    table.stack tr { padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--color-border-default); }
+    table.stack tbody tr:last-child { border-bottom: 0; }
+    table.stack td, table.stack tbody th[scope="row"] { display: grid; grid-template-columns: minmax(6.5rem, 38%) 1fr; gap: var(--space-8); padding: var(--space-4) 0; border: 0; }
+    table.stack td[data-label]::before, table.stack th[data-label]::before {
+        content: attr(data-label); color: var(--color-text-muted); font: var(--text-small-strong); letter-spacing: .2px; padding-top: 2px;
+    }
+    table.stack td:not([data-label]), table.stack tbody th:not([data-label]) { grid-template-columns: 1fr; }
+    table.stack caption:not(.visually-hidden) { display: block; }
+    table.stack tr.group-row { padding: 0; }
+    table.stack tr.group-row > * { display: block; padding: var(--space-8) var(--space-16); }
+    table.stack .cell-actions { display: flex; flex-direction: column; gap: var(--space-8); padding-top: var(--space-8); }
+    table.stack .cell-actions > *, table.stack .cell-actions form, table.stack .cell-actions .btn, table.stack .cell-actions button { width: 100%; margin: 0; }
 }
 @media print {
     html, body { background: #fff; }
@@ -380,5 +471,4 @@ form.action { margin: 0 0 0 auto; }
 .segmented a + a { border-left: 1px solid var(--color-border-control); }
 .segmented a:hover { background: var(--color-bg-subtle); color: var(--color-text-primary); }
 .segmented a[aria-current] { background: var(--color-bg-selected); color: var(--color-text-selected); font-weight: 600; }
-.card-empty { color: var(--color-text-secondary); }
 tbody + tbody { border-top: 0; }

@@ -13,12 +13,12 @@
     <h3>Diagnosis codes</h3>
     <p class="stamp">Order sets claim priority.</p>
     {% if diagnoses %}
-        <div class="clinical-table"><table>
-            <thead><tr><th>Order</th><th>Code</th><th>Diagnosis</th><th>Actions</th></tr></thead>
+        <div class="clinical-table"><table class="stack"><caption class="visually-hidden">Visit diagnoses</caption>
+            <thead><tr><th scope="col">Order</th><th scope="col">Code</th><th scope="col">Diagnosis</th><th scope="col">Actions</th></tr></thead>
             <tbody>{% for row in diagnoses %}
                 <tr>
-                    <td>{{ row.Sequence }}</td><th scope="row">{{ row.DiagnosisCode }}</th><td>{{ row.Description }}</td>
-                    <td>
+                    <td data-label="Order">{{ row.Sequence }}</td><th scope="row">{{ row.DiagnosisCode }}</th><td data-label="Diagnosis">{{ row.Description }}</td>
+                    <td class="cell-actions">
                         <details>
                             <summary>Change position</summary>
                             <form method="post" class="clinical-form">

@@ -1,0 +1,19 @@
+{% comment %}
+One form field (spec 08 §4.5): label, optional hint, input, then the error line.
+Django adds aria-invalid and aria-describedby="<id>_helptext <id>_error", so the ids below must match.
+Checkboxes put the box before its label, so the label text is part of a larger click target.
+{% endcomment %}{% if field.use_fieldset %}<fieldset class="field"{% if field.aria_describedby %} aria-describedby="{{ field.aria_describedby }}"{% endif %}>
+    {% if field.label %}<legend>{{ field.label }}</legend>{% endif %}
+    {% if field.help_text %}<p class="hint"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</p>{% endif %}
+    {{ field }}
+    {{ field.errors }}
+</fieldset>{% elif field.widget_type == "checkbox" %}<div class="field field-check">
+    {{ field }}{% if field.label %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{% endif %}
+    {% if field.help_text %}<p class="hint"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</p>{% endif %}
+    {{ field.errors }}
+</div>{% else %}<div class="field">
+    {% if field.label %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{% endif %}
+    {% if field.help_text %}<p class="hint"{% if field.auto_id %} id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text|safe }}</p>{% endif %}
+    {{ field }}
+    {{ field.errors }}
+</div>{% endif %}

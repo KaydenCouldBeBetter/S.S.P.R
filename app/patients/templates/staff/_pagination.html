@@ -1,0 +1,21 @@
+{% comment %}
+Pagination (spec 08 §4.9): "Showing 1–25 of 134", then Previous, numbered pages, Next.
+Expects `page` (a Django Page) and `action` (the list's URL). Filters go back in the same POST as hidden
+fields (keep_q, keep_role, keep_status), so a filter never reaches a URL or a log line.
+{% endcomment %}
+{% if page.paginator.num_pages > 1 %}
+<form class="pagination" method="post" action="{{ action }}" aria-label="Pages">
+    {% csrf_token %}
+    {% if keep_q %}<input type="hidden" name="q" value="{{ keep_q }}">{% endif %}
+    {% if keep_role %}<input type="hidden" name="role" value="{{ keep_role }}">{% endif %}
+    {% if keep_status %}<input type="hidden" name="status" value="{{ keep_status }}">{% endif %}
+    <p>Showing {{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }}</p>
+    <ol>
+        <li>{% if page.has_previous %}<button class="quiet" name="page" value="{{ page.previous_page_number }}">Previous</button>{% else %}<span aria-disabled="true">Previous</span>{% endif %}</li>
+        {% for number in page.paginator.page_range %}
+            <li>{% if number == page.number %}<span aria-current="page"><span class="visually-hidden">Page </span>{{ number }}</span>{% else %}<button class="quiet" name="page" value="{{ number }}" aria-label="Page {{ number }}">{{ number }}</button>{% endif %}</li>
+        {% endfor %}
+        <li>{% if page.has_next %}<button class="quiet" name="page" value="{{ page.next_page_number }}">Next</button>{% else %}<span aria-disabled="true">Next</span>{% endif %}</li>
+    </ol>
+</form>
+{% endif %}

@@ -12,7 +12,8 @@
     {% if rows %}
         <p class="muted">Newest first: failed sign-ins, lockouts, account changes, denials and emergency access.{% if is_admin %} Patient identifiers, reasons and record IDs are hidden for System Admin.{% endif %}</p>
         <div class="table">
-            <table>
+            <table class="stack">
+                <caption class="visually-hidden">Security events</caption>
                 <thead><tr>
                     <th scope="col">Date and time</th><th scope="col">Event</th><th scope="col">User</th>
                     <th scope="col">Outcome</th><th scope="col">Details</th>
@@ -20,11 +21,11 @@
                 <tbody>
                 {% for row in rows %}
                     <tr>
-                        <td>{{ row.OccurredAtLocal|date:"m/d/Y g:i A" }}</td>
-                        <td>{{ row.EventLabel }}</td>
-                        <td>{{ row.Username|default:"Unknown" }}{% if row.RoleLabel %}<br><span class="muted">{{ row.RoleLabel }}</span>{% endif %}</td>
-                        <td>{{ row.Outcome }}</td>
-                        <td>
+                        <td data-label="Date and time">{{ row.OccurredAtLocal|date:"m/d/Y g:i A" }}</td>
+                        <td data-label="Event">{{ row.EventLabel }}</td>
+                        <td data-label="User">{{ row.Username|default:"Unknown" }}{% if row.RoleLabel %}<br><span class="muted">{{ row.RoleLabel }}</span>{% endif %}</td>
+                        <td data-label="Outcome">{{ row.Outcome }}</td>
+                        <td data-label="Details">
                             {% if row.ObjectType %}{{ row.ObjectType }}{% if row.ObjectId %} {{ row.ObjectId }}{% endif %}{% endif %}
                             {% if is_admin %}{% if row.EventType == "BreakGlass" %}<br>Patient details hidden for your role{% endif %}
                             {% else %}{% if row.PatientName %}<br>Patient {{ row.PatientName }}{% endif %}{% if row.BreakGlassReason %}<br>Reason: “{{ row.BreakGlassReason }}”{% endif %}{% endif %}
@@ -36,7 +37,7 @@
             </table>
         </div>
     {% else %}
-        <div class="empty"><p>No security events match these filters. Try a wider date range or All events.</p></div>
+        <div class="empty"><svg aria-hidden="true"><use href="#i-reports"/></svg><p>No security events match these filters. Try a wider date range or All events.</p></div>
     {% endif %}
 {% endif %}
 {% endblock %}
