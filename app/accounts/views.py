@@ -103,22 +103,24 @@ class AuditedPasswordChangeView(PasswordChangeView):
         with transaction.atomic():
             # The lock keeps a concurrent disable or password change from being overwritten.
             user = StaffUser.objects.select_for_update().get(pk=request.user.pk)
-            if not user.is_active:
-                forced_sign_out(request, "AccountDisabled")
-                return redirect("account_login")
-            if not check_password(form.cleaned_data["oldpassword"], user.password):
+            active = user.is_active
+            if active and not check_password(form.cleaned_data["oldpassword"], user.password):
                 # Another session changed the password after this form was checked.
                 form.add_error("oldpassword", get_adapter().validation_error("enter_current_password"))
                 return self.form_invalid(form)
-
-            user.set_password(form.cleaned_data["password1"])
-            user.must_change_password = False
-            user.temporary_password_issued_at = None
-            user.save(update_fields=["password", "must_change_password", "temporary_password_issued_at"])
-            require_security_event(
-                request, "AccountChanged", "Success",
-                user=user, object_type="StaffPassword", object_id=user.pk,
-            )
+            if active:
+                user.set_password(form.cleaned_data["password1"])
+                user.must_change_password = False
+                user.temporary_password_issued_at = None
+                user.save(update_fields=["password", "must_change_password", "temporary_password_issued_at"])
+                require_security_event(
+                    request, "AccountChanged", "Success",
+                    user=user, object_type="StaffPassword", object_id=user.pk,
+                )
+        if not active:
+            # Disabled meanwhile: sign out outside the transaction, so the audit can't affect it.
+            forced_sign_out(request, "AccountDisabled", user=user)
+            return redirect("account_login")
 
         request.user = user
         finalize_password_change(request, user)  # Rotates the session key and keeps it signed in.
