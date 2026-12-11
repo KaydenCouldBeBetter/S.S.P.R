@@ -116,7 +116,8 @@ def offer_of(response):
 def denied(session, url, code, description):
     before = events(session.actor)
     response = session.post(url, action="run") if url != reverse("reports:index") else session.get(url)
-    check(response.status_code == 403 and response.content == b"You do not have access to this report."
+    # Signed-in browsers get the shell's Access denied page (spec 08 §9.7), which keeps the view's sentence.
+    check(response.status_code == 403 and b"You do not have access to this report." in response.content
           and new_events(session.actor, before) == [("AccessDenied", "Denied", code, None, None, None)],
           description)
 
@@ -227,7 +228,7 @@ denied(nurse, billing_url, "RPT-3", "a Nurse is refused RPT-3 before any report 
 before = events(nurse.actor)
 for data in ({"action": "run"}, {"action": "run", "csrfmiddlewaretoken": "x" * 64}):
     refused = nurse._record(billing_url, nurse.client.post(billing_url, data))
-    check(refused.status_code == 403 and refused.content == b"You do not have access to this report.",
+    check(refused.status_code == 403 and b"You do not have access to this report." in refused.content,
           "a wrong-role POST without a valid CSRF token is still refused by role")
 check(new_events(nurse.actor, before) == [("AccessDenied", "Denied", "RPT-3", None, None, None)] * 2,
       "each wrong-role POST without a valid CSRF token is ledgered")
