@@ -552,7 +552,10 @@ form.action { margin: 0 0 0 auto; }
 .section-header form.action .link-button { min-height: 24px; padding: 0 var(--space-4); font: var(--text-small); letter-spacing: .2px; }
 
 /* Segmented control: a small nav of mutually exclusive views (e.g. My visits / All providers). */
-.segmented { display: inline-flex; border: 1px solid var(--color-border-control); border-radius: var(--radius-md); overflow: hidden; }
+.segmented { display: inline-flex; border: 1px solid var(--color-border-control); border-radius: var(--radius-md); }
+/* No overflow clipping, so the focus ring shows in full (WCAG 2.4.7); the end links carry the corners. */
+.segmented a:first-child { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+.segmented a:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
 .segmented a { padding: 5px var(--space-12); color: var(--color-text-secondary); text-decoration: none; white-space: nowrap; }
 .segmented a + a { border-left: 1px solid var(--color-border-control); }
 .segmented a:hover { background: var(--color-bg-subtle); color: var(--color-text-primary); }
