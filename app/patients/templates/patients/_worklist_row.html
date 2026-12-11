@@ -10,8 +10,8 @@
     </td>
     <td data-label="Waiting">
         {% if row.MinutesWaiting is None %}<span class="muted-cell">—</span>
-        {% elif row.MinutesWaiting > 30 %}{% with minutes=row.MinutesWaiting|stringformat:"d" %}{% badge "warning" minutes|add:" min" ", long wait" %}{% endwith %}
-        {% else %}<span class="badge">{{ row.MinutesWaiting }} min</span>{% endif %}
+        {% elif row.MinutesWaiting >= 30 %}{% with minutes=row.MinutesWaiting|stringformat:"d" %}{% badge "warning" minutes|add:" min" ", long wait" %}{% endwith %}
+        {% else %}{% with minutes=row.MinutesWaiting|stringformat:"d" %}{% badge "neutral" minutes|add:" min" %}{% endwith %}{% endif %}
     </td>
     <td class="cell-actions"><form action="{% url 'patients:open_chart' %}" method="post">
         {% csrf_token %}

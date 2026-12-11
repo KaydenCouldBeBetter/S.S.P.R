@@ -59,7 +59,7 @@ can't be dismissed. No chart tabs and no edit actions: summary cards first, then
         {% if latest_vitals %}
             <ul class="vital-tiles">
                 <li class="vital-tile"><span class="label">Blood pressure</span><span class="reading"><span class="value">{% if latest_vitals.SystolicMmHg is not None %}{{ latest_vitals.SystolicMmHg }}/{{ latest_vitals.DiastolicMmHg }}{% else %}—{% endif %}</span><span class="unit">mmHg</span></span></li>
-                <li class="vital-tile"><span class="label">Pulse</span><span class="reading"><span class="value">{{ latest_vitals.PulseBpm|default_if_none:"—" }}</span><span class="unit">bpm</span></span></li>
+                <li class="vital-tile"><span class="label">Pulse</span><span class="reading"><span class="value">{{ latest_vitals.PulseBpm|default_if_none:"—" }}</span><span class="unit">beats/min</span></span></li>
                 <li class="vital-tile"><span class="label">Temperature</span><span class="reading"><span class="value">{{ latest_vitals.TempF|default_if_none:"—" }}</span><span class="unit">°F</span></span></li>
                 <li class="vital-tile"><span class="label">SpO₂</span><span class="reading"><span class="value">{{ latest_vitals.SpO2Pct|default_if_none:"—" }}</span><span class="unit">%</span></span></li>
                 <li class="vital-tile"><span class="label">Weight</span><span class="reading"><span class="value">{{ latest_vitals.WeightLb|default_if_none:"—" }}</span><span class="unit">lb</span></span></li>
@@ -87,7 +87,7 @@ can't be dismissed. No chart tabs and no edit actions: summary cards first, then
         <div class="table-scroll"><table class="stack"><caption class="visually-hidden">All vitals, newest first</caption>
             <thead>
                 <tr>
-                    <th scope="col">Taken (UTC)</th><th scope="col">BP mmHg</th><th scope="col">Pulse</th>
+                    <th scope="col">Taken (UTC)</th><th scope="col">BP mmHg</th><th scope="col">Pulse beats/min</th>
                     <th scope="col">Temp °F</th><th scope="col">Weight lb</th><th scope="col">Height in</th><th scope="col">SpO₂ %</th>
                 </tr>
             </thead>

@@ -15,7 +15,7 @@ An allergy row carries id="allergy-<id>" so the banner's severity-conflict link 
         {% if section == "medications" %}
         <tr>
             <th scope="row">{{ row.DrugName }}</th>
-            <td data-label="Dose · route · how often">{{ row.DoseAmount|floatformat:"-3" }} {{ row.DoseUnit }} · {{ row.Route|lower }} · {{ row.Frequency|lower }}</td>
+            <td data-label="Dose · route · how often">{{ row.DoseAmount|floatformat:"-3" }} {{ row.DoseUnit }} · {{ row.Route|lower }} · {{ row.Frequency }}</td>
             <td data-label="Started">{{ row.StartDate|date:"M j, Y"|default:"—" }}</td>
         {% else %}
         {% with conflict=row|allergy_conflict %}

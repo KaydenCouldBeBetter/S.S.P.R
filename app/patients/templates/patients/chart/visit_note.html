@@ -4,7 +4,7 @@
     <div class="page-header visit-header">
         <div>
             <h2 class="visit-title">Visit note · {{ visit_note.CheckInAt|date:"M j, Y" }}</h2>
-            <p class="page-subtitle">{% if can_edit_note %}Assigned to you{% elif encounter.ProviderName %}{{ encounter.ProviderName }}{% endif %} · checked in {% local_time visit_note.CheckInAt %}</p>
+            <p class="page-subtitle">{% if can_edit_note %}Assigned to you · {% elif encounter.ProviderName %}{{ encounter.ProviderName }} · {% endif %}checked in {% local_time visit_note.CheckInAt %}</p>
         </div>
         <span class="spacer"></span>
         {% if visit_note.Status == 'Signed' %}

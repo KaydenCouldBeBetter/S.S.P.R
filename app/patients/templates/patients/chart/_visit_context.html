@@ -15,7 +15,7 @@ JS it stays open as an ordinary section. Everything here comes from the chart re
             {% if latest %}
                 <ul class="vital-chips">
                     {% if latest.SystolicMmHg is not None %}<li>BP <strong>{{ latest.SystolicMmHg }}/{{ latest.DiastolicMmHg }}</strong> mmHg</li>{% endif %}
-                    {% if latest.PulseBpm is not None %}<li>Pulse <strong>{{ latest.PulseBpm }}</strong></li>{% endif %}
+                    {% if latest.PulseBpm is not None %}<li>Pulse <strong>{{ latest.PulseBpm }}</strong> beats/min</li>{% endif %}
                     {% if latest.TempF is not None %}<li>Temp <strong>{{ latest.TempF }}</strong> °F</li>{% endif %}
                     {% if latest.SpO2Pct is not None %}<li>SpO₂ <strong>{{ latest.SpO2Pct }}</strong> %</li>{% endif %}
                     {% if latest.WeightLb is not None %}<li>Weight <strong>{{ latest.WeightLb }}</strong> lb</li>{% endif %}
@@ -44,7 +44,7 @@ JS it stays open as an ordinary section. Everything here comes from the chart re
             <div class="section-header"><svg aria-hidden="true"><use href="#i-pill"/></svg><h3 id="context-medications">Medications</h3><span class="count">{{ medications|length }}</span></div>
             {% if medications %}
                 <ul class="list-items">{% for item in medications %}
-                    <li><span class="primary">{{ item.DrugName }} {{ item.DoseAmount|floatformat:"-3" }} {{ item.DoseUnit }}</span><span class="secondary">{{ item.Route|lower }} · {{ item.Frequency|lower }}{% if item.LastChangedAtUtc %} · changed {{ item.LastChangedAtUtc|date:"M j" }}{% endif %}</span></li>
+                    <li><span class="primary">{{ item.DrugName }} {{ item.DoseAmount|floatformat:"-3" }} {{ item.DoseUnit }}</span><span class="secondary">{{ item.Route|lower }} · {{ item.Frequency }}{% if item.LastChangedAtUtc %} · changed {{ item.LastChangedAtUtc|date:"M j" }}{% endif %}</span></li>
                 {% endfor %}</ul>
             {% else %}<p class="muted">No current medications recorded</p>{% endif %}
         </section>

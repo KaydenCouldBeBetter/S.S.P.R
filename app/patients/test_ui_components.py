@@ -212,9 +212,9 @@ class AllergyStateTests(SimpleTestCase):
 
     def test_severity_conflict_links_to_the_exact_entry(self):
         html = self.line([self.allergy("Pollen", "Anaphylaxis", "Mild", 42)], handle="abcdefghijklmnopqrstuvwx")
-        self.assertIn("Severity conflict: pollen recorded as anaphylaxis but marked mild.", html)
+        self.assertIn("Severity conflict: Pollen recorded as anaphylaxis but marked mild.", html)
         self.assertIn("#allergy-42", html)
-        self.assertIn("Review pollen allergy", html)
+        self.assertIn("Review Pollen allergy", html)
         self.assertNotIn("Severity conflict", self.line([self.allergy("Pollen", "Anaphylaxis", "Severe")]))
         self.assertEqual(render("{{ row|allergy_conflict }}", row=self.allergy("Pollen", "anaphylactic shock", "Moderate")), "True")
 
