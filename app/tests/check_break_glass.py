@@ -111,7 +111,7 @@ class Session:
         data["csrfmiddlewaretoken"] = self.client.cookies["csrftoken"].value
         return self._record(url, self.client.post(url, data))
 
-    def set_active(self, handle, patient_id, break_glass_id, hold=True):
+    def set_active(self, handle, patient_id, break_glass_id, hold=True, started=None):
         if hold:
             BreakGlassHold.objects.using("deploy").update_or_create(
                 break_glass_id=break_glass_id, defaults={"staff_user_id": self.actor.pk, "ended_at": None},
@@ -119,6 +119,9 @@ class Session:
         session = self.client.session
         session["break_glass_active"] = {"handle": handle, "patient_id": patient_id, "label": "Fixture",
                                          "break_glass_id": break_glass_id}
+        if started is not None:
+            # A real start stores its start time in the session entry (break_glass_session.start).
+            session["break_glass_active"]["started"] = started
         session.save()
         return reverse("patients:break_glass_chart", args=[handle])
 
@@ -258,7 +261,7 @@ expired_id = query(
     "DATEADD(hour, -5, SYSUTCDATETIME()), DATEADD(hour, -1, SYSUTCDATETIME()))", nurse.actor.pk, patient_id,
 )[0][0]
 before = events(nurse.actor)
-late = nurse.get(nurse.set_active("expiredHandle00000000000", patient_id, expired_id))
+late = nurse.get(nurse.set_active("expiredHandle00000000000", patient_id, expired_id, started=time.time() - 5 * 3600))
 check(late.status_code == 403 and ended_page(late) and b"(4 hours)" in late.content
       and new_events(nurse.actor, before) == [("AccessDenied", "Denied", "BreakGlass_GetChart", patient_id,
                                                 expired_id, None)],

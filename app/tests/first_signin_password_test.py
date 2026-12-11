@@ -115,7 +115,7 @@ class FirstSignInPasswordTests(TransactionTestCase):
         self.assertNotContains(page, reverse("mfa_deactivate_totp"))
 
         codes = self.client.get(reverse("mfa_view_recovery_codes"))
-        self.assertContains(codes, f'<a class="btn" href="{reverse('staff_home')}">Next</a>', html=True)
+        self.assertContains(codes, f'<a class="btn" href="{reverse('staff_home')}">Continue</a>', html=True)
         self.assertNotContains(self.client.get(reverse("mfa_index")), reverse("mfa_deactivate_totp"))
 
     def assert_pending(self):

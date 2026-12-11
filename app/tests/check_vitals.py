@@ -296,7 +296,7 @@ check(nurse_chart.status_code == 200 and b"Synthetic private visit note" in nurs
       ],
       "Nurse can see the signed note through their own audited chart")
 medications = nurse_client.get(nurse_selection.url + "medications/")
-check(medications.status_code == 200 and b"Current medications" in medications.content
+check(medications.status_code == 200 and b"<h2>Medications</h2>" in medications.content
       and b"Synthetic private visit note" not in medications.content,
       "medications tab displays the current list without the unrelated note")
 

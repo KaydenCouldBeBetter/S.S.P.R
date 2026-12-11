@@ -1,0 +1,21 @@
+{% extends "account/base_entrance.html" %}
+{# Confirm it's you before a security change (spec 08 §3.7), such as setting up the authenticator app. #}
+{% block head_title %}Confirm it's you{% endblock head_title %}
+{% block content %}
+    <h1 class="card-heading"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Confirm it's you</h1>
+    <p>Enter your password again before changing how you sign in.</p>
+    <form method="post" action="{% url 'account_reauthenticate' %}" class="card-form">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+        {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+        {{ redirect_field }}
+        <div class="card-actions">
+            <button type="submit">Confirm</button>
+        </div>
+    </form>
+    <form method="post" action="{% url 'account_logout' %}" class="card-secondary-action">
+        {% csrf_token %}
+        <button type="submit" class="quiet"><svg aria-hidden="true"><use href="#i-signout"/></svg>Sign out</button>
+    </form>
+{% endblock content %}

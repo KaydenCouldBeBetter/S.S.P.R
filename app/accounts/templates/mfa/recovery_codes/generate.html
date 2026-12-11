@@ -1,0 +1,15 @@
+{% extends "mfa/recovery_codes/base.html" %}
+{% block head_title %}Recovery codes{% endblock head_title %}
+{# New recovery codes (spec 08 §3.7). Generating replaces any unused codes. #}
+{% block content %}
+    <h1 class="card-heading"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Generate new recovery codes</h1>
+    <p>You'll get a new set of codes.{% if unused_code_count %} Your {{ unused_code_count }} unused code{{ unused_code_count|pluralize }} will stop working.{% endif %}</p>
+    <form method="post" action="{% url 'mfa_generate_recovery_codes' %}" class="card-form">
+        {% csrf_token %}
+        {{ form.as_div }}
+        <div class="card-actions">
+            <button type="submit"{% if unused_code_count %} class="danger"{% endif %}>Generate codes</button>
+            <a class="btn quiet card-action-end" href="{% url 'mfa_view_recovery_codes' %}">Cancel</a>
+        </div>
+    </form>
+{% endblock content %}

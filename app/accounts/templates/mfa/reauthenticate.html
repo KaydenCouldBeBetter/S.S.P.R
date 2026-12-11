@@ -1,0 +1,17 @@
+{% extends "account/base_entrance.html" %}
+{# Confirm it's you with an authenticator code before a security change (spec 08 §3.7). #}
+{% block head_title %}Confirm it's you{% endblock head_title %}
+{% block content %}
+    <h1 class="card-heading"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Confirm it's you</h1>
+    <p>Enter the 6-digit code from your authenticator app before changing how you sign in.</p>
+    <form method="post" action="{% url 'mfa_reauthenticate' %}" class="card-form">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+        {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+        {{ redirect_field }}
+        <div class="card-actions">
+            <button type="submit">Confirm</button>
+        </div>
+    </form>
+{% endblock content %}
