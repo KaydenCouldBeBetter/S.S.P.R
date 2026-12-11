@@ -60,6 +60,8 @@ JS it stays open as an ordinary section. Everything here comes from the chart re
             {% with last=note.0 %}
             <div class="section-header"><svg aria-hidden="true"><use href="#i-note"/></svg><h3 id="context-last-visit">Last signed visit</h3>{% if last %}<span class="meta">{{ last.CheckInAt|date:"M j, Y" }}</span>{% endif %}</div>
             {% if last %}
+                {# Opens in a new tab, so the note being written here stays as it is (spec 08 §9.3, screen 05). #}
+                <p><button type="submit" class="link-button" form="open-last-note" formtarget="_blank">Open signed note<span class="visually-hidden"> (opens in a new tab)</span></button></p>
                 {% if last.Assessment %}<p>{{ last.Assessment|linebreaksbr }}</p>{% endif %}
                 {% if last.PlanText %}<p><strong>Plan:</strong> {{ last.PlanText|linebreaksbr }}</p>{% endif %}
             {% else %}<p class="muted">No signed visit recorded</p>{% endif %}
