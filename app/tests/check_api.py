@@ -171,9 +171,9 @@ report(blocked is None and any(r["PatientId"] == patient for r in sets[0]),
        "nothing is created until a reason is given")
 mark = audit_mark()
 _, other = succeeds("an override with a reason registers the patient", desk, "usp_Patient_Register",
-                    ("NewPatientId", "int"), OverrideReason="Confirmed twin of the listed patient", **similar)
+                    ("NewPatientId", "int"), OverrideReason="Verified distinct patient", **similar)
 report(other is not None and any(
-    r["EventType"] == "DuplicateOverride" and r["Detail"] == "Confirmed twin of the listed patient"
+    r["EventType"] == "DuplicateOverride" and r["Detail"] == "Verified distinct patient"
     for r in audit_since(mark)), "the override reason is logged")
 
 mark = audit_mark()
@@ -690,7 +690,7 @@ subject_last = "Zr" + "".join(random.choices(string.ascii_lowercase, k=10))
 _, subject = succeeds("a report test patient is registered", desk, "usp_Patient_Register", ("NewPatientId", "int"),
                       **dict(new_patient, LastName=subject_last, DateOfBirth=date(1950, 5, 5),
                              Phone="000" + "".join(random.choices(string.digits, k=7)),
-                             OverrideReason="Synthetic report test patient"))  # earlier runs look alike
+                             OverrideReason="Verified distinct patient"))  # earlier runs look alike
 report(subject is not None, "the report test patient was created")
 succeeds("with a hypertension problem", doctor, "usp_Problem_Save", ("SavedProblemId", "int"),
          PatientId=subject, DiagnosisCode="I10", OnsetDate=date(2020, 1, 1))
