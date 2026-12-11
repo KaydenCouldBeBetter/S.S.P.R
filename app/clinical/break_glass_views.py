@@ -7,7 +7,6 @@ written before any other check, as the report pages do.
 """
 
 from django import forms
-from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.http import HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import redirect, render
@@ -27,7 +26,6 @@ from . import break_glass, break_glass_hold, break_glass_session as state, vital
 _DENIED = "You do not have access to emergency access."
 _UNAVAILABLE = "Emergency access is temporarily unavailable. Try again later."
 _NOT_FOUND = "The selected emergency access was not found."
-_ENDED = "Emergency access has ended."
 _CHOOSE = "Choose a patient from the latest search results."
 
 
@@ -64,6 +62,15 @@ def _denial(request):
         except (vitals.VitalsDenied, vitals.VitalsUnavailable):
             return _response(_UNAVAILABLE, 503)
     return _response(_DENIED, 403)
+
+
+def _ended(request, entry=None, status=403):
+    """The ended page (10d): no patient identifiers, whatever ended the access."""
+    timing = state.timing(entry)
+    expired = bool(timing and timing["expired"])
+    return render(request, "patients/break_glass/ended.html", {
+        "expired": expired, "ended_at": timing["ends"] if expired else None,
+    }, status=status)
 
 
 def _failure(error):
@@ -181,12 +188,13 @@ def break_glass_reason(request, handle):
 def break_glass_chart(request, handle):
     entry = state.active(request.session, handle)
     if entry is None:
-        return _response(_NOT_FOUND, 404)
+        # A stale tab after End, or a handle that never existed: neither shows patient data.
+        return _ended(request, status=404)
     try:
         if not break_glass_hold.is_open(entry["break_glass_id"], request.user.pk):
             # Ended in another request, even if a stale session save brought the handle back.
             state.end(request.session, handle)
-            return _response(_ENDED, 403)
+            return _ended(request, entry)
         sections = break_glass.read_chart(
             request.user, patient_id=entry["patient_id"], break_glass_id=entry["break_glass_id"],
             client_ip=client_ip(request),
@@ -194,16 +202,20 @@ def break_glass_chart(request, handle):
     except vitals.VitalsDenied:
         # Expired or not this user's: the procedure already wrote its AccessDenied row.
         state.end(request.session, handle)
-        return _response(_ENDED, 403)
+        return _ended(request, entry)
     except (vitals.VitalsNotFound, vitals.VitalsInvalid, vitals.VitalsConflict, vitals.VitalsUnavailable) as error:
         return _failure(error)
     patient = sections["patient"][0]
     today = timezone.localdate()
     born = patient["DateOfBirth"]
     age = today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+    visits = _notes_by_encounter(sections)
     page = render(request, "patients/break_glass/chart.html", {
-        **sections, "patient": patient, "age": age, "handle": handle,
-        "notes_by_encounter": _notes_by_encounter(sections),
+        **sections, "patient": patient, "age": age, "handle": handle, "timing": state.timing(entry),
+        "notes_by_encounter": visits,
+        # The procedure returns vitals and visits newest first.
+        "latest_vitals": sections["vitals"][0] if sections["vitals"] else None,
+        "last_signed": next((visit for visit in visits if visit.get("SignedAt")), None),
     })
     # The hold check and the SQL read use separate connections, so End emergency access can land in between.
     # Look again just before the page leaves and withhold it if the access was ended meanwhile.
@@ -213,7 +225,7 @@ def break_glass_chart(request, handle):
         return _failure(error)
     if not still_open:
         state.end(request.session, handle)
-        return _response(_ENDED, 403)
+        return _ended(request, entry)
     return page
 
 
@@ -233,12 +245,23 @@ def _notes_by_encounter(sections):
 def break_glass_end(request, handle):
     entry = state.active(request.session, handle)
     if entry is None:
-        return _response(_NOT_FOUND, 404)
+        return _ended(request, status=404)
     try:
         break_glass_hold.close_hold(entry["break_glass_id"], request.user.pk)
-    except vitals.VitalsUnavailable as error:
-        # Access is not ended, so say so rather than redirect as if it were.
-        return _failure(error)
+    except vitals.VitalsUnavailable:
+        # Access is not ended, so say so and keep the bar rather than redirect as if it were.
+        return render(request, "patients/break_glass/end_failed.html", {
+            "handle": handle, "timing": state.timing(entry),
+        }, status=503)
     state.end(request.session, handle)
-    messages.success(request, "Emergency access ended. The use stays on record.")
-    return redirect("patients:break_glass")
+    state.mark_ended(request.session)
+    return redirect("patients:break_glass_ended")
+
+
+@break_glass_view("GET", "HEAD")
+def break_glass_ended(request):
+    """After End emergency access (10d). Reloading it later shows the generic ended copy."""
+    ended_at = state.take_ended(request.session)
+    return render(request, "patients/break_glass/ended.html", {
+        "ended_by_user": ended_at is not None, "ended_at": ended_at,
+    })

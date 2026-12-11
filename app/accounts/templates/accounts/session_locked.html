@@ -1,52 +1,39 @@
 {% extends "staff/base.html" %}
-{# Brand-only shell: nothing about the patient or the work shows while locked. The full lock redesign is spec 08 §9.1. #}
+{% comment %}
+Screen locked (spec 08 §9.1 step 5, screen 10b). Brand-only shell: nothing about the patient or the work
+shows while locked. The lock time is shown in the workstation's local time by shell.js; without JS it
+shows in UTC, labelled.
+{% endcomment %}
+{% load sspr_ui %}
 {% block title %}Locked{% endblock %}
-{% block styles %}<style>
-        /* Layout only; type, colours, fields and buttons come from staff/shell.css. */
-        main.content { max-width: 36rem; }
-        .hint { margin: 0 0 var(--space-24); color: var(--color-text-secondary); }
-        .identity { margin-bottom: var(--space-24); }
-        .identity-label { display: block; font: var(--text-body-strong); }
-        .identity-value { color: var(--color-text-secondary); }
-        .field label { display: block; font: var(--text-body-strong); margin-bottom: var(--space-4); }
-        .field input { width: 100%; max-width: 20rem; }
-        .error { color: var(--color-status-critical-fg); margin: var(--space-8) 0; }
-        .show-pw { display: flex; align-items: center; gap: var(--space-8); margin: var(--space-12) 0 var(--space-24); }
-        .show-pw label { margin: 0; }
-        .form-signout { margin-top: var(--space-12); }
-    </style>{% endblock %}
 {% block appbar %}{% include "staff/_appbar.html" with brand_only=True %}{% endblock %}
-{% block main_attrs %} class="content"{% endblock %}
+{% block main_attrs %} class="brand-page"{% endblock %}
 {% block messages %}{% endblock %}
+{% block idle_warning %}{% endblock %}
 {% block content %}
-        <h1>Your session is locked</h1>
-        <p class="hint">You were inactive for 15 minutes. Enter your password to go back to where you were.</p>
-        <div class="identity">
-            <span class="identity-label">Signed in as</span>
-            <span class="identity-value">{{ user.username }} &middot; {{ user.get_role_code_display }}</span>
+<div class="brand-card">
+    <h1 class="card-heading"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Screen locked</h1>
+    <p>Locked{% if locked_at %} at {% local_time locked_at %}{% endif %}{% if not manual %} after {{ idle_minutes }} minutes without activity{% endif %}. Patient information is hidden until you unlock.</p>
+    <p class="identity"><svg class="icon-sm" aria-hidden="true"><use href="#i-user"/></svg><span><span class="visually-hidden">Signed in as </span>{{ user.get_full_name|default:user.username }} · {{ user.get_role_code_display }}</span></p>
+    {% if error %}{% include "staff/_notice.html" with tone="critical" text=error role="alert" %}{% endif %}
+    <form method="post" autocomplete="off">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="field">
+            <label for="id_password">Password</label>
+            {# Paste and password managers stay allowed (WCAG 3.3.8). #}
+            <input type="password" id="id_password" name="password" autocomplete="current-password" autofocus required{% if error %} aria-invalid="true"{% endif %}>
         </div>
-        <form method="post" autocomplete="off">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ next }}">
-            <div class="field">
-                <label for="id_password">Password</label>
-                <input type="password" id="id_password" name="password"
-                       autocomplete="current-password" autofocus required>
-            </div>
-            {% if error %}
-                <div class="error" role="alert">{{ error }}</div>
-            {% endif %}
-            <div class="show-pw">
-                <input type="checkbox" id="id_show_pw"
-                       onchange="document.getElementById('id_password').type = this.checked ? 'text' : 'password'">
-                <label for="id_show_pw">Show password</label>
-            </div>
-            <div class="actions">
-                <button type="submit">Continue</button>
-            </div>
-        </form>
-        <form method="post" action="{% url 'account_logout' %}" class="form-signout">
-            {% csrf_token %}
-            <button type="submit" class="quiet">Not you? Sign out</button>
-        </form>
+        <div class="field field-check" data-needs-js hidden>
+            <input type="checkbox" id="id_show_pw" data-show-password="id_password"><label for="id_show_pw">Show password</label>
+        </div>
+        <div class="card-actions">
+            <button type="submit">Unlock</button>
+        </div>
+    </form>
+    <form method="post" action="{% url 'account_logout' %}" class="card-secondary-action">
+        {% csrf_token %}
+        <button type="submit" class="quiet"><svg aria-hidden="true"><use href="#i-signout"/></svg>Not you? Sign out</button>
+    </form>
+</div>
 {% endblock %}

@@ -1,0 +1,67 @@
+{% extends "staff/base.html" %}
+{% comment %}
+Help (spec 08 §3.6): roles, the idle lock, emergency access and who to contact. Reachable from every
+page, including sign-in, the lock screen and Access denied. Every sentence must stay true to the app.
+{% endcomment %}
+{% block title %}Help{% endblock %}
+{% block appbar %}{% include "staff/_appbar.html" with brand_only=brand_only %}{% endblock %}
+{% block idle_warning %}{% if not brand_only %}{{ block.super }}{% endif %}{% endblock %}
+{% block content %}
+<div class="help-page">
+    <h1>Help</h1>
+
+    <section class="card" aria-labelledby="help-contact">
+        <h2 id="help-contact">Who to ask</h2>
+        <ul>
+            <li><strong>Can't sign in, locked out or forgot your password:</strong> ask your System Admin. They can unlock your account and reset your password.</li>
+            <li><strong>Need a page or report your role doesn't show:</strong> ask your Practice Manager.</li>
+        </ul>
+    </section>
+
+    <section class="card" aria-labelledby="help-lock">
+        <h2 id="help-lock">Screen lock</h2>
+        <ul>
+            <li>S.S.P.R. locks your screen after {{ idle_minutes }} minutes without activity. A minute before, it asks if you're still there. Choose <strong>Stay signed in</strong> to keep working.</li>
+            <li>Unsaved changes are lost when the screen locks. Save visit notes as a draft if you need to step away.</li>
+            <li>Choose <strong>Lock</strong> in the top bar whenever you leave your workstation. Unlock with your password.</li>
+            <li>If your browser blocks scripts, the screen locks on your next click instead. Lock your workstation as well when you step away.</li>
+            <li>After {{ session_hours }} hours you must sign in again, with your password and authenticator code.</li>
+        </ul>
+    </section>
+
+    <section class="card" aria-labelledby="help-emergency">
+        <h2 id="help-emergency">Emergency access</h2>
+        <ul>
+            <li>Nurses and Medical Assistants can open a read-only emergency view of a patient's chart when care can't wait and the chart you can open doesn't show enough.</li>
+            <li>You must give a reason. Access ends after 4 hours, or as soon as you choose <strong>End emergency access</strong>.</li>
+            <li>Every use is recorded in the audit log under your name, with your reason, and appears in the Practice Manager's security events report.</li>
+        </ul>
+    </section>
+
+    <section class="card" aria-labelledby="help-roles">
+        <h2 id="help-roles">What each role can do</h2>
+        <div class="table-scroll"><table class="stack">
+            <caption class="visually-hidden">Roles</caption>
+            <thead><tr><th scope="col">Role</th><th scope="col">Pages</th></tr></thead>
+            <tbody>
+                <tr><th scope="row">Provider</th><td data-label="Pages">Today, patient search, charts and visit notes, reports</td></tr>
+                <tr><th scope="row">Nurse</th><td data-label="Pages">Today, patient search, charts and vitals, emergency access, reports</td></tr>
+                <tr><th scope="row">Medical Assistant</th><td data-label="Pages">Today, patient search, vitals, emergency access</td></tr>
+                <tr><th scope="row">Front Desk</th><td data-label="Pages">Patient search, registering patients, check-in</td></tr>
+                <tr><th scope="row">Billing</th><td data-label="Pages">Patient search, billing reports</td></tr>
+                <tr><th scope="row">Practice Manager</th><td data-label="Pages">Reports, practice settings</td></tr>
+                <tr><th scope="row">System Admin</th><td data-label="Pages">Staff accounts, security events</td></tr>
+            </tbody>
+        </table></div>
+    </section>
+
+    <section class="card" aria-labelledby="help-privacy">
+        <h2 id="help-privacy">Privacy</h2>
+        <ul>
+            <li>Patient search terms are never logged.</li>
+            <li>Patient names never appear in page addresses or browser tab titles.</li>
+            <li>Opening a chart and running a report are recorded in the audit log.</li>
+        </ul>
+    </section>
+</div>
+{% endblock %}

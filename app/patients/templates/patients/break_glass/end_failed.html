@@ -1,0 +1,20 @@
+{% extends "staff/base.html" %}
+{% load static sspr_ui %}
+{% comment %}
+End emergency access failed (spec 08 §9.2). The access is still open, so the bar stays. The chart itself
+is not re-read here: that would be another audited view the user didn't ask for.
+{% endcomment %}
+{% block title %}Emergency access still active{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'patients/break_glass.css' %}">{% endblock %}
+{% block banner %}{% include "patients/break_glass/_emergency_bar.html" %}{% endblock %}
+{% block error_summary %}
+<div class="error-summary" id="error-summary" tabindex="-1" role="alert">
+    <svg aria-hidden="true"><use href="#i-alert"/></svg>
+    <h2>Couldn't end emergency access</h2>
+    <p>Try again{% if timing %}; it will still end at {% local_time timing.ends %}{% endif %}.</p>
+</div>
+{% endblock %}
+{% block content %}
+<h1>Emergency access is still active</h1>
+<p><a href="{% url 'patients:break_glass_chart' handle %}">Return to the emergency chart</a></p>
+{% endblock %}

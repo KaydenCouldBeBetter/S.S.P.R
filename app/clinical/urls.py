@@ -12,6 +12,7 @@ urlpatterns = [
     path("today/", today, name="today"),
     path("break-glass/", break_glass_views.break_glass_search, name="break_glass"),
     path("break-glass/select/", break_glass_views.break_glass_select, name="break_glass_select"),
+    path("break-glass/ended/", break_glass_views.break_glass_ended, name="break_glass_ended"),
     path("break-glass/<slug:handle>/", break_glass_views.break_glass_reason, name="break_glass_reason"),
     path("break-glass/<slug:handle>/chart/", break_glass_views.break_glass_chart, name="break_glass_chart"),
     path("break-glass/<slug:handle>/end/", break_glass_views.break_glass_end, name="break_glass_end"),

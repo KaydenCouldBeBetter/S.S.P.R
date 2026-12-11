@@ -1,0 +1,21 @@
+{% comment %}
+Idle warning (spec 08 §4.11, §9.1, screen 10a). Opened by shell.js one minute before the lock. Only
+"Stay signed in" extends the session (a POST to the keepalive); Esc and the backdrop do nothing.
+Without JS this never shows, and the server locks on the next request.
+{% endcomment %}
+<dialog class="idle-warning" id="idle-warning" aria-labelledby="idle-warning-title" aria-describedby="idle-warning-body"
+        data-idle-seconds="{{ idle_seconds }}" data-warning-seconds="{{ idle_warning_seconds }}"
+        data-keepalive-url="{% url 'session_keepalive' %}" data-lock-url="{% url 'session_lock' %}?next={{ lock_next|default:request.path|urlencode }}">
+    <h2 id="idle-warning-title"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Are you still there?</h2>
+    <p id="idle-warning-body">For privacy, S.S.P.R. will lock this screen in <span data-idle-countdown>1 minute</span> if there's no activity. Unsaved changes are lost when it locks.</p>
+    <p class="idle-deadline" hidden>Locks at <time data-idle-deadline></time></p>
+    <div class="card-actions">
+        <button type="button" data-idle-stay>Stay signed in</button>
+        <form method="post" action="{% url 'session_lock' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="lock">
+            <input type="hidden" name="next" value="{{ lock_next|default:request.path }}">
+            <button class="secondary" type="submit"><svg aria-hidden="true"><use href="#i-lock"/></svg>Lock now</button>
+        </form>
+    </div>
+</dialog>

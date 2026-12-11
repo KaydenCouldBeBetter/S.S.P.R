@@ -1,4 +1,4 @@
-{% load reports_nav %}{% with role=request.user.role_code page=request.resolver_match.view_name app=request.resolver_match.namespace %}
+{% load reports_nav sspr_ui %}{% with role=request.user.role_code page=request.resolver_match.view_name app=request.resolver_match.namespace %}
 {% include "staff/_icons.html" %}
 <header class="appbar">
     <div class="appbar-inner">
@@ -21,7 +21,7 @@
                         <a href="{% url 'patients:register' %}"{% if page == "patients:register" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Register a patient</a>
                     {% endif %}
                     {% if role == "MedicalAssistant" or role == "Nurse" %}
-                        <a href="{% url 'patients:break_glass' %}"{% if "break_glass" in page %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>Emergency access</a>
+                        <a href="{% url 'patients:break_glass' %}"{% if "break_glass" in page %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>Emergency access{% if emergency_active %} {% badge "critical" "Active" %}{% endif %}</a>
                     {% endif %}
                     {% if request.user|has_reports %}
                         <a href="{% url 'reports:index' %}"{% if app == "reports" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg>Reports</a>
@@ -42,15 +42,26 @@
                 </form>
             {% endif %}
             <div class="appbar-account">
+                {# Lock now (spec 08 §9.1): hides the screen at once; unlocking needs the password. #}
+                <form class="appbar-lock" method="post" action="{% url 'session_lock' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="lock">
+                    <input type="hidden" name="next" value="{{ lock_next|default:request.path }}">
+                    <button class="secondary" type="submit"><svg aria-hidden="true"><use href="#i-lock"/></svg>Lock</button>
+                </form>
                 <a class="appbar-who" href="{% url 'account_change_password' %}"{% if page == "account_change_password" or page == "mfa_index" %} aria-current="page"{% endif %}>
                     <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
                     <small>{{ request.user.get_role_code_display }}<span class="visually-hidden">, your account</span></small>
                 </a>
+                <a class="appbar-help" href="{% url 'help' %}"{% if page == "help" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>Help</a>
                 <form method="post" action="{% url 'account_logout' %}">
                     {% csrf_token %}
                     <button class="quiet" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-signout"/></svg>Sign out</button>
                 </form>
             </div>
+        {% else %}
+            {# Help is in the same place on every page, including sign-in and the lock screen (WCAG 3.2.6). #}
+            <div class="appbar-account"><a class="appbar-help" href="{% url 'help' %}"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>Help</a></div>
         {% endif %}
     </div>
 </header>

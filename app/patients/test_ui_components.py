@@ -77,3 +77,73 @@ class BadgeTests(SimpleTestCase):
         self.assertIn("tone-neutral", html)
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", html)
         self.assertIn('<span class="visually-hidden">, long wait</span>', html)
+
+
+class LocalTimeTests(SimpleTestCase):
+    def test_epoch_and_datetimes_render_a_labelled_utc_fallback(self):
+        html = render("{% local_time moment %}", moment=1765460400)   # 2025-12-11 13:40 UTC
+        self.assertEqual(html, '<time datetime="2025-12-11T13:40:00+00:00" data-local-time="1765460400">13:40 UTC</time>')
+        from datetime import datetime
+        self.assertIn("13:40 UTC", render("{% local_time moment %}", moment=datetime(2025, 12, 11, 13, 40)))
+        self.assertEqual(render("{% local_time moment %}", moment=None), "")
+
+    def test_hours_minutes(self):
+        self.assertEqual(render("{{ 232|hours_minutes }}"), "3 h 52 min")
+        self.assertEqual(render("{{ 52|hours_minutes }}"), "52 min")
+        self.assertEqual(render("{{ -5|hours_minutes }}"), "0 min")
+
+
+class EmergencyTimingTests(SimpleTestCase):
+    def test_timing_counts_down_from_four_hours(self):
+        from clinical import break_glass_session as state
+        entry = {"started": 1000.0}
+        self.assertEqual(state.timing(entry, now=1000.0 + 8 * 60)["minutes_left"], 232)
+        self.assertFalse(state.timing(entry, now=1000.0 + 8 * 60)["expired"])
+        self.assertTrue(state.timing(entry, now=1000.0 + state.EMERGENCY_SECONDS)["expired"])
+        self.assertIsNone(state.timing({"handle": "x"}))
+
+    def test_the_ended_slot_is_read_once(self):
+        from clinical import break_glass_session as state
+        session = {}
+        state.mark_ended(session)
+        self.assertIsInstance(state.take_ended(session), float)
+        self.assertIsNone(state.take_ended(session))
+
+
+class AccessDeniedPageTests(SimpleTestCase):
+    """A signed-in user's plain-text 403 becomes the shell page (spec 08 §9.7) and keeps its headers."""
+
+    def respond(self, role, view_name="patients:chart_summary", namespace="patients"):
+        from types import SimpleNamespace
+        from django.contrib.sessions.backends.signed_cookies import SessionStore
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+        from django.utils.cache import add_never_cache_headers
+        from accounts.error_pages import AccessDeniedPageMiddleware
+        from accounts.models import StaffUser
+
+        request = RequestFactory().get("/patients/chart/abcdefghijklmnopqrstuvwx/")
+        request.user = StaffUser(id=3, username="synthetic_user", role_code=role, first_name="Synthetic")
+        request.session = SessionStore()
+        request.resolver_match = SimpleNamespace(view_name=view_name, namespace=namespace)
+        refused = HttpResponse("You do not have access to this chart.", status=403, content_type="text/plain")
+        add_never_cache_headers(refused)
+        return AccessDeniedPageMiddleware(lambda r: refused).process_response(request, refused)
+
+    def test_page_keeps_the_reason_role_and_cache_policy_without_echoing_the_url(self):
+        from accounts.models import Role
+        response = self.respond(Role.FRONT_DESK)
+        self.assertContains(response, "You don't have access to this page", status_code=403)
+        self.assertContains(response, "You do not have access to this chart.", status_code=403)
+        self.assertContains(response, "Your role is Front Desk.", status_code=403)
+        self.assertContains(response, "Error reference: 403-", status_code=403)
+        self.assertNotContains(response, "abcdefghijklmnopqrstuvwx", status_code=403)
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertTrue(response["Content-Type"].startswith("text/html"))
+        self.assertNotContains(response, "Use emergency access", status_code=403)
+
+    def test_nurse_on_a_chart_is_offered_emergency_access_but_not_on_break_glass_pages(self):
+        from accounts.models import Role
+        self.assertContains(self.respond(Role.NURSE), "Use emergency access", status_code=403)
+        self.assertNotContains(self.respond(Role.NURSE, "patients:break_glass"), "Use emergency access", status_code=403)
+        self.assertNotContains(self.respond(Role.NURSE, "reports:index", "reports"), "Use emergency access", status_code=403)

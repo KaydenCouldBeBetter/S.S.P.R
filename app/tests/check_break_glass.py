@@ -220,7 +220,7 @@ body = chart.content.decode()
 check(chart.status_code == 200 and "no-store" in chart["Cache-Control"]
       and all(text in body for text in (last_name.upper(), "Synthetic penicillin", "Synthetic lisinopril", "I10",
                                         "182/110", "Synthetic note body", "Synthetic assessment", "Synthetic plan",
-                                        "Synthetic addendum text", "EMERGENCY ACCESS", "Sign out",
+                                        "Synthetic addendum text", "Emergency access active", "Sign out",
                                         "End emergency access")),
       "the chart shows the allergy, medication, problem, vitals, note, addendum and the emergency banner")
 check(b"no-referrer" not in chart.content and b'content="same-origin"' in chart.content
@@ -230,11 +230,17 @@ check(new_events(nurse.actor, before_chart) == [("View", "Success", "BreakGlassC
 nurse.get(chart_url)
 check(len(new_events(nurse.actor, before_chart)) == 2, "a reload is its own View row")
 
+def ended_page(response):
+    """The 10d page: ended copy and no patient identifiers (spec 08 §9.2)."""
+    return (b"Emergency access ended" in response.content and b"The chart is closed." in response.content
+            and last_name.encode() not in response.content and last_name.upper().encode() not in response.content)
+
+
 # Another user cannot reuse the entry, nor can the same user for another patient -------------------------
 nurse_two = Session(Role.NURSE)
 before_two = events(nurse_two.actor)
 borrowed = nurse_two.get(nurse_two.set_active("borrowedHandle00000000000", patient_id, ledger[0][0], hold=False))
-check(borrowed.status_code == 403 and borrowed.content == b"Emergency access has ended."
+check(borrowed.status_code == 403 and ended_page(borrowed)
       and new_events(nurse_two.actor, before_two) == [],
       "another user's entry has no hold for them and is refused before any chart read")
 check(nurse_two.get(reverse("patients:break_glass_chart", args=["borrowedHandle00000000000"])).status_code == 404,
@@ -253,7 +259,7 @@ expired_id = query(
 )[0][0]
 before = events(nurse.actor)
 late = nurse.get(nurse.set_active("expiredHandle00000000000", patient_id, expired_id))
-check(late.status_code == 403 and late.content == b"Emergency access has ended."
+check(late.status_code == 403 and ended_page(late) and b"(4 hours)" in late.content
       and new_events(nurse.actor, before) == [("AccessDenied", "Denied", "BreakGlass_GetChart", patient_id,
                                                 expired_id, None)],
       "an expired entry shows that access has ended and is ledgered")
@@ -263,7 +269,8 @@ live_url = nurse.set_active("liveHandle0000000000000", patient_id, ledger[0][0])
 stale_slot = dict(nurse.client.session["break_glass_active"])
 before = events(nurse.actor)
 ended = nurse.post(live_url.replace("chart/", "end/"))
-check(ended.status_code == 302 and ended.url == home and nurse.get(live_url).status_code == 404
+check(ended.status_code == 302 and ended.url == reverse("patients:break_glass_ended")
+      and b"You ended emergency access" in nurse.get(ended.url).content and nurse.get(live_url).status_code == 404
       and new_events(nurse.actor, before) == []
       and BreakGlassHold.objects.using("deploy").get(pk=ledger[0][0]).ended_at is not None,
       "ending access closes the server-side hold, drops the page's hold on the session and writes no ledger row")
@@ -274,7 +281,7 @@ resurrected.save()
 check(nurse.client.session.get("break_glass_active") == stale_slot, "the stale session copy is back in the session store")
 before = events(nurse.actor)
 refused_again = nurse.get(live_url)
-check(refused_again.status_code == 403 and refused_again.content == b"Emergency access has ended."
+check(refused_again.status_code == 403 and ended_page(refused_again)
       and new_events(nurse.actor, before) == [] and "break_glass_active" not in nurse.client.session,
       "a stale session save cannot bring an ended grant back: the chart is refused with no read")
 
@@ -317,7 +324,7 @@ for role in (Role.PROVIDER, Role.FRONT_DESK, Role.BILLING, Role.PRACTICE_MANAGER
     first = other.get(home)
     second = other.client.post(home, {"last_name_prefix": "Emergency", "csrfmiddlewaretoken": "x" * 64})
     third = other.client.get(reverse("patients:break_glass_chart", args=["abcdefghijklmnopqrstuvwx"]))
-    check(all(r.status_code == 403 and r.content == b"You do not have access to emergency access."
+    check(all(r.status_code == 403 and b"You do not have access to emergency access." in r.content
               for r in (first, second, third))
           and new_events(other.actor, before) == [("AccessDenied", "Denied", "BreakGlass", None, None, None)] * 3
           and entries(other.actor) == [], f"{role} is refused three times with three patient-free ledger rows")

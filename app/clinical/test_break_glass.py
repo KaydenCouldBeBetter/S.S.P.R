@@ -273,7 +273,10 @@ class BreakGlassPageTests(SimpleTestCase):
                         self.deny.reset_mock()
                         response = method(url)
                         self.assertEqual(response.status_code, 403)
-                        self.assertEqual(response.content, b"You do not have access to emergency access.")
+                        # The refusal is the shell's Access denied page (spec 08 §9.7), keeping the view's sentence.
+                        self.assertContains(response, "You do not have access to emergency access.", status_code=403)
+                        self.assertContains(response, "You don't have access to this page", status_code=403)
+                        self.assertNotContains(response, url, status_code=403)
                         self.deny.assert_called_once()
                         self.assertEqual(self.deny.call_args.args[0].role_code, role)
         self.assert_no_work()
@@ -330,8 +333,8 @@ class BreakGlassPageTests(SimpleTestCase):
                 self.assertEqual(self.read.call_args.kwargs["break_glass_id"], 5)
                 self.assertEqual(page.status_code, 200)
                 self.assertIn("no-store", page["Cache-Control"])
-                for text in ("EMERGENCY ACCESS", "EMERGENCY, Example", "MRN EX42", "Penicillin", "severe",
-                             "Lisinopril 10 mg PO, Daily", "Essential hypertension", "130/82", "98.6",
+                for text in ("Emergency access active", "Everything you open is recorded", "EMERGENCY, Example", "EX42", "Penicillin", "severe",
+                             "Lisinopril 10 mg", "PO, Daily", "Essential hypertension", "130/82", "98.6",
                              "Synthetic note text", "Synthetic assessment", "Synthetic plan",
                              "Synthetic addendum", "Synthetic request", "End emergency access", "Sign out"):
                     self.assertContains(page, text)
@@ -340,9 +343,17 @@ class BreakGlassPageTests(SimpleTestCase):
                 self.assertEqual(self.read.call_count, 2)
 
                 ended = self.post(chart_url.replace("chart/", "end/"), client)
-                self.assertRedirects(ended, self.home, fetch_redirect_response=False)
-                self.assertContains(client.get(self.home), "Emergency access ended")
-                self.assertEqual(client.get(chart_url).status_code, 404)
+                ended_url = reverse("patients:break_glass_ended")
+                self.assertRedirects(ended, ended_url, fetch_redirect_response=False)
+                ended_page = client.get(ended_url)
+                self.assertContains(ended_page, "You ended emergency access to this patient")
+                self.assertContains(ended_page, "Request emergency access again")
+                for secret in ("EMERGENCY", "Example", "EX42", "Penicillin"):
+                    self.assertNotContains(ended_page, secret)
+                # The stale tab gets the ended page too, with no patient data.
+                stale = client.get(chart_url)
+                self.assertContains(stale, "has ended or is no longer open", status_code=404)
+                self.assertNotContains(stale, "EX42", status_code=404)
 
     def test_short_missing_and_long_reasons_are_refused_before_sql(self):
         url = self.reason_url()
@@ -429,7 +440,7 @@ class BreakGlassPageTests(SimpleTestCase):
         self.assertIn(state.ACTIVE, self.client.session, "The stale save should have restored the old slot.")
         self.read.reset_mock()
         response = self.client.get(chart_url)
-        self.assertEqual((response.status_code, response.content), (403, b"Emergency access has ended."))
+        self.assert_ended_page(response)
         self.read.assert_not_called()
         self.assertNotIn(state.ACTIVE, self.client.session)
 
@@ -452,7 +463,7 @@ class BreakGlassPageTests(SimpleTestCase):
         chart_url = self.started()
         self.is_open.side_effect = [True, False]
         response = self.client.get(chart_url)
-        self.assertEqual((response.status_code, response.content), (403, b"Emergency access has ended."))
+        self.assert_ended_page(response)
         self.assertNotIn(b"Penicillin", response.content)
         self.assertEqual(self.read.call_count, 1, "The read happened and is audited; only the page is withheld.")
         self.assertNotIn(state.ACTIVE, self.client.session)
@@ -478,6 +489,10 @@ class BreakGlassPageTests(SimpleTestCase):
         response = self.post(chart_url.replace("chart/", "end/"))
         self.assertEqual(response.status_code, 503)
         self.assertNotIn(b"secret", response.content)
+        # The bar stays and says the access is still open (spec 08 §9.2 "Failed end").
+        self.assertContains(response, "Couldn't end emergency access", status_code=503)
+        self.assertContains(response, "Emergency access active", status_code=503)
+        self.assertNotContains(response, "Penicillin", status_code=503)
         self.close_hold.side_effect = self.fake_close
         self.assertEqual(self.client.get(chart_url).status_code, 200, "A failed close must leave access as it was.")
 
@@ -493,8 +508,7 @@ class BreakGlassPageTests(SimpleTestCase):
         chart_url = self.started()
         self.read.side_effect = vitals.VitalsDenied("x")
         response = self.client.get(chart_url)
-        self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.content, b"Emergency access has ended.")
+        self.assert_ended_page(response)
         self.read.side_effect = None
         self.assertEqual(self.client.get(chart_url).status_code, 404)
 
@@ -546,6 +560,33 @@ class BreakGlassPageTests(SimpleTestCase):
         for template in (Path(settings.BASE_DIR) / "patients/templates/patients/break_glass").glob("*.html"):
             with self.subTest(template=template.name):
                 self.assertNotIn("no-referrer", template.read_text(encoding="utf-8"))
+
+    def assert_ended_page(self, response):
+        """The ended page (10d): 403, the ended copy, and nothing that identifies the patient."""
+        self.assertContains(response, "Emergency access ended", status_code=403)
+        self.assertContains(response, "The chart is closed.", status_code=403)
+        for secret in ("EMERGENCY", "Example", "EX42", "Penicillin", "1970"):
+            self.assertNotContains(response, secret, status_code=403)
+
+    def test_an_expired_grant_shows_when_it_ended(self):
+        chart_url = self.started()
+        session = self.client.session
+        session[state.ACTIVE]["started"] -= state.EMERGENCY_SECONDS + 60
+        session.save()
+        self.read.side_effect = vitals.VitalsDenied("x")
+        response = self.client.get(chart_url)
+        self.assert_ended_page(response)
+        self.assertContains(response, "(4 hours)", status_code=403)
+        self.assertContains(response, "data-local-time=", status_code=403)
+
+    def test_the_emergency_bar_shows_the_end_time_and_the_nav_badge(self):
+        chart_url = self.started()
+        page = self.client.get(chart_url)
+        self.assertContains(page, "data-countdown-until=")
+        self.assertContains(page, "3 h 59 min")
+        self.assertContains(page, 'class="badge tone-critical"')
+        self.assertContains(page, "Latest vitals")
+        self.assertContains(page, "Last signed note")
 
     def test_pages_carry_no_patient_data_in_urls_and_forms_post(self):
         chart_url = self.started()

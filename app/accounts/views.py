@@ -1,5 +1,6 @@
 """Keep account database changes and their required audit writes in the same transaction."""
 import time
+from urllib.parse import urlencode
 
 from allauth.account.adapter import get_adapter
 from allauth.account.internal.flows.password_change import finalize_password_change
@@ -12,7 +13,8 @@ from django.contrib.auth import logout
 from django.core.exceptions import ValidationError
 from django.contrib.auth.hashers import check_password
 from django.db import Error, transaction
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
+from django.views.decorators.http import require_POST
 from django.shortcuts import redirect, render
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -23,7 +25,8 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 
 from .adapter import SESSION_VERIFIED_PASSWORD, credential_is_current, enrolled_totp_id
 from .audit import (
-    AuthAuditUnavailable, SESSION_LAST_ACTIVE, SESSION_STARTED_AT, SESSION_TOTP_ID, require_security_event,
+    AuthAuditUnavailable, SESSION_LAST_ACTIVE, SESSION_LOCKED_AT, SESSION_STARTED_AT, SESSION_TOTP_ID,
+    require_security_event,
 )
 from .forms import StaffChangePasswordForm
 from .models import StaffUser
@@ -134,15 +137,42 @@ class SessionLockView(View):
             return destination
         return "/"
 
+    def _context(self, request, **extra):
+        """When and why the screen locked. Times are epoch seconds; the page shows them in local time."""
+        manual_at = request.session.get(SESSION_LOCKED_AT)
+        last_active = request.session.get(SESSION_LAST_ACTIVE)
+        if type(manual_at) in (int, float):
+            locked_at, manual = manual_at, True
+        else:
+            locked_at = last_active + settings.STAFF_IDLE_LOCK_SECONDS if type(last_active) in (int, float) else None
+            manual = False
+        return {
+            "next": self._safe_next(request), "locked_at": locked_at, "manual": manual,
+            "idle_minutes": settings.STAFF_IDLE_LOCK_SECONDS // 60, **extra,
+        }
+
     def get(self, request):
         if not request.user.is_authenticated:
             return redirect("account_login")
-        return render(request, self.template_name, {"next": self._safe_next(request)})
+        return render(request, self.template_name, self._context(request))
+
+    def _lock(self, request):
+        """Manual lock (spec 08 §9.1): the Lock button or "Lock now". Recorded without patient data."""
+        now = time.time()
+        require_security_event(request, "SignOut", "Success", user=request.user, object_type="SessionLock")
+        request.session[SESSION_LOCKED_AT] = now
+        destination = self._safe_next(request)
+        return redirect(f"{request.path}?{urlencode({'next': destination})}")
 
     @sensitive_variables()
     def post(self, request):
         if not request.user.is_authenticated:
             return redirect("account_login")
+
+        if request.POST.get("action") == "lock":
+            if request.session.get(SESSION_LOCKED_AT):
+                return redirect(f"{request.path}?{urlencode({'next': self._safe_next(request)})}")
+            return self._lock(request)
 
         destination = self._safe_next(request)
         try:
@@ -150,13 +180,11 @@ class SessionLockView(View):
                 request, username=request.user.username, password=request.POST.get("password", ""),
             )
         except ValidationError:
-            return render(request, self.template_name, {
-                "next": destination, "error": "Too many attempts. Try again later.",
-            }, status=429)
+            return render(request, self.template_name, self._context(
+                request, error="Too many attempts. Try again later.",
+            ), status=429)
         if user is None or not user.is_active or user.pk != request.user.pk:
-            return render(request, self.template_name, {
-                "next": destination, "error": "Incorrect password.",
-            })
+            return render(request, self.template_name, self._context(request, error="Incorrect password."))
 
         now = time.time()
         if now - request.session[SESSION_STARTED_AT] >= settings.STAFF_SESSION_MAX_SECONDS:
@@ -165,4 +193,18 @@ class SessionLockView(View):
         require_security_event(request, "SignIn", "Success", user=user, object_type="SessionUnlock")
         request.session.cycle_key()
         request.session[SESSION_LAST_ACTIVE] = now
+        request.session.pop(SESSION_LOCKED_AT, None)
         return redirect(destination)
+
+
+@never_cache
+@require_POST
+def session_keepalive(request):
+    """"Stay signed in" on the idle warning (spec 08 §9.1). The middleware has already recorded the activity.
+
+    Only that button calls this; ordinary page scripts never do, so a forgotten open tab still locks.
+    A locked or signed-out session never reaches here: the middleware redirects it first.
+    """
+    if not request.user.is_authenticated:
+        return HttpResponse(status=401)
+    return HttpResponse(status=204)

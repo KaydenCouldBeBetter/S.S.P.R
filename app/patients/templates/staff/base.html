@@ -23,6 +23,7 @@
         {% block messages %}{% include "staff/_messages.html" %}{% endblock %}
         {% block content %}{% endblock %}
     </main>
+    {% block idle_warning %}{% if request.user.is_authenticated %}{% include "staff/_idle_warning.html" %}{% endif %}{% endblock %}
     {% block body_end %}{% endblock %}
 </body>
 </html>

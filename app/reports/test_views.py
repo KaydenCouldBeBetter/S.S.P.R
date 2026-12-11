@@ -72,7 +72,9 @@ class ReportViewTests(SimpleTestCase):
     def test_roles_without_reports_are_refused_and_audited(self):
         self.actor.role_code = Role.FRONT_DESK
         response = self.client.get(self.index)
-        self.assertEqual((response.status_code, response["Content-Type"]), (403, "text/plain"))
+        # A signed-in refusal is the shell's Access denied page (spec 08 §9.7), still uncached.
+        self.assertContains(response, "You don't have access to this page", status_code=403)
+        self.assertIn("no-store", response["Cache-Control"])
         self.deny.assert_called_once_with(self.actor, "Reports", "127.0.0.1")
 
     def test_wrong_role_is_audited_with_the_report_code_before_any_run(self):
@@ -84,8 +86,7 @@ class ReportViewTests(SimpleTestCase):
                 self.deny.reset_mock()
                 self.actor.role_code = role
                 response = self.client.post(url, {"action": "run"})
-                self.assertEqual(response.status_code, 403)
-                self.assertEqual(response.content, b"You do not have access to this report.")
+                self.assertContains(response, "You do not have access to this report.", status_code=403)
                 self.deny.assert_called_once_with(self.actor, code, "127.0.0.1")
         self.billing.assert_not_called()
         self.events.assert_not_called()
@@ -142,13 +143,16 @@ class ReportViewTests(SimpleTestCase):
         self.assertEqual(response.status_code, 400)
         self.billing.assert_not_called()
 
-    def test_service_failures_are_plain_text(self):
+    def test_service_failures_show_no_diagnostic(self):
         for error, status in ((service.ReportDenied, 403), (service.ReportInvalid, 400),
                               (service.ReportUnavailable, 503)):
             with self.subTest(error=error):
                 self.billing.side_effect = error("Hidden diagnostic")
                 response = self.client.post(self.billing_url, {})
-                self.assertEqual((response.status_code, response["Content-Type"]), (status, "text/plain"))
+                self.assertEqual(response.status_code, status)
+                # 403 becomes the Access denied page; the others stay plain text. Neither shows the detail.
+                expected = "text/html" if status == 403 else "text/plain"
+                self.assertTrue(response["Content-Type"].startswith(expected))
                 self.assertNotIn(b"Hidden", response.content)
 
     def test_security_events_hide_patient_details_for_the_system_admin(self):
@@ -185,8 +189,7 @@ class ReportViewTests(SimpleTestCase):
                 self.deny.reset_mock()
                 self.actor.role_code = Role.NURSE
                 response = getattr(strict, method)(self.billing_url, data)
-                self.assertEqual((response.status_code, response.content),
-                                 (403, b"You do not have access to this report."))
+                self.assertContains(response, "You do not have access to this report.", status_code=403)
                 self.deny.assert_called_once_with(self.actor, "RPT-3", "127.0.0.1")
         self.deny.reset_mock()
         self.actor.role_code = Role.FRONT_DESK

@@ -1,111 +1,130 @@
 {% extends "staff/base.html" %}
-{% load static %}
+{% load static sspr_ui %}
+{% comment %}
+Read-only emergency chart (spec 08 §9.2, screen 10c). The emergency bar sits above the patient banner and
+can't be dismissed. No chart tabs and no edit actions: summary cards first, then the full record below.
+{% endcomment %}
 {% block title %}Emergency chart{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'patients/break_glass.css' %}">{% endblock %}
 {% block banner %}
-    <div class="emergency-banner" role="note">
-        <strong>EMERGENCY ACCESS</strong>
-        <span>Recorded under your name and reported to the Practice Manager.</span>
-        <form method="post" action="{% url 'patients:break_glass_end' handle %}">
-            {% csrf_token %}
-            <button type="submit">End emergency access</button>
-        </form>
-    </div>
-    <section class="patient-banner" aria-label="Selected patient">
-        <h1>{{ patient.LastName|upper }}, {{ patient.FirstName }} {{ patient.MiddleName|default_if_none:"" }}</h1>
-        <span>DOB {{ patient.DateOfBirth|date:"m/d/Y" }} ({{ age }} y)</span>
-        <span>Sex {{ patient.SexAtBirth }}</span>
-        <span>MRN {{ patient.MRN }}</span>
-        {% if patient.Phone %}<span>Phone {{ patient.Phone }}</span>{% endif %}
-    </section>
+    {% include "patients/break_glass/_emergency_bar.html" %}
+    {% include "patients/chart/_patient_banner.html" %}
 {% endblock %}
 {% block content %}
-        <section aria-labelledby="allergies">
-            <h2 id="allergies">Allergies</h2>
-            <ul>
-                {% for item in allergies %}
-                    <li><strong>{{ item.Allergen }}</strong> ({{ item.AllergenType }}){% if item.Reaction %}, {{ item.Reaction }}{% endif %}{% if item.Severity %}, {{ item.Severity|lower }}{% endif %}</li>
-                {% empty %}
-                    <li>None recorded.</li>
-                {% endfor %}
-            </ul>
-        </section>
-        <section aria-labelledby="medications">
-            <h2 id="medications">Current medications</h2>
-            <ul>
-                {% for item in medications %}
-                    <li>{{ item.DrugName }} {{ item.DoseAmount|floatformat:"-4" }} {{ item.DoseUnit }} {{ item.Route }}, {{ item.Frequency }}{% if item.StartDate %} · since {{ item.StartDate|date:"m/d/Y" }}{% endif %}</li>
-                {% empty %}
-                    <li>None recorded.</li>
-                {% endfor %}
-            </ul>
-        </section>
-        <section aria-labelledby="problems">
-            <h2 id="problems">Active problems</h2>
-            <ul>
-                {% for item in problems %}
-                    <li>{{ item.DiagnosisCode }} {{ item.Description }}{% if item.OnsetDate %} · onset {{ item.OnsetDate|date:"m/d/Y" }}{% endif %}{% if item.Comment %} · {{ item.Comment }}{% endif %}</li>
-                {% empty %}
-                    <li>None recorded.</li>
-                {% endfor %}
-            </ul>
-        </section>
-        <section aria-labelledby="vitals">
-            <h2 id="vitals">Vitals</h2>
-            {% if vitals %}
-                <div class="table-scroll"><table class="stack"><caption class="visually-hidden">Vitals</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">Taken (UTC)</th><th scope="col">BP mmHg</th><th scope="col">Pulse</th>
-                            <th scope="col">Temp °F</th><th scope="col">Weight lb</th><th scope="col">Height in</th><th scope="col">SpO₂ %</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in vitals %}
-                            <tr>
-                                <td data-label="Taken (UTC)">{{ item.TakenAt|date:"m/d/Y H:i" }}</td>
-                                <td data-label="BP mmHg">{% if item.SystolicMmHg is not None %}{{ item.SystolicMmHg }}/{{ item.DiastolicMmHg }}{% else %}—{% endif %}</td>
-                                <td data-label="Pulse">{{ item.PulseBpm|default_if_none:"—" }}</td>
-                                <td data-label="Temp °F">{{ item.TempF|default_if_none:"—" }}</td>
-                                <td data-label="Weight lb">{{ item.WeightLb|default_if_none:"—" }}</td>
-                                <td data-label="Height in">{{ item.HeightIn|default_if_none:"—" }}</td>
-                                <td data-label="SpO₂ %">{{ item.SpO2Pct|default_if_none:"—" }}</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table></div>
-            {% else %}
-                <p>None recorded.</p>
-            {% endif %}
-        </section>
-        <section aria-labelledby="visits">
-            <h2 id="visits">Visits</h2>
-            {% for visit in notes_by_encounter %}
-                <article class="visit">
-                    <h3>{{ visit.CheckInAt|date:"m/d/Y H:i" }} UTC · {{ visit.Status }}{% if visit.SignedAt %} · signed {{ visit.SignedAt|date:"m/d/Y" }}{% endif %}</h3>
-                    {% if visit.NoteText %}<p><strong>Note:</strong> {{ visit.NoteText|linebreaksbr }}</p>{% endif %}
-                    {% if visit.Assessment %}<p><strong>Assessment:</strong> {{ visit.Assessment|linebreaksbr }}</p>{% endif %}
-                    {% if visit.PlanText %}<p><strong>Plan:</strong> {{ visit.PlanText|linebreaksbr }}</p>{% endif %}
-                    {% if visit.diagnoses %}
-                        <p><strong>Diagnoses:</strong>
-                            {% for item in visit.diagnoses %}{{ item.DiagnosisCode }} {{ item.Description }}{% if not forloop.last %} · {% endif %}{% endfor %}
-                        </p>
-                    {% endif %}
-                    {% for item in visit.addenda %}
-                        <p><strong>Addendum · {{ item.CreatedAtUtc|date:"m/d/Y H:i" }} UTC:</strong> {{ item.AddendumText|linebreaksbr }}</p>
-                    {% endfor %}
-                </article>
-            {% empty %}
-                <p>No visits recorded.</p>
+<div class="emergency-summary">
+    <section class="card" aria-labelledby="allergies">
+        <div class="section-header"><svg aria-hidden="true"><use href="#i-allergy"/></svg><h2 id="allergies">Allergies</h2></div>
+        {% if allergies %}
+        <ul class="list-items">
+            {% for item in allergies %}
+                <li><span class="primary">{{ item.Allergen }}{% if item.Severity %} {% if item.Severity == "Severe" %}{% badge "critical" item.Severity %}{% else %}{% badge "warning" item.Severity %}{% endif %}{% endif %}</span>
+                    <span class="secondary">{{ item.AllergenType }}{% if item.Reaction %} · {{ item.Reaction }}{% endif %}</span></li>
             {% endfor %}
-        </section>
-        <section aria-labelledby="amendments">
-            <h2 id="amendments">Amendment requests</h2>
-            {% for item in amendments %}
-                <p>{{ item.RequestedOn|date:"m/d/Y" }} · {{ item.RequestedBy }} · {{ item.TargetDescription }}: {{ item.AmendmentText }}
-                    <br><strong>{{ item.Decision }}</strong>{% if item.DenialReason %} · {{ item.DenialReason }}{% endif %}</p>
-            {% empty %}
-                <p>None recorded.</p>
+        </ul>
+        {% else %}
+        <p class="muted">No allergies recorded</p>
+        {% endif %}
+    </section>
+    <section class="card" aria-labelledby="medications">
+        <div class="section-header"><svg aria-hidden="true"><use href="#i-pill"/></svg><h2 id="medications">Current medications</h2></div>
+        {% if medications %}
+        <ul class="list-items">
+            {% for item in medications %}
+                <li><span class="primary">{{ item.DrugName }} {{ item.DoseAmount|floatformat:"-4" }} {{ item.DoseUnit }}</span>
+                    <span class="secondary">{{ item.Route }}, {{ item.Frequency }}{% if item.StartDate %} · since {{ item.StartDate|date:"M j, Y" }}{% endif %}</span></li>
             {% endfor %}
-        </section>
+        </ul>
+        {% else %}
+        <p class="muted">No current medications recorded</p>
+        {% endif %}
+    </section>
+    <section class="card" aria-labelledby="problems">
+        <div class="section-header"><svg aria-hidden="true"><use href="#i-list"/></svg><h2 id="problems">Active problems</h2></div>
+        {% if problems %}
+        <ul class="list-items">
+            {% for item in problems %}
+                <li><span class="primary">{{ item.Description }}</span>
+                    <span class="secondary">{{ item.DiagnosisCode }}{% if item.OnsetDate %} · onset {{ item.OnsetDate|date:"M j, Y" }}{% endif %}{% if item.Comment %} · {{ item.Comment }}{% endif %}</span></li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">No active problems recorded</p>
+        {% endif %}
+    </section>
+    <section class="card" aria-labelledby="latest-vitals">
+        <div class="section-header"><svg aria-hidden="true"><use href="#i-vitals"/></svg><h2 id="latest-vitals">Latest vitals</h2>
+            {% if latest_vitals %}<span class="meta">{% local_time latest_vitals.TakenAt %}, {{ latest_vitals.TakenAt|date:"M j, Y" }}</span>{% endif %}</div>
+        {% if latest_vitals %}
+            <ul class="vital-tiles">
+                <li class="vital-tile"><span class="label">Blood pressure</span><span class="reading"><span class="value">{% if latest_vitals.SystolicMmHg is not None %}{{ latest_vitals.SystolicMmHg }}/{{ latest_vitals.DiastolicMmHg }}{% else %}—{% endif %}</span><span class="unit">mmHg</span></span></li>
+                <li class="vital-tile"><span class="label">Pulse</span><span class="reading"><span class="value">{{ latest_vitals.PulseBpm|default_if_none:"—" }}</span><span class="unit">bpm</span></span></li>
+                <li class="vital-tile"><span class="label">Temperature</span><span class="reading"><span class="value">{{ latest_vitals.TempF|default_if_none:"—" }}</span><span class="unit">°F</span></span></li>
+                <li class="vital-tile"><span class="label">SpO₂</span><span class="reading"><span class="value">{{ latest_vitals.SpO2Pct|default_if_none:"—" }}</span><span class="unit">%</span></span></li>
+                <li class="vital-tile"><span class="label">Weight</span><span class="reading"><span class="value">{{ latest_vitals.WeightLb|default_if_none:"—" }}</span><span class="unit">lb</span></span></li>
+                <li class="vital-tile"><span class="label">Height</span><span class="reading"><span class="value">{{ latest_vitals.HeightIn|default_if_none:"—" }}</span><span class="unit">in</span></span></li>
+            </ul>
+        {% else %}
+            <p class="muted">No vitals recorded</p>
+        {% endif %}
+    </section>
+    <section class="card emergency-note" aria-labelledby="last-note">
+        <div class="section-header"><svg aria-hidden="true"><use href="#i-note"/></svg><h2 id="last-note">Last signed note</h2>
+            {% if last_signed %}<span class="meta">Signed {{ last_signed.SignedAt|date:"M j, Y" }}</span>{% endif %}</div>
+        {% if last_signed %}
+            {% include "patients/break_glass/_visit_body.html" with visit=last_signed %}
+        {% else %}
+            <p class="muted">No signed notes</p>
+        {% endif %}
+    </section>
+</div>
+
+<h2 class="record-heading">Full record</h2>
+<section aria-labelledby="vitals">
+    <h3 id="vitals">All vitals</h3>
+    {% if vitals %}
+        <div class="table-scroll"><table class="stack"><caption class="visually-hidden">All vitals, newest first</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Taken (UTC)</th><th scope="col">BP mmHg</th><th scope="col">Pulse</th>
+                    <th scope="col">Temp °F</th><th scope="col">Weight lb</th><th scope="col">Height in</th><th scope="col">SpO₂ %</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in vitals %}
+                    <tr>
+                        <td data-label="Taken (UTC)">{{ item.TakenAt|date:"M j, Y H:i" }}</td>
+                        <td data-label="BP mmHg">{% if item.SystolicMmHg is not None %}{{ item.SystolicMmHg }}/{{ item.DiastolicMmHg }}{% else %}—{% endif %}</td>
+                        <td data-label="Pulse">{{ item.PulseBpm|default_if_none:"—" }}</td>
+                        <td data-label="Temp °F">{{ item.TempF|default_if_none:"—" }}</td>
+                        <td data-label="Weight lb">{{ item.WeightLb|default_if_none:"—" }}</td>
+                        <td data-label="Height in">{{ item.HeightIn|default_if_none:"—" }}</td>
+                        <td data-label="SpO₂ %">{{ item.SpO2Pct|default_if_none:"—" }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table></div>
+    {% else %}
+        <p class="muted">No vitals recorded</p>
+    {% endif %}
+</section>
+<section aria-labelledby="visits">
+    <h3 id="visits">All visits</h3>
+    {% for visit in notes_by_encounter %}
+        <article class="visit">
+            <h4>{{ visit.CheckInAt|date:"M j, Y H:i" }} UTC · {{ visit.Status }}{% if visit.SignedAt %} · signed {{ visit.SignedAt|date:"M j, Y" }}{% endif %}</h4>
+            {% include "patients/break_glass/_visit_body.html" %}
+        </article>
+    {% empty %}
+        <p class="muted">No visits recorded</p>
+    {% endfor %}
+</section>
+<section aria-labelledby="amendments">
+    <h3 id="amendments">Amendment requests</h3>
+    {% for item in amendments %}
+        <p>{{ item.RequestedOn|date:"M j, Y" }} · {{ item.RequestedBy }} · {{ item.TargetDescription }}: {{ item.AmendmentText }}
+            <br><strong>{{ item.Decision }}</strong>{% if item.DenialReason %} · {{ item.DenialReason }}{% endif %}</p>
+    {% empty %}
+        <p class="muted">No amendment requests</p>
+    {% endfor %}
+</section>
 {% endblock %}

@@ -1,7 +1,10 @@
 """Template tags for the S.S.P.R design system components (spec 08 §4)."""
 
+from datetime import datetime, timezone as dt_timezone
+
 from django import template
 from django.forms import BaseForm
+from django.utils import timezone
 from django.utils.html import format_html
 
 register = template.Library()
@@ -40,3 +43,35 @@ def error_summary(context):
             for error in field.errors:
                 items.append({"label": field.label, "text": error, "href": f"#{field.id_for_label}" if field.auto_id else ""})
     return {"items": items}
+
+
+@register.simple_tag
+def local_time(moment):
+    """A time shown in the workstation's local time (shell.js), with a UTC fallback without JS.
+
+    The practice time zone is only readable through an audited procedure, so the server renders UTC and
+    labels it; shell.js rewrites the text to the browser's clock ("1:40 PM"). Takes an aware datetime or
+    a Unix timestamp. Never used for patient dates of birth or other PHI-bearing values.
+    """
+    if moment is None or moment == "":
+        return ""
+    if isinstance(moment, (int, float)):
+        moment = datetime.fromtimestamp(moment, tz=dt_timezone.utc)
+    elif timezone.is_naive(moment):
+        moment = timezone.make_aware(moment, dt_timezone.utc)
+    moment = moment.astimezone(dt_timezone.utc)
+    return format_html(
+        '<time datetime="{}" data-local-time="{}">{} UTC</time>',
+        moment.isoformat(timespec="seconds"), int(moment.timestamp()), moment.strftime("%H:%M"),
+    )
+
+
+@register.filter
+def hours_minutes(minutes):
+    """120 -> "2 h 0 min"; 52 -> "52 min". Used for time left, never for clinical durations."""
+    try:
+        minutes = max(0, int(minutes))
+    except (TypeError, ValueError):
+        return ""
+    hours, rest = divmod(minutes, 60)
+    return f"{hours} h {rest} min" if hours else f"{rest} min"

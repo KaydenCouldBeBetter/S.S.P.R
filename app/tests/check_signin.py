@@ -136,7 +136,7 @@ session.save()
 response = client.get(reverse("mfa_index"))
 report(response.status_code == 302 and response.url.startswith(reverse("session_lock") + "?"),
        "an idle session returns the Wave A lock screen")
-report(b"Your session is locked" in client.get(response.url).content, "lock screen renders for the verified session")
+report(b"Screen locked" in client.get(response.url).content, "lock screen renders for the verified session")
 response = client.post(reverse("session_lock"), {"password": password, "next": reverse("mfa_index")})
 report(response.status_code == 302 and response.url == reverse("mfa_index") and signed_in(client),
        "password unlocks a verified session and returns to the previous page")

@@ -1,0 +1,16 @@
+{% load sspr_ui %}
+{% comment %}
+Emergency bar (spec 08 §9.2, screen 10c). Above the patient banner on every emergency page; it can't be
+dismissed. No patient data. The time left is computed at render; shell.js counts it down each minute.
+{% endcomment %}
+<div class="emergency-banner" role="region" aria-label="Emergency access">
+    <svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>
+    <div class="emergency-text">
+        <p><strong>Emergency access active</strong>{% if timing %} · ends {% local_time timing.ends %} (<span data-countdown-until="{{ timing.ends|floatformat:0 }}">{{ timing.minutes_left|hours_minutes }}</span> left){% endif %}</p>
+        <p>{% if timing %}Started {% local_time timing.started %} with a recorded reason.{% else %}Started with a recorded reason.{% endif %} Everything you open is recorded in the audit log.</p>
+    </div>
+    <form method="post" action="{% url 'patients:break_glass_end' handle %}">
+        {% csrf_token %}
+        <button type="submit" class="secondary">End emergency access</button>
+    </form>
+</div>

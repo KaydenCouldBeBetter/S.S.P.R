@@ -1,0 +1,22 @@
+{% extends "staff/base.html" %}
+{% comment %}
+Access denied inside the shell (spec 08 §9.7, screen 10e). Never echoes the URL, the patient or the
+record that was asked for. `reason` is the refusing view's own fixed sentence.
+{% endcomment %}
+{% block title %}Access denied{% endblock %}
+{% block main_attrs %} class="brand-page"{% endblock %}
+{% block error_summary %}{% endblock %}
+{% block messages %}{% endblock %}
+{% block content %}
+<div class="brand-card brand-card-wide">
+    <h1 class="card-heading"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>You don't have access to this page</h1>
+    <p>{% if reason %}{{ reason }} {% endif %}{% if request.user.is_authenticated %}Your role is {{ request.user.get_role_code_display }}.{% endif %}</p>
+    <p>If you think you need access, ask your Practice Manager.</p>
+    <div class="card-actions">
+        {% if home %}<a class="btn" href="{{ home }}">{{ home_label }}</a>{% endif %}
+        {% if offer_emergency %}<a class="btn secondary" href="{% url 'patients:break_glass' %}">Use emergency access</a>{% endif %}
+        <a class="btn secondary" href="{% url 'help' %}">Get help</a>
+    </div>
+    <p class="muted">Error reference: {{ reference }} (no patient details)</p>
+</div>
+{% endblock %}

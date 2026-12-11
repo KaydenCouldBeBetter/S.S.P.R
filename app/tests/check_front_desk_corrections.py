@@ -79,7 +79,8 @@ for url, data, operation in (
     (cancel, cancellation, "FrontDesk_CancelCheckIn"),
 ):
     response = browser_post(denied_client, url, **data)
-    check(response.status_code == 403 and response["Content-Type"].startswith("text/plain")
+    # Signed in, so the refusal is the shell's Access denied page (spec 08 §9.7).
+    check(response.status_code == 403 and b"have access to this page" in response.content
           and name.encode() not in response.content and "no-store" in response["Cache-Control"],
           f"Billing receives a private refusal for {operation}")
     check([row for row in events(billing) if row[2] == operation]
