@@ -104,7 +104,7 @@ FROM #matrix AS m JOIN #principals AS p ON p.Position <= 7 AND SUBSTRING(m.Allow
 INSERT #expected VALUES
     (N'web_app', N'audit.usp_LogSecurityEvent', N'EXECUTE', N'GRANT'),
     (N'web_app', N'web.StaffUser',              N'DELETE',  N'DENY'),
-    (N'web_app', N'web.StaffUser',              N'UPDATE',  N'DENY'),
+    (N'web_app', N'web.StaffUser(RoleCode)',    N'UPDATE',  N'DENY'),
     (N'web_app', N'SCHEMA web',                 N'SELECT',  N'GRANT'),
     (N'web_app', N'SCHEMA web',                 N'INSERT',  N'GRANT'),
     (N'web_app', N'SCHEMA web',                 N'UPDATE',  N'GRANT'),
@@ -113,6 +113,7 @@ INSERT #expected VALUES
 SELECT USER_NAME(d.grantee_principal_id) COLLATE DATABASE_DEFAULT AS Grantee,
        CAST(CASE d.class
                 WHEN 1 THEN OBJECT_SCHEMA_NAME(d.major_id) + N'.' + OBJECT_NAME(d.major_id)
+                            + CASE WHEN d.minor_id > 0 THEN N'(' + COL_NAME(d.major_id, d.minor_id) + N')' ELSE N'' END
                 WHEN 3 THEN N'SCHEMA ' + SCHEMA_NAME(d.major_id)
                 ELSE d.class_desc
             END AS nvarchar(260)) COLLATE DATABASE_DEFAULT AS Securable,
