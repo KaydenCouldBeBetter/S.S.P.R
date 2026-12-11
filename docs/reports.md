@@ -64,7 +64,7 @@ System Admin result that contains any patient value. The System Admin reaches th
 
 For a Provider or Nurse, a patient name submits the chart's existing `open_chart` form. The chart
 opens behind its opaque session handle and writes its own view event. Billing sees RPT-4 names as
-plain text. A Provider's RPT-4 starts filtered to their own visits. **Print this list** opens the
+plain text. A Provider's RPT-4 starts filtered to their own visits. **Print report** opens the
 browser's print dialog; the print stylesheet hides the navigation and filters and adds the report
 name, run time and user.
 

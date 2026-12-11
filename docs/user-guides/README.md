@@ -12,8 +12,10 @@ recovery codes somewhere safe. Finish this in one sitting: the temporary passwor
 
 **Every sign-in.** Username, password, then the code from the app.
 
-**Locked screen.** After 15 minutes idle the page says **Your session is locked**. Enter your password and
-select **Continue**. Anything you had typed but not saved is lost. After 12 hours you sign in again fully.
+**Locked screen.** A minute before 15 idle minutes, **Are you still there?** appears; select **Stay signed in**
+to keep working. Typing alone doesn't count as activity. **Lock** in the top bar locks at once. On
+**Screen locked**, enter your password and select **Unlock**. Anything you had typed but not saved is lost.
+After 12 hours you sign in again fully.
 
 **Locked account.** Five wrong passwords in 15 minutes lock the account for 15 minutes. The System Admin
 can unlock it sooner.
@@ -21,4 +23,4 @@ can unlock it sooner.
 **Forgotten password.** There is no reset page yet. Ask the System Admin.
 
 **Rules.** Never share an account. Open only the records your work needs: every view is recorded with your
-name. Sign out when you leave the workstation.
+name. Select **Lock** or **Sign out** when you leave the workstation.

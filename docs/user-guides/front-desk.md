@@ -14,7 +14,7 @@ verified distinct patient) and select **Register separate patient**.
 
 1. Correct the contact details and select **Save contact**.
 2. Open a policy and select **Save policy**, or use **Add insurance**.
-3. Under **Check in**, choose the provider and select **Check in patient**.
+3. Under **Confirm identity**, choose the provider and select **Check in**.
 
 A patient can have one open visit per day.
 

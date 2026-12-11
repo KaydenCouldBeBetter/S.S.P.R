@@ -92,8 +92,8 @@ a warning staff already reviewed. Only a digest is stored.
 1. As a Medical Assistant, open a checked-in synthetic patient from Patient
    search and select the encounter. Enter BP 150/110 and choose Currently
    pregnant. **Save vitals** shows a red severe-range alert. Choose
-   **Change values** and verify the inputs are still present.
-2. Submit the same values again and choose **Confirm and save**. History
+   **Go back and edit** and verify the inputs are still present.
+2. Submit the same values again and choose **Save vitals** on **Check before saving**. History
    shows exactly one active reading. Mark that reading in error with a
    synthetic reason. History retains it with the new status. Expect one
    create and one update in the ledger, plus the audited reads.

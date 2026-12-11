@@ -1,11 +1,11 @@
 # Provider guide
 
-Sign-in and locking: [for everyone](README.md). You start on **Patient search**. **Today** can show all
-providers or **My patients**.
+Sign-in and locking: [for everyone](README.md). You start on **Patient search**. **Today** shows **All
+providers** or **My visits**.
 
-**Chart.** Select the patient's name for **Summary**, the lists, **Vitals** and **Visits**.
+**Chart.** Select **Open chart** for **Summary**, the lists, **Vitals** and **Visits**.
 
-**Medications and allergies.** Add or **Change** with a reason; **History** shows every dose.
+**Medications and allergies.** Add, or **Change dose or status** (allergies: **Change**) with a reason; **History** shows every dose.
 
 **Problems.** Search for a diagnosis code, **Add problem** with an onset date, and later **Resolve** it.
 
@@ -24,5 +24,5 @@ a reason of at least 10 characters.
 **Patient-requested amendments.** On the visit or chart, select **Record amendment**, enter who asked and
 what, and your decision. A denial needs one of the listed grounds. The original text stays.
 
-**Reports.** Follow-up due, blood pressure above goal, signed visits missing codes, and the printable
-patient record. Treat anything printed as a medical record.
+**Reports.** Follow-up due, blood pressure above goal, signed visits missing codes, and **Export a patient's
+record**. Treat anything printed as a medical record.

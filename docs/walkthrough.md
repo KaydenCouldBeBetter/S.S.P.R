@@ -93,9 +93,9 @@ Forgot one: `.venv/bin/python app/manage.py changepassword <name>` (writes no au
 | C4 | Open intake in two tabs; save one, then the other | Conflict shows saved text beside your draft | |
 | C5 | Vitals: 80 / 90 | Refused: systolic must exceed diastolic | |
 | C6 | Vitals: 135 / 85, "Neither pregnant nor…" | Saves, with a Stage 1 notice | |
-| C7 | Vitals: 185 / 125, same context | Severe warning; **Change values** keeps the entries | |
-| C8 | Again, **Confirm and save** | Saved once | |
-| C9 | Vitals: 150 / 110, "Currently pregnant" | Pregnancy warning before saving (cancel afterwards with **Change values**) | |
+| C7 | Vitals: 185 / 125, same context | **Check before saving** with a severe warning; **Go back and edit** keeps the entries | |
+| C8 | Again, then **Save vitals** on the check page | Saved once | |
+| C9 | Vitals: 150 / 110, "Currently pregnant" | Pregnancy warning before saving (leave it unsaved with **Go back and edit**) | |
 | C10 | **Mark in error** on the 135 / 85 reading | Stays in history as "Entered in error" | |
 | C11 | **Medications** | No add or change buttons | |
 | C12 | **Flag a difference** on a medication | "Flag sent for review." | |
@@ -112,13 +112,13 @@ Forgot one: `.venv/bin/python app/manage.py changepassword <name>` (writes no au
 | D6 | Mark that allergy **EnteredInError** | Confirmation page; kept under inactive entries | |
 | D7 | **Mark list reviewed with patient** on both lists | Review stamp with your name | |
 | D8 | **Problems** and **Visits** | Readable; no edit, sign or add controls | |
-| D9 | **Reports**: Follow-up due, Blood pressure above goal | Rows run; a name opens the chart; **Print this list** works | |
+| D9 | **Reports**: Follow-up due, Blood pressure above goal | Rows run; a name opens the chart; **Print report** works | |
 
 ## 5. Provider (`mwhitcomb`)
 
 | ID | Do | Expect | P/F |
 |---|---|---|---|
-| E1 | **Today**, then **My patients** | All shows P1 and P2; mine shows P1 only | |
+| E1 | **Today**, then **My visits** | **All providers** shows P1 and P2; **My visits** shows P1 only | |
 | E2 | P1 **Summary** | Problems, medications, allergies, latest vitals, last signed visit | |
 | E3 | **Problems**: search `I10`, add with onset date, then **Resolve** | Moves to history with both dates | |
 | E4 | **Visits** → **Open visit** (today) | Intake from C3 shown | |
@@ -201,13 +201,15 @@ DJANGO_SESSION_IDLE_SECONDS=60 DJANGO_SESSION_MAX_SECONDS=300 \
 
 | ID | Do | Expect | P/F |
 |---|---|---|---|
-| J1 | Open a chart, wait 70 seconds, reload | **Your session is locked**; no patient data | |
+| J1 | Open a chart, wait 70 seconds, reload | **Screen locked**; no patient data | |
 | J2 | Wrong password | Stays locked | |
-| J3 | Right password, **Continue** | Back on the same page, no code asked | |
-| J4 | As `tsalas`, search, wait 70 seconds, then click a patient name | Lock, then back to a usable page (see Watch for, W1) | |
+| J3 | Right password, **Unlock** | Back on the same page, no code asked |
+| J3a | **Lock** in the top bar | **Screen locked** at once | |
+| J4 | As `tsalas`, search, wait 70 seconds, then click **Open chart** | Lock, then back to a usable page (see Watch for, W1) | |
 | J5 | After 5 minutes, click anything | Full sign-in with code | |
 
-Stop this server afterwards. One real 15-minute wait on port 8000 is worth doing during a break (J6).
+Stop this server afterwards. One real 15-minute wait on port 8000 is worth doing during a break (J6): after 14 minutes,
+choose **Stay signed in** on **Are you still there?**.
 
 ## 11. Wrong role, by address
 
