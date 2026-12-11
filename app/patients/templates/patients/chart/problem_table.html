@@ -1,22 +1,23 @@
-<div class="clinical-table"><table aria-label="{% if historical %}Problem history{% else %}Active problems{% endif %}">
-    <thead><tr><th>Problem</th><th>Code</th><th>Since</th><th>Comment</th>
-        {% if historical %}<th>Status</th><th>Resolved on</th><th>Last change (UTC)</th>
-        {% elif can_write %}<th>Actions</th>{% endif %}
+<div class="clinical-table"><table class="stack">
+    <caption class="visually-hidden">{% if historical %}Problem history{% else %}Active problems{% endif %}</caption>
+    <thead><tr><th scope="col">Problem</th><th scope="col">Code</th><th scope="col">Since</th><th scope="col">Comment</th>
+        {% if historical %}<th scope="col">Status</th><th scope="col">Resolved on</th><th scope="col">Last change (UTC)</th>
+        {% elif can_write %}<th scope="col">Actions</th>{% endif %}
     </tr></thead>
     <tbody>{% for row in rows %}
         <tr>
-            <th scope="row">{{ row.Description }}</th><td>{{ row.DiagnosisCode }}</td>
-            <td>{{ row.OnsetDate|date:"m/d/Y"|default:"—" }}</td><td>{{ row.Comment|default:"—" }}</td>
+            <th scope="row">{{ row.Description }}</th><td data-label="Code">{{ row.DiagnosisCode }}</td>
+            <td data-label="Since">{{ row.OnsetDate|date:"m/d/Y"|default:"—" }}</td><td data-label="Comment">{{ row.Comment|default:"—" }}</td>
             {% if historical %}
-                <td>{{ row.Status }}</td><td>{{ row.ResolvedDate|date:"m/d/Y"|default:"—" }}</td>
-                <td>{{ row.LastChangedAtUtc|date:"m/d/Y H:i" }} · {{ row.LastChangedBy }}
+                <td data-label="Status">{{ row.Status }}</td><td data-label="Resolved on">{{ row.ResolvedDate|date:"m/d/Y"|default:"—" }}</td>
+                <td data-label="Last change (UTC)">{{ row.LastChangedAtUtc|date:"m/d/Y H:i" }} · {{ row.LastChangedBy }}
                     {% if row.ChangeReason %}<br>{{ row.ChangeReason }}{% endif %}</td>
             {% elif can_write %}
-                <td><form method="post" class="row-actions">
+                <td class="cell-actions"><form method="post" class="row-actions">
                     {% csrf_token %}
                     <input type="hidden" name="record_id" value="{{ row.ProblemId }}">
-                    <button name="action" value="edit">Change</button>
-                    <button name="action" value="resolve">Resolve</button>
+                    <button name="action" value="edit" aria-label="Change {{ row.Description }}">Change</button>
+                    <button name="action" value="resolve" aria-label="Resolve {{ row.Description }}">Resolve</button>
                 </form></td>
             {% endif %}
         </tr>

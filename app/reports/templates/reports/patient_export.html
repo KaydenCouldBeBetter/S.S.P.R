@@ -9,14 +9,9 @@
     <div><dt>Includes</dt><dd>Demographics, problems, medications with history, allergies, visits with notes, addenda, diagnoses, vitals, amendments. Entries marked in error are included and labelled.</dd></div>
     <div><dt>Not included</dt><dd>Insurance</dd></div>
 </dl>
-{% if form.errors %}<div class="error-summary" role="alert"><h2>Check the date</h2>{{ form.request_received.errors }}</div>{% endif %}
 <form method="post" action="{{ request.path }}" autocomplete="off">
     {% csrf_token %}
-    <div class="field">
-        <label for="{{ form.request_received.id_for_label }}">{{ form.request_received.label }}</label>
-        {{ form.request_received }}
-        <p class="helptext">{{ form.request_received.help_text }}</p>
-    </div>
+    {{ form.request_received.as_field_group }}
     <div class="actions">
         <button class="button" type="submit" name="action" value="create">Create printable record</button>
         <a class="btn secondary" href="{% url 'reports:index' %}">Cancel</a>

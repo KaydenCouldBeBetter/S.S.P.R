@@ -10,16 +10,17 @@
         <div class="result-heading"><h2>{{ rows|length }} patient{{ rows|length|pluralize }} due for follow-up</h2></div>
         <p class="muted">Longest since last visit first. One row per patient and chronic problem.{% if can_open_chart %} Select a name to open the chart.{% endif %}</p>
         <div class="table">
-            <table>
+            <table class="stack">
+                <caption class="visually-hidden">Patients due for follow-up</caption>
                 <thead><tr><th scope="col">Patient</th><th scope="col">DOB (age)</th><th scope="col">Problem</th><th scope="col">Last visit</th><th scope="col">Last provider</th></tr></thead>
                 <tbody>
                 {% for row in rows %}
                     <tr>
-                        <td>{% include "reports/_patient_name.html" %}</td>
-                        <td>{{ row.DateOfBirth|date:"m/d/Y" }} ({{ row.Age }})</td>
-                        <td>{{ row.Problem }} <span class="muted">{{ row.DiagnosisCode }}</span></td>
-                        <td>{% if row.LastVisitAtUtc %}{{ row.LastVisitAtUtc|date:"m/d/Y" }} ({{ row.MonthsSince }} months){% else %}No visit on record{% endif %}</td>
-                        <td>{{ row.LastProvider|default:"—" }}</td>
+                        <td data-label="Patient">{% include "reports/_patient_name.html" %}</td>
+                        <td data-label="DOB (age)">{{ row.DateOfBirth|date:"m/d/Y" }} ({{ row.Age }})</td>
+                        <td data-label="Problem">{{ row.Problem }} <span class="muted">{{ row.DiagnosisCode }}</span></td>
+                        <td data-label="Last visit">{% if row.LastVisitAtUtc %}{{ row.LastVisitAtUtc|date:"m/d/Y" }} ({{ row.MonthsSince }} months){% else %}No visit on record{% endif %}</td>
+                        <td data-label="Last provider">{{ row.LastProvider|default:"—" }}</td>
                     </tr>
                 {% endfor %}
                 </tbody>
@@ -27,7 +28,7 @@
         </div>
         {% include "reports/_print_button.html" %}
     {% else %}
-        <div class="empty">
+        <div class="empty"><svg aria-hidden="true"><use href="#i-reports"/></svg>
             <h2>No patients are due for follow-up</h2>
             <p>Nobody with a chronic problem has gone {% if filters.months %}{{ filters.months }} months{% else %}the practice's follow-up period{% endif %} without a visit. Try a shorter period or a different problem.</p>
         </div>

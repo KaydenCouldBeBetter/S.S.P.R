@@ -1,0 +1,2 @@
+{% comment %}Django messages as notices. Message level "error" uses the Critical tone.{% endcomment %}
+{% for message in messages %}{% if message.level_tag == "error" %}{% include "staff/_notice.html" with tone="critical" text=message role="status" %}{% elif message.level_tag %}{% include "staff/_notice.html" with tone=message.level_tag text=message role="status" %}{% else %}{% include "staff/_notice.html" with tone="info" text=message role="status" %}{% endif %}{% endfor %}

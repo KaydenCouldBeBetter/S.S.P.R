@@ -11,17 +11,18 @@
     {% if rows %}
         <p class="muted">Newest first, in practice time. Emergency access shows its reason. This review is recorded too.</p>
         <div class="table">
-            <table>
+            <table class="stack">
+                <caption class="visually-hidden">Access to this patient's record</caption>
                 <thead><tr><th scope="col">Date and time</th><th scope="col">User</th><th scope="col">Role</th><th scope="col">Action</th><th scope="col">Outcome</th><th scope="col">Emergency access reason</th></tr></thead>
                 <tbody>
                 {% for row in rows %}
                     <tr>
-                        <td>{{ row.OccurredAtLocal|date:"m/d/Y g:i A" }}</td>
-                        <td>{{ row.Username|default:"Unknown" }}</td>
-                        <td>{{ row.RoleLabel|default:"—" }}</td>
-                        <td>{{ row.Action }}{% if row.ObjectType %} <span class="muted">· {{ row.ObjectType }}</span>{% endif %}</td>
-                        <td>{{ row.Outcome }}</td>
-                        <td>{{ row.BreakGlassReason|default:"—" }}</td>
+                        <td data-label="Date and time">{{ row.OccurredAtLocal|date:"m/d/Y g:i A" }}</td>
+                        <td data-label="User">{{ row.Username|default:"Unknown" }}</td>
+                        <td data-label="Role">{{ row.RoleLabel|default:"—" }}</td>
+                        <td data-label="Action">{{ row.Action }}{% if row.ObjectType %} <span class="muted">· {{ row.ObjectType }}</span>{% endif %}</td>
+                        <td data-label="Outcome">{{ row.Outcome }}</td>
+                        <td data-label="Emergency access reason">{{ row.BreakGlassReason|default:"—" }}</td>
                     </tr>
                 {% endfor %}
                 </tbody>
@@ -29,7 +30,7 @@
         </div>
         {% include "reports/_print_button.html" %}
     {% else %}
-        <div class="empty"><p>Nobody opened or changed this record in these dates. Try a wider date range.</p></div>
+        <div class="empty"><svg aria-hidden="true"><use href="#i-reports"/></svg><p>Nobody opened or changed this record in these dates. Try a wider date range.</p></div>
     {% endif %}
 {% endif %}
 {% endblock %}

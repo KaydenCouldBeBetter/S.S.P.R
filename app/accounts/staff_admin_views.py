@@ -5,6 +5,7 @@ from functools import wraps
 from allauth.mfa.models import Authenticator
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
+from django.core.paginator import Paginator
 from django.db import Error
 from django.db.models import Case, Exists, OuterRef, Q, Subquery, Value, When
 from django.http import HttpResponse
@@ -88,6 +89,9 @@ def _accounts():
     ))
 
 
+_PAGE_SIZE = 25
+
+
 @_admin_view
 @require_http_methods(["GET", "HEAD", "POST"])
 def staff_admin_accounts(request):
@@ -104,8 +108,11 @@ def staff_admin_accounts(request):
         accounts = accounts.filter(role_code=role)
     if status in _STATUS_LABELS:
         accounts = accounts.filter(account_status=status)
+    # One query as before; the page is cut from the fetched list (spec 08 §4.9). The page number comes back
+    # in the same POST as the filters, so the name filter never reaches a URL.
+    page = Paginator(list(accounts), _PAGE_SIZE).get_page(filters.get("page"))
     return render(request, "accounts/staff_list.html", {
-        "accounts": accounts, "q": query, "role": role, "status": status,
+        "accounts": page.object_list, "page": page, "q": query, "role": role, "status": status,
         "roles": Role.choices, "statuses": _STATUS_LABELS,
     })
 

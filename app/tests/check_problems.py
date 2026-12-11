@@ -65,8 +65,8 @@ for actor, client in ((nurse, nurse_client), (ma, ma_client)):
     response = client.get(read_url)
     check(
         response.status_code == 200
-        and b'aria-label="Active problems"' not in response.content
-        and b'aria-label="Problem history"' in response.content
+        and b'<caption class="visually-hidden">Active problems</caption>' not in response.content
+        and b'<caption class="visually-hidden">Problem history</caption>' in response.content
         and b"01/01/2025" in response.content and b"02/02/2025" in response.content
         and b"Synthetic resolution" in response.content and b"Find diagnosis" not in response.content,
         f"{actor.role_code} sees the resolved problem only in history and has no add control",

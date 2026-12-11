@@ -13,14 +13,14 @@
             <section class="warning" aria-labelledby="duplicate-heading">
                 <h2 id="duplicate-heading">Possible duplicate records</h2>
                 {% if matches %}
-                    <table>
+                    <table class="stack"><caption class="visually-hidden">Possible matching records</caption>
                         <thead><tr><th scope="col">Name</th><th scope="col">Date of birth</th><th scope="col">Phone</th></tr></thead>
                         <tbody>
                         {% for match in matches %}
                             <tr>
-                                <td>{{ match.first_name }} {% if match.middle_name %}{{ match.middle_name }} {% endif %}{{ match.last_name }}</td>
-                                <td>{{ match.date_of_birth|date:"Y-m-d" }}</td>
-                                <td>{{ match.phone }}</td>
+                                <td data-label="Name">{{ match.first_name }} {% if match.middle_name %}{{ match.middle_name }} {% endif %}{{ match.last_name }}</td>
+                                <td data-label="Date of birth">{{ match.date_of_birth|date:"Y-m-d" }}</td>
+                                <td data-label="Phone">{{ match.phone }}</td>
                             </tr>
                         {% endfor %}
                         </tbody>

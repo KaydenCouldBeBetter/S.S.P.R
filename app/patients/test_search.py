@@ -84,7 +84,7 @@ class PatientSearchTests(SimpleTestCase):
         self.assertEqual(rejected.status_code, 403)
         self.search.assert_not_called()
         accepted = client.post(self.url, {"last_name_prefix": "Ex", "csrfmiddlewaretoken": token})
-        self.assertContains(accepted, "No patients match your search.")
+        self.assertContains(accepted, "No patients match. Check the spelling or try date of birth alone.")
         self.search.assert_called_once_with(self.actor, last_name_prefix="Ex", date_of_birth=None, phone=None)
 
     def test_post_uses_only_cleaned_criteria_and_authenticated_actor(self):
@@ -111,9 +111,9 @@ class PatientSearchTests(SimpleTestCase):
         workspace = reverse("patients:open_front_desk")
         self.assertContains(response, f'action="{workspace}"')
         self.assertContains(response, 'name="patient_id" value="8675309"')
-        self.assertNotContains(response, "<td>8675309</td>")
-        self.assertContains(response, "<td>2001-02-03</td>")
-        self.assertContains(response, "<td>2025550101</td>")
+        self.assertNotContains(response, ">8675309</td>")
+        self.assertContains(response, "<td data-label=\"Date of birth\">2001-02-03</td>")
+        self.assertContains(response, "<td data-label=\"Phone\">2025550101</td>")
         self.assertIn("no-store", response["Cache-Control"])
         self.assertNotIn("Location", response)
 
@@ -146,7 +146,7 @@ class PatientSearchTests(SimpleTestCase):
         for submitted, cleaned in cases:
             with self.subTest(submitted=submitted):
                 response = self.client.post(self.url, submitted)
-                self.assertContains(response, "No patients match your search.")
+                self.assertContains(response, "No patients match. Check the spelling or try date of birth alone.")
                 self.search.assert_called_once_with(self.actor, **cleaned)
                 self.search.reset_mock()
 
@@ -211,7 +211,7 @@ class PatientSearchServiceIntegrationTests(SimpleTestCase):
         with patch.object(service, "connections", {"rt_frontdesk": connection}):
             response = self.client.post(self.url, {"last_name_prefix": "Ex", "date_of_birth": "2001-02-03"})
 
-        self.assertContains(response, "<td>Synthetic Example</td>")
+        self.assertContains(response, "<td data-label=\"Name\">Synthetic Example</td>")
         self.assertEqual(cursor.execute.call_args.args[1], (self.actor.pk, "Ex", birth_date, None))
 
     def test_real_service_audits_web_role_denial_without_opening_a_search_connection(self):

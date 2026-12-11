@@ -17,7 +17,8 @@
     {% if rows %}
         <p class="muted">Per patient: emergency access first, then after-hours activity, then most actions. After hours means outside office hours or on a weekend. Select a name to see every event for that patient.{% if unlinked %} Only the first {{ linked }} names link; run RPT-6 for the rest.{% endif %}</p>
         <div class="table">
-            <table>
+            <table class="stack">
+                <caption class="visually-hidden">Patients this staff member accessed</caption>
                 <thead><tr>
                     <th scope="col">Patient</th><th scope="col">DOB</th><th scope="col" class="number">Views</th><th scope="col" class="number">Changes</th>
                     <th scope="col" class="number">Denied</th><th scope="col" class="number">After hours</th><th scope="col" class="number">Emergency access</th><th scope="col">Last access</th>
@@ -25,7 +26,7 @@
                 <tbody>
                 {% for row in rows %}
                     <tr>
-                        <td>
+                        <td data-label="Patient">
                             {% if row.offer %}
                                 <form method="post" action="{% url 'reports:access_by_patient' %}">
                                     {% csrf_token %}
@@ -34,10 +35,10 @@
                                 </form>
                             {% else %}{{ row.LastName }}, {{ row.FirstName }}{% endif %}
                         </td>
-                        <td>{{ row.DateOfBirth|date:"m/d/Y" }}</td>
-                        <td class="number">{{ row.Views }}</td><td class="number">{{ row.Changes }}</td><td class="number">{{ row.Denied }}</td>
-                        <td class="number">{{ row.AfterHoursActions }}</td><td class="number">{{ row.BreakGlassUses }}</td>
-                        <td>{{ row.LastAtLocal|date:"m/d/Y g:i A" }}</td>
+                        <td data-label="DOB">{{ row.DateOfBirth|date:"m/d/Y" }}</td>
+                        <td data-label="Views" class="number">{{ row.Views }}</td><td data-label="Changes" class="number">{{ row.Changes }}</td><td data-label="Denied" class="number">{{ row.Denied }}</td>
+                        <td data-label="After hours" class="number">{{ row.AfterHoursActions }}</td><td data-label="Emergency access" class="number">{{ row.BreakGlassUses }}</td>
+                        <td data-label="Last access">{{ row.LastAtLocal|date:"m/d/Y g:i A" }}</td>
                     </tr>
                 {% endfor %}
                 </tbody>
@@ -45,7 +46,7 @@
         </div>
         {% include "reports/_print_button.html" %}
     {% else %}
-        <div class="empty"><p>This staff member opened no patient records in these dates. Try a wider date range.</p></div>
+        <div class="empty"><svg aria-hidden="true"><use href="#i-reports"/></svg><p>This staff member opened no patient records in these dates. Try a wider date range.</p></div>
     {% endif %}
 {% endif %}
 {% endblock %}

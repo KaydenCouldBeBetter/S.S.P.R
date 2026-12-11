@@ -1,29 +1,30 @@
 {% if rows %}
-<div class="clinical-table"><table>
+<div class="clinical-table"><table class="stack">
+    <caption class="visually-hidden">{% if section == "medications" %}Current medications{% else %}Allergies{% endif %}</caption>
     {% if section == "medications" %}
-        <thead><tr><th>Medication</th><th>Dose</th><th>Route</th><th>How often</th><th>Last change (UTC)</th><th>Actions</th></tr></thead>
+        <thead><tr><th scope="col">Medication</th><th scope="col">Dose</th><th scope="col">Route</th><th scope="col">How often</th><th scope="col">Last change (UTC)</th><th scope="col">Actions</th></tr></thead>
     {% else %}
-        <thead><tr><th>Allergen</th><th>Type</th><th>Reaction</th><th>Severity</th><th>Since</th><th>Status</th><th>Last change (UTC)</th>{% if can_write %}<th>Actions</th>{% endif %}</tr></thead>
+        <thead><tr><th scope="col">Allergen</th><th scope="col">Type</th><th scope="col">Reaction</th><th scope="col">Severity</th><th scope="col">Since</th><th scope="col">Status</th><th scope="col">Last change (UTC)</th>{% if can_write %}<th scope="col">Actions</th>{% endif %}</tr></thead>
     {% endif %}
     <tbody>{% for row in rows %}
         <tr>
             {% if section == "medications" %}
                 <th scope="row">{{ row.DrugName }}{% if row.Status != "Active" %}<br><small>{{ row.Status }}</small>{% endif %}</th>
-                <td>{{ row.DoseAmount }} {{ row.DoseUnit }}</td><td>{{ row.Route }}</td><td>{{ row.Frequency }}</td>
+                <td data-label="Dose">{{ row.DoseAmount }} {{ row.DoseUnit }}</td><td data-label="Route">{{ row.Route }}</td><td data-label="How often">{{ row.Frequency }}</td>
             {% else %}
-                <th scope="row">{{ row.Allergen }}</th><td>{{ row.AllergenType }}</td><td>{{ row.Reaction }}</td>
-                <td>{{ row.Severity }}</td><td>{{ row.OnsetDate|date:"m/d/Y"|default:"—" }}</td><td>{{ row.Status }}</td>
+                <th scope="row">{{ row.Allergen }}</th><td data-label="Type">{{ row.AllergenType }}</td><td data-label="Reaction">{{ row.Reaction }}</td>
+                <td data-label="Severity">{{ row.Severity }}</td><td data-label="Since">{{ row.OnsetDate|date:"m/d/Y"|default:"—" }}</td><td data-label="Status">{{ row.Status }}</td>
             {% endif %}
-            <td>{{ row.LastChangedAtUtc|date:"m/d/Y H:i" }} · {{ row.LastChangedBy }}
+            <td data-label="Last change (UTC)">{{ row.LastChangedAtUtc|date:"m/d/Y H:i" }} · {{ row.LastChangedBy }}
                 {% if row.ChangeReason %}<br>{{ row.ChangeReason }}{% endif %}</td>
             {% if can_write or section == "medications" %}
-                <td><form method="post" class="row-actions">
+                <td class="cell-actions"><form method="post" class="row-actions">
                     {% csrf_token %}
                     <input type="hidden" name="record_id" value="{{ row.RecordId }}">
                     {% if can_write and row.Status != "EnteredInError" %}
-                        <button name="action" value="edit">{% if section == "medications" %}Change dose or status{% else %}Change{% endif %}</button>
+                        <button name="action" value="edit" aria-label="{% if section == "medications" %}Change dose or status of {{ row.DrugName }}{% else %}Change {{ row.Allergen }} allergy{% endif %}">{% if section == "medications" %}Change dose or status{% else %}Change{% endif %}</button>
                     {% endif %}
-                    {% if section == "medications" %}<button name="action" value="history">History</button>{% endif %}
+                    {% if section == "medications" %}<button name="action" value="history" aria-label="History of {{ row.DrugName }}">History</button>{% endif %}
                 </form></td>
             {% endif %}
         </tr>

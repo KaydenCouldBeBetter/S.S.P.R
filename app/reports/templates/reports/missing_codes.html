@@ -10,14 +10,15 @@
         <div class="result-heading"><h2>{{ rows|length }} signed visit{{ rows|length|pluralize }} {{ rows|length|pluralize:"has,have" }} no diagnosis code</h2></div>
         <p class="muted">Oldest first. Blank dates mean the last 30 days.{% if can_open_chart %} Select a name to open the chart.{% endif %}</p>
         <div class="table">
-            <table>
+            <table class="stack">
+                <caption class="visually-hidden">Signed visits missing codes</caption>
                 <thead><tr><th scope="col">Patient</th><th scope="col">Visit date</th><th scope="col">Provider</th></tr></thead>
                 <tbody>
                 {% for row in rows %}
                     <tr>
-                        <td>{% include "reports/_patient_name.html" %}</td>
-                        <td>{{ row.VisitDate|date:"m/d/Y" }}</td>
-                        <td>{{ row.Provider }}</td>
+                        <td data-label="Patient">{% include "reports/_patient_name.html" %}</td>
+                        <td data-label="Visit date">{{ row.VisitDate|date:"m/d/Y" }}</td>
+                        <td data-label="Provider">{{ row.Provider }}</td>
                     </tr>
                 {% endfor %}
                 </tbody>
@@ -25,7 +26,7 @@
         </div>
         {% include "reports/_print_button.html" %}
     {% else %}
-        <div class="empty">
+        <div class="empty"><svg aria-hidden="true"><use href="#i-reports"/></svg>
             <h2>No signed visits are missing codes</h2>
             <p>Every signed visit in these dates has a diagnosis code. Try a wider date range or All providers.</p>
         </div>

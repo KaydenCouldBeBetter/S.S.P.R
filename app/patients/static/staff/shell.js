@@ -13,3 +13,10 @@
         input.focus();
     });
 })();
+
+// Error summary (spec 08 §4.6): when a form comes back with errors, move focus to the summary so
+// screen reader and keyboard users start there. Without JS it is still the first thing in <main>.
+(function () {
+    var summary = document.getElementById("error-summary");
+    if (summary) summary.focus();
+})();

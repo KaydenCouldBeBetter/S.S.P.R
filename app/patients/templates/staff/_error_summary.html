@@ -1,0 +1,11 @@
+{% if items %}
+<div class="error-summary" id="error-summary" tabindex="-1">
+    <svg aria-hidden="true"><use href="#i-alert"/></svg>
+    <h2 id="error-summary-title">{{ items|length }} value{{ items|length|pluralize }} need{{ items|length|pluralize:"s," }} fixing before you can continue:</h2>
+    <ul>
+        {% for item in items %}
+            <li>{% if item.href %}<a href="{{ item.href }}">{% if item.label %}{{ item.label }}: {% endif %}{{ item.text }}</a>{% else %}{{ item.text }}{% endif %}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}

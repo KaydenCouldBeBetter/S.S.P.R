@@ -5,12 +5,12 @@
     <a class="btn secondary" href="{{ list_url }}">Back to medications</a>
     <h2>{{ record.DrugName }} dose history</h2>
     <p class="stamp">Every version, newest first.</p>
-    <div class="clinical-table"><table>
-        <thead><tr><th>Changed (UTC)</th><th>Dose</th><th>How often</th><th>Status</th><th>Changed by</th><th>Reason</th></tr></thead>
+    <div class="clinical-table"><table class="stack"><caption class="visually-hidden">Dose history</caption>
+        <thead><tr><th scope="col">Changed (UTC)</th><th scope="col">Dose</th><th scope="col">How often</th><th scope="col">Status</th><th scope="col">Changed by</th><th scope="col">Reason</th></tr></thead>
         <tbody>{% for dose in dose_history %}
-            <tr><td>{{ dose.ChangedAtUtc|date:"m/d/Y H:i" }}</td><td>{{ dose.DoseAmount }} {{ dose.DoseUnit }}</td>
-                <td>{{ dose.Frequency }}</td><td>{{ dose.Status }}</td><td>{{ dose.ChangedBy }}</td>
-                <td>{{ dose.ChangeReason|default:"—" }}</td></tr>
+            <tr><td data-label="Changed (UTC)">{{ dose.ChangedAtUtc|date:"m/d/Y H:i" }}</td><td data-label="Dose">{{ dose.DoseAmount }} {{ dose.DoseUnit }}</td>
+                <td data-label="How often">{{ dose.Frequency }}</td><td data-label="Status">{{ dose.Status }}</td><td data-label="Changed by">{{ dose.ChangedBy }}</td>
+                <td data-label="Reason">{{ dose.ChangeReason|default:"—" }}</td></tr>
         {% endfor %}</tbody>
     </table></div>
 {% elif entry_form %}
@@ -40,7 +40,7 @@
         {% include "patients/chart/list_form.html" with form=entry_form %}
     {% endif %}
 {% else %}
-    {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+    {% include "staff/_messages.html" %}
     <div class="card-title">
         <h2>{{ title }}</h2>
         {% if section == "medications" %}
@@ -56,7 +56,13 @@
         {% endif %}
     </div>
     <p class="stamp">{% if section == "medications" %}Current medications{% else %}Active allergies{% endif %} ({{ active|length }})</p>
-    {% include "patients/chart/list_table.html" with rows=active %}
+    {% if active %}
+        {% include "patients/chart/list_table.html" with rows=active %}
+    {% elif section == "medications" %}
+        <div class="card-empty"><svg aria-hidden="true"><use href="#i-pill"/></svg><p>No medications recorded.</p></div>
+    {% else %}
+        <div class="card-empty"><svg aria-hidden="true"><use href="#i-allergy"/></svg><p>No active allergies recorded.</p></div>
+    {% endif %}
     {% if inactive %}
         <details class="clinical-history">
             <summary>Show inactive and entered-in-error entries ({{ inactive|length }})</summary>
