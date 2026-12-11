@@ -85,14 +85,20 @@
                             {% include "patients/rooming/_measure.html" with field=form.weight_lb name="Weight" unit="lb" %}
                             {% include "patients/rooming/_measure.html" with field=form.height_in name="Height" unit="in" %}
                         </div>
+                        <div class="vitals-row">
+                            {% include "patients/rooming/_measure.html" with field=form.resp_rate_per_min name="Respiratory rate" unit="breaths/min" %}
+                            {% include "patients/rooming/_measure.html" with field=form.pain_score name="Pain" unit="of 10" %}
+                        </div>
                         <fieldset class="vitals-context">
                             <legend>Context</legend>
+                            {{ form.position.as_field_group }}
                             {{ form.pregnancy_context.as_field_group }}
                             <div class="field field-check">
                                 {{ form.room_air_at_sea_level }}<label for="{{ form.room_air_at_sea_level.id_for_label }}">{{ form.room_air_at_sea_level.label }}</label>
                                 <p class="hint">For pregnancy readings, this applies the maternal oxygen saturation threshold.</p>
                                 {{ form.room_air_at_sea_level.errors }}
                             </div>
+                            {{ form.vitals_note.as_field_group }}
                         </fieldset>
                         <div class="sign-bar">
                             <button name="action" value="save">Save vitals</button>
@@ -110,7 +116,7 @@
                     <table class="stack"><caption class="visually-hidden">Vitals history</caption>
                         <thead><tr><th scope="col">Recorded</th><th scope="col">BP (mmHg)</th><th scope="col">Pulse (beats/min)</th>
                             <th scope="col">Temp (°F)</th><th scope="col">Weight (lb)</th><th scope="col">Height (in)</th>
-                            <th scope="col">SpO₂ (%)</th><th scope="col">Status</th>{% if can_write %}<th scope="col"><span class="visually-hidden">Action</span></th>{% endif %}</tr></thead>
+                            <th scope="col">SpO₂ (%)</th><th scope="col">Resp. rate · pain · position</th><th scope="col">Status</th>{% if can_write %}<th scope="col"><span class="visually-hidden">Action</span></th>{% endif %}</tr></thead>
                         <tbody>
                         {% for reading in readings %}
                             <tr>
@@ -119,6 +125,7 @@
                                 <td data-label="Pulse (beats/min)">{{ reading.PulseBpm|default_if_none:"—" }}</td><td data-label="Temp (°F)">{{ reading.TempF|default_if_none:"—" }}</td>
                                 <td data-label="Weight (lb)">{{ reading.WeightLb|default_if_none:"—" }}</td><td data-label="Height (in)">{{ reading.HeightIn|default_if_none:"—" }}</td>
                                 <td data-label="SpO₂ (%)">{{ reading.SpO2Pct|default_if_none:"—" }}</td>
+                                <td data-label="Resp. rate · pain · position">{% include "patients/rooming/_vitals_detail.html" %}</td>
                                 <td data-label="Status">{% if reading.Status == "EnteredInError" %}{% badge "neutral" "Entered in error" %}{% else %}{% badge "success" reading.Status %}{% endif %}</td>
                                 {% if can_write %}
                                     <td class="cell-actions">{% if reading.Status == "Active" %}

@@ -279,6 +279,10 @@ CREATE OR ALTER PROCEDURE api.usp_Vitals_Save
     @WeightLb      decimal(5,1)  = NULL,
     @HeightIn      decimal(4,1)  = NULL,
     @SpO2Pct       tinyint       = NULL,
+    @RespRatePerMin tinyint      = NULL,   -- 14_clinical_vitals_detail.sql: 4-60
+    @PainScore     tinyint       = NULL,   -- 0-10
+    @Position      varchar(8)    = NULL,   -- Sitting, Standing or Lying
+    @VitalsNote    nvarchar(200) = NULL,
     @ChangeReason  nvarchar(200) = NULL,
     @ClientIp      varchar(45)   = NULL,
     @SavedVitalsId int           = NULL OUTPUT
@@ -296,6 +300,9 @@ BEGIN
     SET @ChangeReason = NULLIF(LTRIM(RTRIM(@ChangeReason)), N'');
     IF @VitalsId IS NOT NULL AND @ChangeReason IS NULL
         THROW 50006, 'A correction needs a reason.', 1;
+    SET @VitalsNote = NULLIF(LTRIM(RTRIM(@VitalsNote)), N'');
+    IF @Position IS NOT NULL AND @Position NOT IN ('Sitting', 'Standing', 'Lying')
+        THROW 50006, 'Choose sitting, standing or lying.', 1;
 
     DECLARE @Status varchar(12), @Event varchar(24) = CASE WHEN @VitalsId IS NULL THEN 'Create' ELSE 'Update' END;
 
@@ -306,8 +313,10 @@ BEGIN
         IF @VitalsId IS NULL
         BEGIN
             INSERT clinical.Vitals (EncounterId, SystolicMmHg, DiastolicMmHg, PulseBpm, TempF, WeightLb, HeightIn, SpO2Pct,
+                                    RespRatePerMin, PainScore, Position, VitalsNote,
                                     TakenByStaffUserId, ModifiedByStaffUserId)
             VALUES (@EncounterId, @SystolicMmHg, @DiastolicMmHg, @PulseBpm, @TempF, @WeightLb, @HeightIn, @SpO2Pct,
+                    @RespRatePerMin, @PainScore, @Position, @VitalsNote,
                     @ActingUserId, @ActingUserId);
             SET @SavedVitalsId = SCOPE_IDENTITY();
         END
@@ -316,6 +325,7 @@ BEGIN
             UPDATE clinical.Vitals
             SET SystolicMmHg = @SystolicMmHg, DiastolicMmHg = @DiastolicMmHg, PulseBpm = @PulseBpm, TempF = @TempF,
                 WeightLb = @WeightLb, HeightIn = @HeightIn, SpO2Pct = @SpO2Pct,
+                RespRatePerMin = @RespRatePerMin, PainScore = @PainScore, Position = @Position, VitalsNote = @VitalsNote,
                 ModifiedByStaffUserId = @ActingUserId, ChangeReason = @ChangeReason
             WHERE VitalsId = @VitalsId AND EncounterId = @EncounterId AND Status = 'Active';
             IF @@ROWCOUNT = 0
@@ -384,7 +394,8 @@ BEGIN
              @PatientId = @PatientId, @ObjectType = 'Vitals';
 
         SELECT v.VitalsId, v.EncounterId, v.TakenAt, v.SystolicMmHg, v.DiastolicMmHg, v.PulseBpm, v.TempF,
-               v.WeightLb, v.HeightIn, v.SpO2Pct, v.Status, v.ChangeReason,
+               v.WeightLb, v.HeightIn, v.SpO2Pct, v.RespRatePerMin, v.PainScore, v.Position, v.VitalsNote,
+               v.Status, v.ChangeReason,
                m.first_name + N' ' + m.last_name AS LastChangedBy, v.ValidFrom AS LastChangedAtUtc
         INTO #result
         FROM clinical.Vitals AS v

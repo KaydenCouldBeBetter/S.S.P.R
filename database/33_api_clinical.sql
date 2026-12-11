@@ -474,7 +474,8 @@ BEGIN
         JOIN web.StaffUser AS u ON u.id = x.ReviewedByStaffUserId
         WHERE x.n = 1;
 
-        SELECT TOP (1) VitalsId, TakenAt, SystolicMmHg, DiastolicMmHg, PulseBpm, TempF, WeightLb, HeightIn, SpO2Pct
+        SELECT TOP (1) VitalsId, TakenAt, SystolicMmHg, DiastolicMmHg, PulseBpm, TempF, WeightLb, HeightIn, SpO2Pct,
+               RespRatePerMin, PainScore
         INTO #vitals FROM clinical.vw_ValidVitals WHERE PatientId = @PatientId ORDER BY TakenAt DESC, VitalsId DESC;
 
         SELECT e.EncounterId, e.CheckInAt, e.SignedAt, u.first_name + N' ' + u.last_name AS SignedBy,
@@ -535,7 +536,8 @@ BEGIN
         INTO #allergies FROM clinical.vw_ActiveAllergy WHERE PatientId = @PatientId;
         SELECT ProblemId, DiagnosisCode, Description, OnsetDate
         INTO #problems FROM clinical.vw_ActiveProblem WHERE PatientId = @PatientId;
-        SELECT TOP (1) VitalsId, TakenAt, SystolicMmHg, DiastolicMmHg, PulseBpm, TempF, WeightLb, HeightIn, SpO2Pct
+        SELECT TOP (1) VitalsId, TakenAt, SystolicMmHg, DiastolicMmHg, PulseBpm, TempF, WeightLb, HeightIn, SpO2Pct,
+               RespRatePerMin, PainScore
         INTO #vitals FROM clinical.vw_ValidVitals WHERE PatientId = @PatientId ORDER BY TakenAt DESC, VitalsId DESC;
         SELECT TOP (1) e.EncounterId, e.CheckInAt, n.PlanText
         INTO #plan

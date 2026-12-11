@@ -90,6 +90,22 @@ class VitalsEntryForm(forms.Form):
     weight_lb = forms.DecimalField(label="Weight (lb)", min_value=1, max_value=1000, decimal_places=1, required=False)
     height_in = forms.DecimalField(label="Height (in)", min_value=10, max_value=96, decimal_places=1, required=False)
     spo2_pct = forms.IntegerField(label="SpO₂ (%)", min_value=50, max_value=100, required=False)
+    # Spec 08 §9.4 (Kayden's decision). Ranges proposed in the PR: 4-60 breaths/min, pain 0-10.
+    resp_rate_per_min = forms.IntegerField(
+        label="Respiratory rate (breaths/min)", min_value=4, max_value=60, required=False,
+    )
+    pain_score = forms.IntegerField(
+        label="Pain (0-10)", min_value=0, max_value=10, required=False,
+        help_text="0 is no pain; 10 is the worst pain the patient can imagine.",
+    )
+    position = forms.ChoiceField(
+        label="Position", required=False,
+        choices=(("", "Not recorded"), ("Sitting", "Sitting"), ("Standing", "Standing"), ("Lying", "Lying")),
+    )
+    vitals_note = ClinicalText(
+        label="Note", max_length=vitals.VITALS_NOTE_LIMIT, required=False,
+        help_text="Optional, up to 200 characters. For example: left arm, large cuff.",
+    )
     pregnancy_context = forms.ChoiceField(
         label="Pregnancy context",
         choices=(
@@ -102,7 +118,12 @@ class VitalsEntryForm(forms.Form):
     )
     room_air_at_sea_level = forms.BooleanField(label="SpO₂ was measured on room air at sea level", required=False)
 
-    measurement_names = ("systolic_mmhg", "diastolic_mmhg", "pulse_bpm", "temp_f", "weight_lb", "height_in", "spo2_pct")
+    measurement_names = (
+        "systolic_mmhg", "diastolic_mmhg", "pulse_bpm", "temp_f", "weight_lb", "height_in", "spo2_pct",
+        "resp_rate_per_min", "pain_score",
+    )
+    # Saved with the measurements but never enough on their own.
+    detail_names = ("position", "vitals_note")
 
     def clean(self):
         values = super().clean()
@@ -119,7 +140,9 @@ class VitalsEntryForm(forms.Form):
         return values
 
     def measurements(self):
-        return {name: self.cleaned_data[name] for name in self.measurement_names}
+        values = {name: self.cleaned_data[name] for name in self.measurement_names}
+        values.update({name: self.cleaned_data[name] or None for name in self.detail_names})
+        return values
 
 
 class MarkErrorForm(forms.Form):

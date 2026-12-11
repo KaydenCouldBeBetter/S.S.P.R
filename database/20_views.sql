@@ -31,7 +31,8 @@ GO
 CREATE OR ALTER VIEW clinical.vw_ValidVitals
 AS
 SELECT v.VitalsId, v.EncounterId, e.PatientId, v.TakenAt, v.SystolicMmHg, v.DiastolicMmHg,
-       v.PulseBpm, v.TempF, v.WeightLb, v.HeightIn, v.SpO2Pct, v.TakenByStaffUserId
+       v.PulseBpm, v.TempF, v.WeightLb, v.HeightIn, v.SpO2Pct, v.RespRatePerMin, v.PainScore, v.Position,
+       v.TakenByStaffUserId
 FROM clinical.Vitals AS v
 JOIN clinical.Encounter AS e ON e.EncounterId = v.EncounterId
 WHERE v.Status = 'Active';

@@ -35,10 +35,13 @@ _CHECK_MEASURES = (
     ("temp", "Temperature", ("TempF",), "°F"),
     ("weight", "Weight", ("WeightLb",), "lb"),
     ("height", "Height", ("HeightIn",), "in"),
+    ("resp", "Respiratory rate", ("RespRatePerMin",), "breaths/min"),
+    ("pain", "Pain", ("PainScore",), "of 10"),
 )
 _FORM_TO_READING = {
     "systolic_mmhg": "SystolicMmHg", "diastolic_mmhg": "DiastolicMmHg", "pulse_bpm": "PulseBpm", "temp_f": "TempF",
     "weight_lb": "WeightLb", "height_in": "HeightIn", "spo2_pct": "SpO2Pct",
+    "resp_rate_per_min": "RespRatePerMin", "pain_score": "PainScore",
 }
 _BADGE_TONES = {"severe": "critical", "warning": "warning", "notice": "info"}
 
