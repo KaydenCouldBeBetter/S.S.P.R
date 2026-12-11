@@ -37,8 +37,8 @@ failure leaves the session locked. Lock and error responses use `no-store`.
     than locked. That fails safe; they sign in again.
   - Locking never waits on the audit. If the row can't be written the session stays locked and the failure
     is logged (no patient data); refusing to lock would leave the screen open.
-- **Idle warning.** One minute before the lock (for timeouts of a minute or less, the longer of 20 seconds and half
-  the timeout; shorter only for timeouts under 22 seconds), `shell.js` opens "Are you still there?". **Stay signed in** POSTs
+- **Idle warning.** One minute before the lock (for timeouts of a minute or less, the longer of 21 seconds and half
+  the timeout, so at least 20 seconds remain to respond; shorter only for timeouts under 23 seconds), `shell.js` opens "Are you still there?". **Stay signed in** POSTs
   to `/accounts/session/keepalive/` (CSRF, `no-store`, 204), which counts as activity. Esc does not extend the
   session. Nothing else calls the keepalive, so a forgotten tab still locks. It also works on the password
   change and authenticator setup pages (it returns no data), so Stay signed in there doesn't lock the screen.

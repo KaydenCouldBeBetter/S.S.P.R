@@ -209,8 +209,9 @@ function ssprSkew(el) {
     var warningId = 0;   // a keepalive answer only updates the warning that sent it
     if (!(idleMs > 0) || !lockUrl || !keepaliveUrl) return;
     // A warning as long as the timeout would leave no idle time before it: shorten the warning, never drop
-    // the lock, so short timeouts still conceal the page. Keep 20 seconds to respond where the timeout allows.
-    if (!(warnMs < idleMs)) warnMs = Math.max(idleMs / 2, Math.min(20000, idleMs - 2000));
+    // the lock, so short timeouts still conceal the page. Keep 20 seconds to respond where the timeout allows,
+    // plus one 1-second check, since the dialog opens at the first check inside the window.
+    if (!(warnMs < idleMs)) warnMs = Math.max(idleMs / 2, Math.min(21000, idleMs - 2000));
 
     function touched(now) {
         var stored = Number(ssprStore(KEY));
