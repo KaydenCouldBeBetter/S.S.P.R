@@ -90,7 +90,7 @@ function ssprConceal() {
     if (find) find.value = "";
 }
 
-// Server time minus workstation time, in ms, from a data-server-now attribute (epoch seconds).
+// Workstation time minus server time, in ms, from a data-server-now attribute (epoch seconds).
 function ssprSkew(el) {
     var serverNow = Number(el && el.getAttribute("data-server-now"));
     return serverNow > 0 ? Date.now() - serverNow * 1000 : 0;
@@ -123,9 +123,12 @@ function ssprSkew(el) {
         } catch (e) { return; }
         window.location.reload();
     }
+    // The skew is measured once, at load: measured again each tick, it would cancel the time that passed.
+    var skews = [];
+    items.forEach(function (el) { skews.push(ssprSkew(el)); });
     function update() {
-        items.forEach(function (el) {
-            var ms = Number(el.getAttribute("data-countdown-until")) * 1000 + ssprSkew(el) - Date.now();
+        items.forEach(function (el, i) {
+            var ms = Number(el.getAttribute("data-countdown-until")) * 1000 + skews[i] - Date.now();
             // A second's grace, so the server agrees the access has ended when the page reloads.
             if (banner && ms <= -1000) { end(); return; }
             var left = Math.max(0, Math.floor(ms / 60000));
