@@ -18,8 +18,8 @@ the accounts.
 | 2 | `lmercer` | Access log for the patient just seen | Everything you watched is in it |
 | 1 | Terminal | Encrypted backups, timer, the restore result from the drill | Targets: 1 hour of data, 4 hours to recover |
 
-**State the gaps before being asked:** backups on one computer, database not encrypted at rest, HTTP on
-loopback, no password-reset or break-glass screen, not on Azure.
+**State the gaps before being asked:** backups on one computer, TDE built but not yet turned on for `db_lab2`,
+HTTP on loopback, not on Azure.
 
 **Likely questions**
 

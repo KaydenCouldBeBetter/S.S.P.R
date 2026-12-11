@@ -38,8 +38,8 @@ flowchart LR
 | Flow | Protection | Gap |
 |---|---|---|
 | Browser to app | Loopback only | Plain HTTP locally. The non-local settings redirect to HTTPS and send HSTS |
-| App to database | TLS, one contained user per role | The server also accepts unencrypted connections |
-| Data at rest | Loopback database, file permissions | Database files not encrypted |
+| App to database | Forced TLS 1.2 or 1.3 (`database/server/mssql.conf`), one contained user per role | Local clients trust the container's self-signed certificate |
+| Data at rest | Loopback database, file permissions; TDE (AES-256) through `scripts/enable_tde.sh` | TDE not yet turned on for `db_lab2` ([plan, section 5](../security-recovery-plan.md)) |
 | Backups | AES-256, certificate stored in a separate folder | Same computer |
 | Exports and printouts | Audited when produced | Not controlled afterwards |
 

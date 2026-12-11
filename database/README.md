@@ -1,6 +1,6 @@
 # Database scripts
 
-**Status:** draft. Requirements approval is pending, so anything here may change. Synthetic data only.
+**Status:** built and tested through Sprint 2. Requirements approval was recorded Dec 6. Synthetic data only.
 
 ## Build
 
