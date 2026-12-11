@@ -439,6 +439,7 @@ main.brand-page { display: grid; justify-items: center; align-content: start; pa
 .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .card-actions form { display: contents; }
 .card-secondary-action { justify-items: start; }
+.card-actions .card-action-end { margin-left: auto; }
 
 /* App bar Lock and Help (spec 08 §3.3, §3.6) */
 .appbar-lock { margin: 0; }

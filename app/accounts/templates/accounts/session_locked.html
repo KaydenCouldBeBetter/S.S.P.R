@@ -14,26 +14,27 @@ shows in UTC, labelled.
 <div class="brand-card">
     <h1 class="card-heading"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Screen locked</h1>
     <p>Locked{% if locked_at %} at {% local_time locked_at %}{% endif %}{% if not manual %} after {{ idle_minutes }} minutes without activity{% endif %}. Patient information is hidden until you unlock.</p>
-    <p class="identity"><svg class="icon-sm" aria-hidden="true"><use href="#i-user"/></svg><span><span class="visually-hidden">Signed in as </span>{{ user.get_full_name|default:user.username }} · {{ user.get_role_code_display }}</span></p>
-    {% if error %}{% include "staff/_notice.html" with tone="critical" text=error role="alert" %}{% endif %}
+    <p class="identity"><svg class="icon-sm" aria-hidden="true"><use href="#i-user"/></svg><span>Signed in as {{ user.get_full_name|default:user.username }} · {{ user.get_role_code_display }}</span></p>
+    {% if error %}<div id="unlock-error">{% include "staff/_notice.html" with tone="critical" text=error role="alert" %}</div>{% endif %}
     <form method="post" autocomplete="off">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ next }}">
         <div class="field">
             <label for="id_password">Password</label>
             {# Paste and password managers stay allowed (WCAG 3.3.8). #}
-            <input type="password" id="id_password" name="password" autocomplete="current-password" autofocus required{% if error %} aria-invalid="true"{% endif %}>
+            <input type="password" id="id_password" name="password" autocomplete="current-password" autofocus required{% if error %} aria-invalid="true" aria-describedby="unlock-error"{% endif %}>
         </div>
         <div class="field field-check" data-needs-js hidden>
             <input type="checkbox" id="id_show_pw" data-show-password="id_password"><label for="id_show_pw">Show password</label>
         </div>
         <div class="card-actions">
             <button type="submit">Unlock</button>
+            {# Beside Unlock (spec 08 §3.7); it submits the separate sign-out form below. #}
+            <button type="submit" class="quiet card-action-end" form="lock-sign-out"><svg aria-hidden="true"><use href="#i-signout"/></svg>Not you? Sign out</button>
         </div>
     </form>
-    <form method="post" action="{% url 'account_logout' %}" class="card-secondary-action">
+    <form method="post" action="{% url 'account_logout' %}" id="lock-sign-out" data-sign-out hidden>
         {% csrf_token %}
-        <button type="submit" class="quiet"><svg aria-hidden="true"><use href="#i-signout"/></svg>Not you? Sign out</button>
     </form>
 </div>
 {% endblock %}
