@@ -279,13 +279,15 @@ CREATE OR ALTER PROCEDURE api.usp_Vitals_Save
     @WeightLb      decimal(5,1)  = NULL,
     @HeightIn      decimal(4,1)  = NULL,
     @SpO2Pct       tinyint       = NULL,
-    @RespRatePerMin tinyint      = NULL,   -- 14_clinical_vitals_detail.sql: 4-60
-    @PainScore     tinyint       = NULL,   -- 0-10
-    @Position      varchar(8)    = NULL,   -- Sitting, Standing or Lying
-    @VitalsNote    nvarchar(200) = NULL,
     @ChangeReason  nvarchar(200) = NULL,
     @ClientIp      varchar(45)   = NULL,
-    @SavedVitalsId int           = NULL OUTPUT
+    @SavedVitalsId int           = NULL OUTPUT,
+    -- 14_clinical_vitals_detail.sql. Last, so a caller passing the older parameters by position still works.
+    -- Position and the note are wider than their columns so a longer value is refused, not cut short.
+    @RespRatePerMin tinyint      = NULL,   -- 4-60
+    @PainScore     tinyint       = NULL,   -- 0-10
+    @Position      varchar(20)   = NULL,   -- Sitting, Standing or Lying
+    @VitalsNote    nvarchar(max) = NULL    -- up to 200 characters
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -301,6 +303,8 @@ BEGIN
     IF @VitalsId IS NOT NULL AND @ChangeReason IS NULL
         THROW 50006, 'A correction needs a reason.', 1;
     SET @VitalsNote = NULLIF(LTRIM(RTRIM(@VitalsNote)), N'');
+    IF DATALENGTH(@VitalsNote) > 400
+        THROW 50006, 'The vitals note is limited to 200 characters.', 1;
     IF @Position IS NOT NULL AND @Position NOT IN ('Sitting', 'Standing', 'Lying')
         THROW 50006, 'Choose sitting, standing or lying.', 1;
 

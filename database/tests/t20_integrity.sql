@@ -93,6 +93,10 @@ EXEC #expect_error N'vitals marked in error without a reason are rejected',
 -- 14_clinical_vitals_detail.sql
 EXEC #expect_error N'a respiratory rate above 60 is rejected',
     N'INSERT clinical.Vitals (EncounterId, RespRatePerMin, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, 61, StaffId, StaffId FROM #ids', 547, N'CK_Vitals_RespRate';
+EXEC #expect_error N'a respiratory rate below 4 is rejected',
+    N'INSERT clinical.Vitals (EncounterId, RespRatePerMin, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, 3, StaffId, StaffId FROM #ids', 547, N'CK_Vitals_RespRate';
+EXEC #expect_error N'a blank vitals note is rejected',
+    N'INSERT clinical.Vitals (EncounterId, PulseBpm, VitalsNote, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, 70, N''   '', StaffId, StaffId FROM #ids', 547, N'CK_Vitals_Note';
 EXEC #expect_error N'a pain score above 10 is rejected',
     N'INSERT clinical.Vitals (EncounterId, PainScore, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, 11, StaffId, StaffId FROM #ids', 547, N'CK_Vitals_Pain';
 EXEC #expect_error N'an unknown position is rejected',

@@ -22,14 +22,20 @@ IF COL_LENGTH(N'clinical.Vitals', N'VitalsNote') IS NULL
 GO
 -- Respiratory rate and pain are measurements too, so a set with only one of them is a valid entry.
 -- Position and the note describe a measurement and are never enough on their own.
+-- The drop and the add are one transaction, so a failure never leaves the table without the rule.
+SET XACT_ABORT ON;
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
-               WHERE name = N'CK_Vitals_AnyMeasurement' AND definition LIKE N'%RespRatePerMin%')
+               WHERE parent_object_id = OBJECT_ID(N'clinical.Vitals') AND name = N'CK_Vitals_AnyMeasurement'
+                 AND definition LIKE N'%RespRatePerMin%')
 BEGIN
-    IF OBJECT_ID(N'clinical.CK_Vitals_AnyMeasurement', N'C') IS NOT NULL
+    BEGIN TRANSACTION;
+    IF EXISTS (SELECT 1 FROM sys.check_constraints
+               WHERE parent_object_id = OBJECT_ID(N'clinical.Vitals') AND name = N'CK_Vitals_AnyMeasurement')
         ALTER TABLE clinical.Vitals DROP CONSTRAINT CK_Vitals_AnyMeasurement;
     ALTER TABLE clinical.Vitals ADD CONSTRAINT CK_Vitals_AnyMeasurement CHECK (
            SystolicMmHg IS NOT NULL OR PulseBpm IS NOT NULL OR TempF IS NOT NULL
         OR WeightLb IS NOT NULL OR HeightIn IS NOT NULL OR SpO2Pct IS NOT NULL
         OR RespRatePerMin IS NOT NULL OR PainScore IS NOT NULL);
+    COMMIT TRANSACTION;
 END;
 GO
