@@ -83,8 +83,9 @@ decision is in [ADR 0001](docs/adr/0001-stack.md).
 
 ## Prerequisites
 
-- Fedora Linux on x86-64. This is the only tested host. The SQL Server container is not verified on Apple
-  Silicon.
+- Fedora Linux on x86-64 is the supported host. Automated checks also ran on Apple Silicon macOS with a Docker
+  SQL Server on Dec 6 and 8, 2026, some with adapted scripts ([test log](docs/test-log.md)); that setup is not
+  supported.
 - Python 3.13, Podman with `podman compose`, Microsoft ODBC Driver 18 and `mssql-tools18`.
 - Enough free memory for SQL Server, which `compose.yaml` caps at 3 GB.
 - An authenticator app (any TOTP app) to sign in.
