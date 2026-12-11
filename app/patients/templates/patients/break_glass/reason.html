@@ -1,0 +1,22 @@
+{% extends "staff/base.html" %}
+{% load static %}
+{% block title %}Emergency access reason{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'patients/break_glass.css' %}">{% endblock %}
+{% block navigation %}{% include "staff/_nav.html" %}{% endblock %}
+{% block content %}
+        <h1>Confirm emergency access</h1>
+        <p class="patient-line">{{ label }}</p>
+        <p class="warning" role="note">
+            This opens the full chart for this patient only, for up to four hours or until you sign out.
+            The reason you give, your name and every chart view are recorded and shown to the Practice Manager.
+            If this is the wrong patient, go back and search again.
+        </p>
+        <form method="post" action="{% url 'patients:break_glass_reason' handle %}" autocomplete="off">
+            {% csrf_token %}
+            {{ form.as_div }}
+            <div class="actions">
+                <button type="submit" class="danger">Start emergency access</button>
+                <a href="{% url 'patients:break_glass' %}">Cancel</a>
+            </div>
+        </form>
+{% endblock %}

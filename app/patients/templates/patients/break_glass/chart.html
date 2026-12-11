@@ -1,0 +1,112 @@
+{% extends "staff/base.html" %}
+{% load static %}
+{% block title %}Emergency chart{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'patients/break_glass.css' %}">{% endblock %}
+{% block navigation %}{% include "staff/_nav.html" %}{% endblock %}
+{% block banner %}
+    <div class="emergency-banner" role="note">
+        <strong>EMERGENCY ACCESS</strong>
+        <span>Recorded under your name and reported to the Practice Manager.</span>
+        <form method="post" action="{% url 'patients:break_glass_end' handle %}">
+            {% csrf_token %}
+            <button type="submit">End emergency access</button>
+        </form>
+    </div>
+    <section class="patient-banner" aria-label="Selected patient">
+        <h1>{{ patient.LastName|upper }}, {{ patient.FirstName }} {{ patient.MiddleName|default_if_none:"" }}</h1>
+        <span>DOB {{ patient.DateOfBirth|date:"m/d/Y" }} ({{ age }} y)</span>
+        <span>Sex {{ patient.SexAtBirth }}</span>
+        <span>MRN {{ patient.MRN }}</span>
+        {% if patient.Phone %}<span>Phone {{ patient.Phone }}</span>{% endif %}
+    </section>
+{% endblock %}
+{% block content %}
+        <section aria-labelledby="allergies">
+            <h2 id="allergies">Allergies</h2>
+            <ul>
+                {% for item in allergies %}
+                    <li><strong>{{ item.Allergen }}</strong> ({{ item.AllergenType }}){% if item.Reaction %}, {{ item.Reaction }}{% endif %}{% if item.Severity %}, {{ item.Severity|lower }}{% endif %}</li>
+                {% empty %}
+                    <li>None recorded.</li>
+                {% endfor %}
+            </ul>
+        </section>
+        <section aria-labelledby="medications">
+            <h2 id="medications">Current medications</h2>
+            <ul>
+                {% for item in medications %}
+                    <li>{{ item.DrugName }} {{ item.DoseAmount|floatformat:"-4" }} {{ item.DoseUnit }} {{ item.Route }}, {{ item.Frequency }}{% if item.StartDate %} · since {{ item.StartDate|date:"m/d/Y" }}{% endif %}</li>
+                {% empty %}
+                    <li>None recorded.</li>
+                {% endfor %}
+            </ul>
+        </section>
+        <section aria-labelledby="problems">
+            <h2 id="problems">Active problems</h2>
+            <ul>
+                {% for item in problems %}
+                    <li>{{ item.DiagnosisCode }} {{ item.Description }}{% if item.OnsetDate %} · onset {{ item.OnsetDate|date:"m/d/Y" }}{% endif %}{% if item.Comment %} · {{ item.Comment }}{% endif %}</li>
+                {% empty %}
+                    <li>None recorded.</li>
+                {% endfor %}
+            </ul>
+        </section>
+        <section aria-labelledby="vitals">
+            <h2 id="vitals">Vitals</h2>
+            {% if vitals %}
+                <div class="table-scroll"><table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Taken (UTC)</th><th scope="col">BP mmHg</th><th scope="col">Pulse</th>
+                            <th scope="col">Temp °F</th><th scope="col">Weight lb</th><th scope="col">Height in</th><th scope="col">SpO₂ %</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in vitals %}
+                            <tr>
+                                <td>{{ item.TakenAt|date:"m/d/Y H:i" }}</td>
+                                <td>{% if item.SystolicMmHg is not None %}{{ item.SystolicMmHg }}/{{ item.DiastolicMmHg }}{% else %}—{% endif %}</td>
+                                <td>{{ item.PulseBpm|default_if_none:"—" }}</td>
+                                <td>{{ item.TempF|default_if_none:"—" }}</td>
+                                <td>{{ item.WeightLb|default_if_none:"—" }}</td>
+                                <td>{{ item.HeightIn|default_if_none:"—" }}</td>
+                                <td>{{ item.SpO2Pct|default_if_none:"—" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table></div>
+            {% else %}
+                <p>None recorded.</p>
+            {% endif %}
+        </section>
+        <section aria-labelledby="visits">
+            <h2 id="visits">Visits</h2>
+            {% for visit in notes_by_encounter %}
+                <article class="visit">
+                    <h3>{{ visit.CheckInAt|date:"m/d/Y H:i" }} UTC · {{ visit.Status }}{% if visit.SignedAt %} · signed {{ visit.SignedAt|date:"m/d/Y" }}{% endif %}</h3>
+                    {% if visit.NoteText %}<p><strong>Note:</strong> {{ visit.NoteText|linebreaksbr }}</p>{% endif %}
+                    {% if visit.Assessment %}<p><strong>Assessment:</strong> {{ visit.Assessment|linebreaksbr }}</p>{% endif %}
+                    {% if visit.PlanText %}<p><strong>Plan:</strong> {{ visit.PlanText|linebreaksbr }}</p>{% endif %}
+                    {% if visit.diagnoses %}
+                        <p><strong>Diagnoses:</strong>
+                            {% for item in visit.diagnoses %}{{ item.DiagnosisCode }} {{ item.Description }}{% if not forloop.last %} · {% endif %}{% endfor %}
+                        </p>
+                    {% endif %}
+                    {% for item in visit.addenda %}
+                        <p><strong>Addendum · {{ item.CreatedAtUtc|date:"m/d/Y H:i" }} UTC:</strong> {{ item.AddendumText|linebreaksbr }}</p>
+                    {% endfor %}
+                </article>
+            {% empty %}
+                <p>No visits recorded.</p>
+            {% endfor %}
+        </section>
+        <section aria-labelledby="amendments">
+            <h2 id="amendments">Amendment requests</h2>
+            {% for item in amendments %}
+                <p>{{ item.RequestedOn|date:"m/d/Y" }} · {{ item.RequestedBy }} · {{ item.TargetDescription }}: {{ item.AmendmentText }}
+                    <br><strong>{{ item.Decision }}</strong>{% if item.DenialReason %} · {{ item.DenialReason }}{% endif %}</p>
+            {% empty %}
+                <p>None recorded.</p>
+            {% endfor %}
+        </section>
+{% endblock %}
