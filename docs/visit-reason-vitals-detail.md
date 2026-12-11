@@ -1,6 +1,7 @@
 # Reason for visit and more vitals (spec 08 §9.3, §9.4)
 
-**Status:** draft. Synthetic data only. Ranges are proposals for Kayden to confirm.
+**Status:** Kayden confirmed the reason for visit on Today (Medical Assistant, Nurse and Provider) and the
+ranges below on Dec 11, 2026. Synthetic data only.
 
 ## What it does
 

@@ -1,7 +1,7 @@
 -- Run as deploy. Spec 08 §9.4 (Kayden's decision): respiratory rate, pain, position and a short note on each
 -- set of vitals. Nullable columns added in place, so existing databases keep their rows; on a versioned table
 -- SQL Server adds the same columns to history.Vitals. Safe to run again: each step checks first.
--- Ranges proposed for Kayden to confirm: respiratory rate 4-60 per minute, pain 0-10, note up to 200 characters.
+-- Ranges confirmed by Kayden (Dec 11, 2026): respiratory rate 4-60 per minute, pain 0-10, note up to 200 characters.
 SET NOCOUNT ON;
 GO
 IF COL_LENGTH(N'clinical.Vitals', N'RespRatePerMin') IS NULL
