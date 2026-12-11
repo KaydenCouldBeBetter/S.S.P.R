@@ -18,13 +18,22 @@ function ssprStore(key, value) {
 // It can be turned off on Your account, for screen reader and speech input users (WCAG 2.1.4).
 (function () {
     var SETTING = "sspr.slashShortcut";
+    // The setting lives in localStorage. Where storage is blocked it couldn't be turned off, so the
+    // shortcut stays off there (WCAG 2.1.4).
+    var canStore = false;
+    try {
+        window.localStorage.setItem("sspr.probe", "1");
+        window.localStorage.removeItem("sspr.probe");
+        canStore = true;
+    } catch (e) { canStore = false; }
     var toggle = document.querySelector("[data-shortcut-toggle]");
     if (toggle) {
-        toggle.checked = ssprStore(SETTING) !== "off";
+        toggle.checked = canStore && ssprStore(SETTING) !== "off";
+        toggle.disabled = !canStore;
         toggle.addEventListener("change", function () { ssprStore(SETTING, toggle.checked ? "on" : "off"); });
     }
     var input = document.getElementById("appbar-find");
-    if (!input || ssprStore(SETTING) === "off") return;
+    if (!input || !canStore || ssprStore(SETTING) === "off") return;
     var hint = input.parentNode.querySelector("kbd");
     if (hint) hint.hidden = false;
     document.addEventListener("keydown", function (event) {
