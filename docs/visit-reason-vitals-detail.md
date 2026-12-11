@@ -22,7 +22,8 @@
     reads, and the record export (RPT-9) return them.
   - The entry form has respiratory rate and pain beside the other measures, and position and the note in
     "Context".
-  - The check table, vitals history, chart tiles and the visit's clinical context show them.
+  - The check table (including position and the note), vitals history, chart tiles, the visit's clinical
+    context and the emergency (break-glass) chart show them.
 - A set with only respiratory rate or pain is valid. Position and the note are never enough on their own,
   so `CK_Vitals_AnyMeasurement` now counts the two new measures.
 
@@ -35,7 +36,12 @@
   - On a system-versioned table, SQL Server adds the same columns to `history.Vitals`, so corrections keep
     their full history.
   - The script checks each step before doing it, so it is safe to run again on an existing database. A
-    fresh build runs it straight after `11_clinical_tables.sql`.
+    fresh build runs it after the other `1x` table scripts (11 to 13) and before the views in `20_views.sql`.
+  - The swap of `CK_Vitals_AnyMeasurement` (drop the old rule, add the new one) is one transaction, so a
+    failure never leaves the table without the rule.
+  - The new `usp_Vitals_Save` parameters come last, so a caller passing the older ones by position still
+    works. Position and the note are wider than their columns, so a longer value is refused (50006), not
+    silently cut short.
   - Ranges are checked three times: in the form, in `clinical/vitals.py` and by `CHECK` constraints.
 - **No new warnings** for respiratory rate or pain. Warning thresholds are clinical policy, so the values are
   recorded and shown without a "High" or "Low" badge until Kayden chooses thresholds.
@@ -47,9 +53,16 @@
   encounter's day, defaulting to now, with the original entry time kept in history.
 - **Respiratory-rate and pain warnings:** for example, a respiratory rate under 10 or over 24 in adults as
   "Check". Needs a clinical decision.
-- **The emergency (break-glass) chart** still shows the original vitals only. Adding the new columns there
-  is one select and one template, but it changes an audited emergency read, so it is left for review.
 - **Reason for visit at check-in** (Front Desk entering it) and on the visit note header.
+- **Where the reason sits:** it belongs to the visit, while Today's row action opens the patient's chart.
+  A patient with two visits today shows each reason on its own row; the chart then lists both visits.
+
+## Privacy note (minimum necessary)
+
+Today now shows every waiting patient's reason for visit on one screen, to anyone at that workstation with
+a clinical role. The grant is unchanged (Provider, Nurse, Medical Assistant), the audit Detail is still only
+the row count, the page isn't cached and its title is "Today", and each reason is cut to 60 characters. The
+remaining exposure is the screen itself: the idle lock and the workstation's position are the controls.
 
 ## One question Prof. Enke might ask
 
