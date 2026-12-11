@@ -19,8 +19,8 @@ To set up and run the system, start with the [project README](../README.md).
 | [User guides](user-guides/README.md) | Sign-in, session lock and lockout for everyone, then one guide per role: [Front Desk](user-guides/front-desk.md), [Medical Assistant](user-guides/medical-assistant.md), [Nurse](user-guides/nurse.md), [Provider](user-guides/provider.md), [Billing](user-guides/billing.md), [Practice Manager](user-guides/practice-manager.md), [System Admin](user-guides/system-admin.md) |
 | [Browser walkthrough and restore drill](demo-drill.md) | Role-by-role acceptance walkthrough and the timed restore drill |
 
-The interface is being redesigned. Screen names and steps in the user guides, demo script and
-walkthrough will be refreshed when the redesign merges.
+The interface redesign is merged. Screen names in the user guides and the
+[acceptance walkthrough](walkthrough.md) have been updated; the demo script has not been revised for it.
 
 ## Features and service contracts
 
