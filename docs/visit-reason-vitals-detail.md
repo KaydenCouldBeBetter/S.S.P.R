@@ -23,8 +23,9 @@ ranges below on Dec 11, 2026. Synthetic data only.
     reads, and the record export (RPT-9) return them.
   - The entry form has respiratory rate and pain beside the other measures, and position and the note in
     "Context".
-  - The check table (including position and the note), vitals history, chart tiles, the visit's clinical
-    context and the emergency (break-glass) chart show them.
+  - The check table, vitals history and the record export show all four. The chart tiles, the visit's
+    clinical context and the emergency (break-glass) chart show respiratory rate and pain, not position or
+    the note.
 - A set with only respiratory rate or pain is valid. Position and the note are never enough on their own,
   so `CK_Vitals_AnyMeasurement` now counts the two new measures.
 
