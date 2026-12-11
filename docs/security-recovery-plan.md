@@ -55,6 +55,15 @@ Diagram: [architecture and data flow](design/architecture.md).
 | Retention | Nothing is pruned. A full backup is about 19 MB a day |
 | Monitoring | None. Check `journalctl --user -u db-lab-2-backup.service` each working day |
 
+**If deployed to Azure SQL Database:** Azure-managed TDE would cover the database, transaction log
+and backups at rest (NFR-08). Verify TDE on both the source and restored database and retain the matching
+Django key for MFA and session recovery. NFR-09 would use certificate-verified SQL TLS and App Service
+HTTPS-only with Django HSTS and secure cookies. Replace the local backup timer, certificate exports and
+disk restore commands with Azure-managed backups and a point-in-time restore into a separate database.
+Verify retention and backup redundancy for the selected tier, and time a restore and browser sign-in
+against the one-hour RPO and four-hour RTO before relying on this procedure.
+See the [Azure deployment plan](azure-deployment-plan.md).
+
 ### Restore after a mistake
 
 1. Note the time just before the mistake, in UTC.
