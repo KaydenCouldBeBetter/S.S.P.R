@@ -67,7 +67,10 @@ def _admin_view(view):
                 )
             except AuthAuditUnavailable:
                 return _unavailable()
-            return HttpResponse("Only an active System Admin can administer staff accounts.", status=403)
+            return HttpResponse(
+                "Only an active System Admin can administer staff accounts.", status=403,
+                content_type="text/plain; charset=utf-8",   # shown as the shell's Access denied page
+            )
         except staff_admin.StaffAccountNotFound:
             return HttpResponse("Staff account was not found.", status=404)
         except (staff_admin.StaffAdminUnavailable, Error):
