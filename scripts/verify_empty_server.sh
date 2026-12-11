@@ -30,7 +30,8 @@ for round in 1 2; do
   export MSSQL_SA_PASSWORD
   # "-e NAME" with no value passes the variable through, so the password is not on the command line.
   podman run --detach --name "$NAME" -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD -e MSSQL_MEMORY_LIMIT_MB=2560 \
-    -p 127.0.0.1:1434:1433 --entrypoint /opt/mssql/bin/sqlservr "$IMAGE" >/dev/null
+    -p 127.0.0.1:1434:1433 -v "$ROOT/database/server/mssql.conf:/var/opt/mssql/mssql.conf:ro,z" \
+    --entrypoint /opt/mssql/bin/sqlservr "$IMAGE" >/dev/null
   wait_for_sql
   run "build db_lab2 on an empty server" "$ROOT/scripts/setup_local.sh" db_lab2
   run "run the same build again"         "$ROOT/scripts/setup_local.sh" db_lab2

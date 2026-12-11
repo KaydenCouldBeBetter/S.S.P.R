@@ -17,6 +17,8 @@ services:
       - "127.0.0.1:1433:1433"   # loopback only; not reachable from the network
     volumes:
       - mssqldata:/var/opt/mssql
+      # Server settings (NFR-09: force encryption). Read-only; "z" lets SELinux hosts read it.
+      - ./database/server/mssql.conf:/var/opt/mssql/mssql.conf:ro,z
     restart: on-failure
     stop_grace_period: 60s
 volumes:
