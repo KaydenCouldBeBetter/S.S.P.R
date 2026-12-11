@@ -216,6 +216,26 @@ check(post(ma_client, room, action="save", **{**details, "encounter_id": 2_147_4
 check(post(ma_client, room, action="mark_error", vitals_id=create_events[0][4], reason="Synthetic retake").status_code == 302
       and b"Entered in error" in ma_client.get(room).content, "marks a saved reading in error and keeps it in history")
 
+# Respiratory rate, pain, position and a note (spec 08 §9.4). Pain 0 is a real score.
+detail = {
+    "encounter_id": encounter_id, "pregnancy_context": "nonpregnant", "pulse_bpm": 72,
+    "resp_rate_per_min": 16, "pain_score": 0, "position": "Sitting", "vitals_note": "Synthetic left arm",
+}
+check(post(ma_client, room, action="save", **{**detail, "resp_rate_per_min": 61}).status_code == 400,
+      "refuses a respiratory rate above 60")
+check(post(ma_client, room, action="save", **{**detail, "position": "Kneeling"}).status_code == 400,
+      "refuses an unknown position")
+flagged = post(ma_client, room, action="save", **{**detail, "pregnancy_context": "pregnant", "pulse_bpm": 121})
+check(flagged.status_code == 200 and b'<th scope="row">Position</th><td data-label="Today">Sitting</td>' in flagged.content
+      and b"Synthetic left arm" in flagged.content, "reads back position and note before saving a flagged reading")
+check(post(ma_client, room, action="save", **detail).status_code == 302, "saves respiratory rate, pain, position and note")
+saved = query("""SELECT TOP (1) v.RespRatePerMin, v.PainScore, v.Position, v.VitalsNote FROM clinical.Vitals AS v
+                 WHERE v.EncounterId = %s ORDER BY v.VitalsId DESC""", encounter_id)
+check(saved == [(16, 0, "Sitting", "Synthetic left arm")], "stores the new vitals fields as entered")
+history_page = ma_client.get(room).content
+check(b"16 breaths/min" in history_page and b"pain 0/10" in history_page and b"sitting" in history_page
+      and b"Synthetic left arm" in history_page, "shows the new fields in vitals history")
+
 web_billing, billing_client = sign_in(Role.BILLING)
 billing_client.get(search)
 before = events(web_billing)

@@ -26,7 +26,7 @@ _ROWS = {
     "problems": [(1, "I10", "Essential hypertension", "Synthetic comment", date(2020, 1, 2))],
     "medications": [(2, "Lisinopril", Decimal("10.0000"), "mg", "PO", "Daily", date(2021, 1, 2), None, None)],
     "allergies": [(3, "Penicillin", "Drug", "Hives", "Severe", None)],
-    "vitals": [(4, 9, datetime(2026, 12, 1, 14, 5), 130, 82, 70, Decimal("98.6"), None, None, 98)],
+    "vitals": [(4, 9, datetime(2026, 12, 1, 14, 5), 130, 82, 70, Decimal("98.6"), None, None, 98, None, 0)],
     "encounters": [(9, datetime(2026, 12, 1, 14, 0), "Signed", datetime(2026, 12, 1, 15, 0),
                     "Synthetic note text", "Synthetic assessment", "Synthetic plan")],
     "addenda": [(5, 9, "Synthetic addendum", datetime(2026, 12, 2, 9, 0))],

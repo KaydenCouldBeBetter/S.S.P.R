@@ -15,7 +15,10 @@ _PATIENT = ("PatientId", "MRN", "FirstName", "MiddleName", "LastName", "DateOfBi
 _PROBLEM = ("ProblemId", "DiagnosisCode", "Description")
 _MEDICATION = ("MedicationId", "DrugName", "DoseAmount", "DoseUnit", "Route", "Frequency")
 _ALLERGY = ("AllergyId", "Allergen", "AllergenType", "Reaction", "Severity")
-_VITALS = ("VitalsId", "TakenAt", "SystolicMmHg", "DiastolicMmHg", "PulseBpm", "TempF", "WeightLb", "HeightIn", "SpO2Pct")
+_VITALS = (
+    "VitalsId", "TakenAt", "SystolicMmHg", "DiastolicMmHg", "PulseBpm", "TempF", "WeightLb", "HeightIn", "SpO2Pct",
+    "RespRatePerMin", "PainScore",
+)
 _SUMMARY_SQL = """
 EXEC api.usp_Patient_GetSummary @ActingUserId = %s, @PatientId = %s;
 """

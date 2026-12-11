@@ -75,7 +75,8 @@ class VitalsCheckDisplayTests(SimpleTestCase):
 
         def reading(day, status="Active", **values):
             row = dict.fromkeys(
-                ("SystolicMmHg", "DiastolicMmHg", "PulseBpm", "TempF", "WeightLb", "HeightIn", "SpO2Pct"),
+                ("SystolicMmHg", "DiastolicMmHg", "PulseBpm", "TempF", "WeightLb", "HeightIn", "SpO2Pct",
+                 "RespRatePerMin", "PainScore"),
             )
             return {**row, **values, "TakenAt": datetime(2026, 10, day, 9), "Status": status}
 
@@ -99,3 +100,29 @@ class VitalsCheckDisplayTests(SimpleTestCase):
         self.assertEqual((rows[0]["today"], rows[0]["last"]), ("142/88 mmHg", "127/83 mmHg"))
         self.assertEqual([(tone, word) for tone, word, _ in rows[0]["badges"]], [("warning", "High")])
         self.assertEqual((rows[1]["today"], rows[1]["last"], rows[1]["badges"]), ("72 beats/min", "", []))
+
+
+class VitalsDetailFormTests(SimpleTestCase):
+    """Respiratory rate, pain, position and the note (spec 08 §9.4)."""
+
+    def test_pain_alone_is_a_measurement_and_zero_counts(self):
+        form = VitalsEntryForm({"pregnancy_context": NONPREGNANT, "pain_score": 0, "position": "Lying"})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.measurements()["pain_score"], 0)
+        self.assertEqual(form.measurements()["position"], "Lying")
+
+    def test_position_or_note_alone_is_not_enough(self):
+        form = VitalsEntryForm({"pregnancy_context": NONPREGNANT, "position": "Sitting", "vitals_note": "Synthetic"})
+        self.assertFalse(form.is_valid())
+        self.assertIn("Enter at least one measurement.", form.non_field_errors())
+
+    def test_ranges_and_blank_details(self):
+        for field, value in (("resp_rate_per_min", 3), ("resp_rate_per_min", 61), ("pain_score", 11)):
+            with self.subTest(field=field, value=value):
+                form = VitalsEntryForm({"pregnancy_context": NONPREGNANT, field: value})
+                self.assertFalse(form.is_valid())
+                self.assertIn(field, form.errors)
+        form = VitalsEntryForm({"pregnancy_context": NONPREGNANT, "resp_rate_per_min": 16})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertIsNone(form.measurements()["position"])
+        self.assertIsNone(form.measurements()["vitals_note"])

@@ -90,6 +90,19 @@ EXEC #expect_error N'an empty set of vitals is rejected',
     N'INSERT clinical.Vitals (EncounterId, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, StaffId, StaffId FROM #ids', 547, N'CK_Vitals_AnyMeasurement';
 EXEC #expect_error N'vitals marked in error without a reason are rejected',
     N'INSERT clinical.Vitals (EncounterId, PulseBpm, Status, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, 70, ''EnteredInError'', StaffId, StaffId FROM #ids', 547, N'CK_Vitals_ErrorReason';
+-- 14_clinical_vitals_detail.sql
+EXEC #expect_error N'a respiratory rate above 60 is rejected',
+    N'INSERT clinical.Vitals (EncounterId, RespRatePerMin, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, 61, StaffId, StaffId FROM #ids', 547, N'CK_Vitals_RespRate';
+EXEC #expect_error N'a respiratory rate below 4 is rejected',
+    N'INSERT clinical.Vitals (EncounterId, RespRatePerMin, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, 3, StaffId, StaffId FROM #ids', 547, N'CK_Vitals_RespRate';
+EXEC #expect_error N'a blank vitals note is rejected',
+    N'INSERT clinical.Vitals (EncounterId, PulseBpm, VitalsNote, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, 70, N''   '', StaffId, StaffId FROM #ids', 547, N'CK_Vitals_Note';
+EXEC #expect_error N'a pain score above 10 is rejected',
+    N'INSERT clinical.Vitals (EncounterId, PainScore, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, 11, StaffId, StaffId FROM #ids', 547, N'CK_Vitals_Pain';
+EXEC #expect_error N'an unknown position is rejected',
+    N'INSERT clinical.Vitals (EncounterId, PulseBpm, Position, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, 70, ''Kneeling'', StaffId, StaffId FROM #ids', 547, N'CK_Vitals_Position';
+EXEC #expect_error N'a position and note without a measurement are rejected',
+    N'INSERT clinical.Vitals (EncounterId, Position, VitalsNote, TakenByStaffUserId, ModifiedByStaffUserId) SELECT EncounterId, ''Sitting'', N''Synthetic'', StaffId, StaffId FROM #ids', 547, N'CK_Vitals_AnyMeasurement';
 GO
 -- Entries in error stay stored but drop out of the "current" views -------------------------------
 INSERT clinical.Vitals (EncounterId, SystolicMmHg, DiastolicMmHg, TakenByStaffUserId, ModifiedByStaffUserId)

@@ -1,0 +1,10 @@
+{% comment %}
+Respiratory rate, pain, position and the note for one reading (spec 08 §9.4). A dash when none were recorded.
+Pain 0 is a real score, so every value is tested against None, never for truthiness.
+{% endcomment %}{% spaceless %}<span class="cell-stack"><span>
+{% if reading.RespRatePerMin is not None %}{{ reading.RespRatePerMin }} breaths/min{% endif %}
+{% if reading.RespRatePerMin is not None and reading.PainScore is not None %} · {% endif %}
+{% if reading.PainScore is not None %}pain {{ reading.PainScore }}/10{% endif %}
+{% if reading.Position %}{% if reading.RespRatePerMin is not None or reading.PainScore is not None %} · {% endif %}{{ reading.Position|lower }}{% endif %}
+{% if reading.RespRatePerMin is None and reading.PainScore is None and not reading.Position %}—{% endif %}
+</span>{% if reading.VitalsNote %}<small>{{ reading.VitalsNote }}</small>{% endif %}</span>{% endspaceless %}

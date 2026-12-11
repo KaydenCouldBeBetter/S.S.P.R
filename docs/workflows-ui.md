@@ -41,17 +41,21 @@ Refresh. There is no auto-refresh.
 - Left: "Confirm identity" (instructions, the provider choice, Check in, Cancel check-in, and the link to
   correct date of birth or sex). Right: Contact details and Insurance as read-only summaries, each with an
   "Update" disclosure holding the existing form.
-- Insurance member IDs show as `•••• 4821` in the summary. The edit form inside "Update insurance" still
-  holds the full ID, because editing needs it.
+- Insurance member IDs show as `•••• 4821` in the summary and in the "Update insurance" label. The edit form
+  inside the disclosure still holds the full ID (Kayden's decision): Front Desk's job is to correct insurance,
+  so the full ID is the minimum necessary for that task, on a `no-store` page reached only by Front Desk.
 
 ## Deferred: needs new data or a procedure change (Kayden's call)
 
 - Search columns Sex, MRN, Last visit and Status, and "Check in" only for patients with a visit today.
-- Today: encounter id, reason for visit, completion details, and counts on both scope links.
-- Vitals: respiratory rate, pain, position, notes and "taken at"; allergies on the vitals banner
-  (needs either the rooming procedure to return them or a second audited read per page view).
-- Check-in: "identity confirmed" and "photo ID seen" checkboxes, reason for visit, appointment time,
-  email, contact "confirmed" date and insurance "verified this year".
+- Today: encounter id, completion details, and counts on both scope links. (Reason for visit is now built:
+  see `visit-reason-vitals-detail.md`.)
+- Vitals: "taken at" (respiratory rate, pain, position and notes are now built); allergies on the vitals
+  banner (needs either the rooming procedure to return them or a second audited read per page view).
+- Check-in: "identity confirmed" and "photo ID seen" checkboxes (spec §9.3 makes the first required; not
+  built: it needs new columns, procedure parameters and a server-side rule, so check-in still relies on the
+  instructions on the card), reason for visit at check-in, appointment time, email, contact "confirmed" date
+  and insurance "verified this year".
 
 ## One question Prof. Enke might ask
 

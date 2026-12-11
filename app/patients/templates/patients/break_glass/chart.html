@@ -62,6 +62,8 @@ can't be dismissed. No chart tabs and no edit actions: summary cards first, then
                 <li class="vital-tile"><span class="label">Pulse</span><span class="reading"><span class="value">{{ latest_vitals.PulseBpm|default_if_none:"—" }}</span><span class="unit">beats/min</span></span></li>
                 <li class="vital-tile"><span class="label">Temperature</span><span class="reading"><span class="value">{{ latest_vitals.TempF|default_if_none:"—" }}</span><span class="unit">°F</span></span></li>
                 <li class="vital-tile"><span class="label">SpO₂</span><span class="reading"><span class="value">{{ latest_vitals.SpO2Pct|default_if_none:"—" }}</span><span class="unit">%</span></span></li>
+                {% if latest_vitals.RespRatePerMin is not None %}<li class="vital-tile"><span class="label">Respiratory rate</span><span class="reading"><span class="value">{{ latest_vitals.RespRatePerMin }}</span><span class="unit">breaths/min</span></span></li>{% endif %}
+                {% if latest_vitals.PainScore is not None %}<li class="vital-tile"><span class="label">Pain</span><span class="reading"><span class="value">{{ latest_vitals.PainScore }}</span><span class="unit">of 10</span></span></li>{% endif %}
                 <li class="vital-tile"><span class="label">Weight</span><span class="reading"><span class="value">{{ latest_vitals.WeightLb|default_if_none:"—" }}</span><span class="unit">lb</span></span></li>
                 <li class="vital-tile"><span class="label">Height</span><span class="reading"><span class="value">{{ latest_vitals.HeightIn|default_if_none:"—" }}</span><span class="unit">in</span></span></li>
             </ul>
@@ -89,6 +91,7 @@ can't be dismissed. No chart tabs and no edit actions: summary cards first, then
                 <tr>
                     <th scope="col">Taken (UTC)</th><th scope="col">BP mmHg</th><th scope="col">Pulse beats/min</th>
                     <th scope="col">Temp °F</th><th scope="col">Weight lb</th><th scope="col">Height in</th><th scope="col">SpO₂ %</th>
+                    <th scope="col">Resp. breaths/min</th><th scope="col">Pain of 10</th>
                 </tr>
             </thead>
             <tbody>
@@ -101,6 +104,8 @@ can't be dismissed. No chart tabs and no edit actions: summary cards first, then
                         <td data-label="Weight lb">{{ item.WeightLb|default_if_none:"—" }}</td>
                         <td data-label="Height in">{{ item.HeightIn|default_if_none:"—" }}</td>
                         <td data-label="SpO₂ %">{{ item.SpO2Pct|default_if_none:"—" }}</td>
+                        <td data-label="Resp. breaths/min">{{ item.RespRatePerMin|default_if_none:"—" }}</td>
+                        <td data-label="Pain of 10">{{ item.PainScore|default_if_none:"—" }}</td>
                     </tr>
                 {% endfor %}
             </tbody>

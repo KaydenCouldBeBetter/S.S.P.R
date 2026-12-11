@@ -159,10 +159,14 @@ Codes stay editable after signing so billing gaps can be fixed (RPT-4), by any p
 | WeightLb           | decimal(5,1) | Yes  | CHECK BETWEEN 1.0 AND 1000.0 | Health |                                                    |
 | HeightIn           | decimal(4,1) | Yes  | CHECK BETWEEN 10.0 AND 96.0  | Health |                                                    |
 | SpO2Pct            | tinyint      | Yes  | CHECK BETWEEN 50 AND 100     | Health |                                                    |
+| RespRatePerMin     | tinyint      | Yes  | CHECK BETWEEN 4 AND 60       | Health | Added by 14_clinical_vitals_detail.sql             |
+| PainScore          | tinyint      | Yes  | CHECK BETWEEN 0 AND 10       | Health | 0 is a real score                                  |
+| Position           | varchar(8)   | Yes  | CHECK IN ('Sitting', 'Standing', 'Lying') | Health | Describes a measurement; never enough alone |
+| VitalsNote         | nvarchar(200) | Yes | CHECK LEN > 0                | Health | Free text; describes a measurement                 |
 | TakenByStaffUserId | int          | No   | FK → web.StaffUser           | —      |                                                    |
 | Status             | varchar(16)  | No   | DEFAULT 'Active'; CHECK IN ('Active', 'EnteredInError') | Health | ChangeReason required to mark an error (D6) |
 
-Table CHECKs: systolic and diastolic are both set or both null, and systolic is greater than diastolic; at least one measurement is present. These reject impossible values; the out-of-range warnings in US-11 (for example, BP at or above 180/120) are shown by the app and don't block saving. BMI is computed, not stored.
+Table CHECKs: systolic and diastolic are both set or both null, and systolic is greater than diastolic; at least one measurement is present (`CK_Vitals_AnyMeasurement`: BP, pulse, temperature, weight, height, SpO₂, respiratory rate or pain; position and the note don't count). These reject impossible values; the out-of-range warnings in US-11 (for example, BP at or above 180/120) are shown by the app and don't block saving. BMI is computed, not stored.
 
 ## Clinical lists
 

@@ -36,6 +36,8 @@
                             {% if item.SpO2Pct is not None %}<li class="vital-tile"><span class="label">SpO₂</span><span class="reading"><span class="value">{{ item.SpO2Pct }}</span><span class="unit">%</span></span></li>{% endif %}
                             {% if item.WeightLb is not None %}<li class="vital-tile"><span class="label">Weight</span><span class="reading"><span class="value">{{ item.WeightLb }}</span><span class="unit">lb</span></span></li>{% endif %}
                             {% if item.HeightIn is not None %}<li class="vital-tile"><span class="label">Height</span><span class="reading"><span class="value">{{ item.HeightIn }}</span><span class="unit">in</span></span></li>{% endif %}
+                            {% if item.RespRatePerMin is not None %}<li class="vital-tile"><span class="label">Respiratory rate</span><span class="reading"><span class="value">{{ item.RespRatePerMin }}</span><span class="unit">breaths/min</span></span></li>{% endif %}
+                            {% if item.PainScore is not None %}<li class="vital-tile"><span class="label">Pain</span><span class="reading"><span class="value">{{ item.PainScore }}</span><span class="unit">of 10</span></span></li>{% endif %}
                         </ul>
                     {% empty %}
                         <p class="muted">No vitals recorded.</p>

@@ -27,8 +27,8 @@ from clinical.vitals import (
 
 _COLUMNS = (
     "VitalsId", "EncounterId", "TakenAt", "SystolicMmHg", "DiastolicMmHg", "PulseBpm",
-    "TempF", "WeightLb", "HeightIn", "SpO2Pct", "Status", "ChangeReason",
-    "LastChangedBy", "LastChangedAtUtc",
+    "TempF", "WeightLb", "HeightIn", "SpO2Pct", "RespRatePerMin", "PainScore", "Position", "VitalsNote",
+    "Status", "ChangeReason", "LastChangedBy", "LastChangedAtUtc",
 )
 _ID_COLUMNS = ("SavedVitalsId",)
 
@@ -74,10 +74,10 @@ class VitalsTests(SimpleTestCase):
         self.assertIn("EXEC api.usp_Vitals_Save", sql)
         self.assertIn("@SavedVitalsId = @saved_id OUTPUT", sql)
         self.assertIn("SELECT @saved_id AS SavedVitalsId", sql)
-        self.assertEqual(sql.count("%s"), 11)
+        self.assertEqual(sql.count("%s"), 15)
         self.assertEqual(
             params, (7, 5, None, 180, 120, 72, Decimal("98.6"), Decimal("1000.0"),
-                     Decimal("61.7"), 100, None)
+                     Decimal("61.7"), 100, None, None, None, None, None)
         )
         self.assertEqual(params[6].as_tuple().exponent, -1)
         self.assertEqual(self.cursor.nextset.call_count, 3)
@@ -95,12 +95,29 @@ class VitalsTests(SimpleTestCase):
         self.connections.__getitem__.assert_called_once_with("rt_nurse")
         sql, params = self.cursor.execute.call_args.args
         self.assertNotIn(reason, sql)
-        self.assertEqual(params, (7, 5, 9, None, None, 75, None, None, None, None, reason))
+        self.assertEqual(params, (7, 5, 9, None, None, 75, None, None, None, None, None, None, None, None, reason))
+
+    def test_save_binds_respiratory_rate_pain_position_and_note(self):
+        self.set_results((_ID_COLUMNS, [(9,)]))
+        save_vitals(self.actor, encounter_id=5, resp_rate_per_min=16, pain_score=0,
+                    position="Sitting", vitals_note=" Synthetic left arm ")
+        _, params = self.cursor.execute.call_args.args
+        self.assertEqual(params[10:14], (16, 0, "Sitting", "Synthetic left arm"))
+
+    def test_new_vitals_fields_are_checked_before_sql(self):
+        for values in ({"resp_rate_per_min": 3}, {"resp_rate_per_min": 61}, {"pain_score": 11},
+                       {"pain_score": -1}, {"pulse_bpm": 72, "position": "Kneeling"},
+                       {"pulse_bpm": 72, "vitals_note": "x" * 201}, {"position": "Sitting"}):
+            with self.subTest(values=values), self.assertRaises(VitalsInvalid):
+                save_vitals(self.actor, encounter_id=5, **values)
+        self.cursor.execute.assert_not_called()
 
     def test_mark_error_derives_patient_and_verifies_encounter_before_writing(self):
         at = datetime(2026, 12, 6)
         encounter = (5, 8, at, "Signed", 2, "Synthetic Provider", at, "Synthetic Provider")
-        reading = (9, 5, at, None, None, 72, None, None, None, None, "Active", None, "Synthetic Staff", at)
+        reading = (
+            9, 5, at, None, None, 72, None, None, None, None, None, None, None, None, "Active", None, "Synthetic Staff", at,
+        )
         with patch.object(vitals, "_call", side_effect=[[encounter], [reading], None]) as execute:
             mark_vitals_error(self.actor, encounter_id=5, vitals_id=9, reason=" Retaken ")
         self.assertEqual(execute.call_args_list, [
@@ -112,7 +129,9 @@ class VitalsTests(SimpleTestCase):
     def test_mark_error_refuses_a_reading_bound_to_another_encounter(self):
         at = datetime(2026, 12, 6)
         encounter = (5, 8, at, "CheckedIn", 2, "Synthetic Provider", None, None)
-        reading = (9, 4, at, None, None, 72, None, None, None, None, "Active", None, "Synthetic Staff", at)
+        reading = (
+            9, 4, at, None, None, 72, None, None, None, None, None, None, None, None, "Active", None, "Synthetic Staff", at,
+        )
         with patch.object(vitals, "_call", side_effect=[[encounter], [reading]]) as execute:
             with self.assertRaises(VitalsNotFound):
                 mark_vitals_error(self.actor, encounter_id=5, vitals_id=9, reason="Synthetic retake")
@@ -121,10 +140,10 @@ class VitalsTests(SimpleTestCase):
     def test_list_returns_complete_rows_across_encounters_in_sql_order(self):
         at = datetime(2026, 12, 6, 12, 30)
         rows = [
-            (9, 5, at, None, None, 72, None, None, None, None, "EnteredInError",
+            (9, 5, at, None, None, 72, None, None, None, None, None, None, None, None, "EnteredInError",
              "Synthetic retake", "Synthetic Staff", at),
-            (6, 4, at, 120, 80, None, Decimal("98.6"), None, None, None, "Active",
-             None, "Synthetic Staff", at),
+            (6, 4, at, 120, 80, None, Decimal("98.6"), None, None, None, 16, 0, "Sitting", "Synthetic note",
+             "Active", None, "Synthetic Staff", at),
         ]
         for role, alias in (
             (Role.PROVIDER, "rt_provider"), (Role.NURSE, "rt_nurse"),

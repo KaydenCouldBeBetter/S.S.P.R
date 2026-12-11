@@ -183,7 +183,8 @@ BEGIN
         INTO #medications FROM clinical.vw_ActiveMedication WHERE PatientId = @PatientId;
         SELECT AllergyId, Allergen, AllergenType, Reaction, Severity, OnsetDate
         INTO #allergies FROM clinical.vw_ActiveAllergy WHERE PatientId = @PatientId;
-        SELECT VitalsId, EncounterId, TakenAt, SystolicMmHg, DiastolicMmHg, PulseBpm, TempF, WeightLb, HeightIn, SpO2Pct
+        SELECT VitalsId, EncounterId, TakenAt, SystolicMmHg, DiastolicMmHg, PulseBpm, TempF, WeightLb, HeightIn, SpO2Pct,
+               RespRatePerMin, PainScore
         INTO #vitals FROM clinical.vw_ValidVitals WHERE PatientId = @PatientId;
         SELECT e.EncounterId, e.CheckInAt, e.Status, e.SignedAt, n.NoteText, n.Assessment, n.PlanText
         INTO #encounters

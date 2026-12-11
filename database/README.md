@@ -22,6 +22,7 @@ but `IF OBJECT_ID` guards don't change an existing table: after editing a table,
 | `04_tde_certificate.sql`, `05_tde_database.sql` | server admin, through `scripts/enable_tde.sh` only | TDE certificate in master; database encryption key; encryption on (NFR-08) | Skipped: Azure encrypts with a service-managed key |
 | `manage.py migrate`, `manage.py seed_staff` | `deploy` | Django tables in `web`; synthetic staff | Same |
 | `10`–`13` | `deploy` | Reference, clinical, audit and settings tables | Same |
+| `14_clinical_vitals_detail.sql` | `deploy` | Respiratory rate, pain, position and note on `clinical.Vitals`; guarded, so it updates existing databases | Same |
 | `20_views.sql` | `deploy` | Internal views | Same |
 | `30`–`34` | `deploy` | Security, patient, encounter, clinical and practice settings procedures (40 in `api`) | Same |
 | `36_api_intake_flags.sql` | `deploy` | Encounter intake and reconciliation flag procedures | Same |

@@ -512,7 +512,8 @@ BEGIN
         JOIN ref.DiagnosisCode AS d ON d.Code = x.DiagnosisCode
         WHERE e.PatientId = @PatientId;
         SELECT v.EncounterId, v.TakenAt AS TakenAtUtc, v.SystolicMmHg, v.DiastolicMmHg, v.PulseBpm, v.TempF,
-               v.WeightLb, v.HeightIn, v.SpO2Pct, v.Status, v.ChangeReason
+               v.WeightLb, v.HeightIn, v.SpO2Pct, v.RespRatePerMin, v.PainScore, v.Position, v.VitalsNote,
+               v.Status, v.ChangeReason
         INTO #vitals
         FROM clinical.Vitals AS v
         JOIN clinical.Encounter AS e ON e.EncounterId = v.EncounterId

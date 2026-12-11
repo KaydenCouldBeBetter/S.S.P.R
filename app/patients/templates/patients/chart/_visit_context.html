@@ -18,6 +18,8 @@ JS it stays open as an ordinary section. Everything here comes from the chart re
                     {% if latest.PulseBpm is not None %}<li>Pulse <strong>{{ latest.PulseBpm }}</strong> beats/min</li>{% endif %}
                     {% if latest.TempF is not None %}<li>Temp <strong>{{ latest.TempF }}</strong> °F</li>{% endif %}
                     {% if latest.SpO2Pct is not None %}<li>SpO₂ <strong>{{ latest.SpO2Pct }}</strong> %</li>{% endif %}
+                    {% if latest.RespRatePerMin is not None %}<li>Resp. rate <strong>{{ latest.RespRatePerMin }}</strong> breaths/min</li>{% endif %}
+                    {% if latest.PainScore is not None %}<li>Pain <strong>{{ latest.PainScore }}</strong> of 10</li>{% endif %}
                     {% if latest.WeightLb is not None %}<li>Weight <strong>{{ latest.WeightLb }}</strong> lb</li>{% endif %}
                 </ul>
             {% else %}

@@ -194,7 +194,7 @@ PATIENT_EXPORT = Report(
         ("EncounterId", "AddendumText", "CreatedAtUtc", "CreatedBy"),
         ("EncounterId", "DiagnosisCode", "Description", "Sequence", "Status", "ChangeReason"),
         ("EncounterId", "TakenAtUtc", "SystolicMmHg", "DiastolicMmHg", "PulseBpm", "TempF", "WeightLb",
-         "HeightIn", "SpO2Pct", "Status", "ChangeReason"),
+         "HeightIn", "SpO2Pct", "RespRatePerMin", "PainScore", "Position", "VitalsNote", "Status", "ChangeReason"),
         ("EncounterId", "RequestedOn", "RequestedBy", "TargetDescription", "AmendmentText", "Decision",
          "DenialReason", "RecordedAtUtc"),
     ),

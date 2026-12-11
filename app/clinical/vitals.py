@@ -20,6 +20,7 @@ EXEC api.usp_Vitals_Save
     @ActingUserId = %s, @EncounterId = %s, @VitalsId = %s,
     @SystolicMmHg = %s, @DiastolicMmHg = %s, @PulseBpm = %s,
     @TempF = %s, @WeightLb = %s, @HeightIn = %s, @SpO2Pct = %s,
+    @RespRatePerMin = %s, @PainScore = %s, @Position = %s, @VitalsNote = %s,
     @ChangeReason = %s, @SavedVitalsId = @saved_id OUTPUT;
 SELECT @saved_id AS SavedVitalsId;
 """
@@ -37,9 +38,11 @@ EXEC api.usp_Vitals_List @ActingUserId = %s, @PatientId = %s;
 """
 _LIST_COLUMNS = (
     "VitalsId", "EncounterId", "TakenAt", "SystolicMmHg", "DiastolicMmHg", "PulseBpm",
-    "TempF", "WeightLb", "HeightIn", "SpO2Pct", "Status", "ChangeReason",
-    "LastChangedBy", "LastChangedAtUtc",
+    "TempF", "WeightLb", "HeightIn", "SpO2Pct", "RespRatePerMin", "PainScore", "Position", "VitalsNote",
+    "Status", "ChangeReason", "LastChangedBy", "LastChangedAtUtc",
 )
+POSITIONS = ("Sitting", "Standing", "Lying")
+VITALS_NOTE_LIMIT = 200
 
 _DENIED = "You do not have access to this vitals action."
 _INVALID = "Enter valid vitals details."
@@ -197,6 +200,7 @@ def _call(alias, sql, params, *, expected_columns=None):
 def save_vitals(
     actor, *, encounter_id, vitals_id=None, systolic_mmhg=None, diastolic_mmhg=None,
     pulse_bpm=None, temp_f=None, weight_lb=None, height_in=None, spo2_pct=None,
+    resp_rate_per_min=None, pain_score=None, position=None, vitals_note=None,
     change_reason=None,
 ):
     """Create or fully replace a reading's measurements and return its saved ID.
@@ -216,13 +220,16 @@ def save_vitals(
     measurements = (
         systolic, diastolic, _integer(pulse_bpm, 20, 250),
         _decimal(temp_f, 90, 110), _decimal(weight_lb, 1, 1000), _decimal(height_in, 10, 96),
-        _integer(spo2_pct, 50, 100),
+        _integer(spo2_pct, 50, 100), _integer(resp_rate_per_min, 4, 60), _integer(pain_score, 0, 10),
     )
     if all(value is None for value in measurements):
         raise VitalsInvalid("Enter at least one measurement.")
+    if position is not None and position not in POSITIONS:
+        raise VitalsInvalid(_INVALID)
+    note = _reason(vitals_note, required=False)   # same 200-character, UTF-16 rule as a reason
 
     rows = _call(
-        alias, _SAVE_SQL, (actor.pk, encounter_id, vitals_id, *measurements, reason),
+        alias, _SAVE_SQL, (actor.pk, encounter_id, vitals_id, *measurements, position, note, reason),
         expected_columns=("SavedVitalsId",),
     )
     if len(rows) != 1 or len(rows[0]) != 1 or not _valid_id(rows[0][0]):
