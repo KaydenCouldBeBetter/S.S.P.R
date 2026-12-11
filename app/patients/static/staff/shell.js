@@ -208,8 +208,8 @@ function ssprSkew(el) {
     var locking = false;
     if (!(idleMs > 0) || !lockUrl || !keepaliveUrl) return;
     // A warning as long as the timeout would leave no idle time before it: shorten the warning, never drop
-    // the lock, so short timeouts still conceal the page.
-    if (!(warnMs < idleMs)) warnMs = idleMs / 2;
+    // the lock, so short timeouts still conceal the page. Keep 20 seconds to respond where the timeout allows.
+    if (!(warnMs < idleMs)) warnMs = Math.max(idleMs / 2, Math.min(20000, idleMs - 2000));
 
     function touched(now) {
         var stored = Number(ssprStore(KEY));
