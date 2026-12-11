@@ -143,10 +143,16 @@ BEGIN
     SET @LastName = LTRIM(RTRIM(@LastName));
     SET @OverrideReason = NULLIF(LTRIM(RTRIM(@OverrideReason)), N'');
     -- The reason goes into audit Detail, which must never hold patient data: only the fixed values the
-    -- app offers are accepted (patients/registration.py, RegistrationOverrideReason).
+    -- app offers are accepted (patients/registration.py, RegistrationOverrideReason). The binary
+    -- collation makes the match exact, and the audit gets the fixed literal, never the caller's text.
     IF @OverrideReason IS NOT NULL
-       AND @OverrideReason NOT IN (N'Shared household phone', N'Verified distinct patient')
-        THROW 50006, 'Choose one of the listed override reasons.', 1;
+    BEGIN
+        SET @OverrideReason = CASE @OverrideReason COLLATE Latin1_General_BIN2
+            WHEN N'Shared household phone' THEN N'Shared household phone'
+            WHEN N'Verified distinct patient' THEN N'Verified distinct patient' END;
+        IF @OverrideReason IS NULL
+            THROW 50006, 'Choose one of the listed override reasons.', 1;
+    END;
 
     DECLARE @Matches int, @Detail nvarchar(400), @LockResult int;
 
