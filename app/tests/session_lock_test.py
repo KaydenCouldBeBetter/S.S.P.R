@@ -317,6 +317,8 @@ class SessionLockTests(TransactionTestCase):
         self.assertIn(reverse("account_login"), response["Location"])
         # Session is gone (full logout).
         self.assertNotIn(SESSION_KEY, client.session)
+        # A forced sign-out is recorded like any other (sweep AT-09).
+        self.assertIn(("SignOut", "SessionLimit"), self.audit_objects)
 
     @override_settings(STAFF_IDLE_LOCK_SECONDS=900, STAFF_SESSION_MAX_SECONDS=43200)
     def test_hard_expiry_takes_precedence_over_idle_lock(self):
