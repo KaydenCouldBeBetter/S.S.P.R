@@ -118,10 +118,10 @@ class AmendmentWorklistViews(SimpleTestCase):
                           "ProviderName": "Synthetic Provider"}
         with patch.object(worklist, "list_today", return_value=(_TODAY, [row])) as read:
             response = self.client.get(reverse("patients:today"), {"scope": "mine"})
-        self.assertContains(response, "Tuesday, 12/08/2026")
+        self.assertContains(response, "Tuesday, Dec 8, 2026")
         self.assertContains(response, "9:12 AM")
         self.assertContains(response, 'class="signed-visit"')
-        self.assertContains(response, "My patients")
+        self.assertContains(response, ">My visits<")
         self.assertContains(response, 'name="patient_id" value="42"')
         self.assertIn("no-store", response.headers["Cache-Control"])
         read.assert_called_once_with(self.actor, mine_only=True)
@@ -148,7 +148,7 @@ class AmendmentWorklistViews(SimpleTestCase):
                 self.actor.role_code = role
                 response = self.client.get(reverse("patients:today"))
                 self.assertContains(response, "No check-ins for today")
-                self.assertNotContains(response, "My patients")
+                self.assertNotContains(response, ">My visits<")
 
     def test_provider_records_amendment_using_scoped_visit_and_single_use_receipt(self):
         self.stub_chart()

@@ -47,6 +47,10 @@ def today(request):
         return chart_actions.failure(error)
     for row in rows:
         row["StatusLabel"] = _STATUS.get(row["Status"], row["Status"])
+    # Same rows, split for display: the queue first, then visits already signed today.
+    waiting = [row for row in rows if row["Status"] != "Signed"]
+    done = [row for row in rows if row["Status"] == "Signed"]
     return render(request, "patients/worklist.html", {
-        "practice_date": practice_date, "rows": rows, "provider": provider, "mine_only": mine_only,
+        "practice_date": practice_date, "rows": rows, "waiting": waiting, "done": done,
+        "provider": provider, "mine_only": mine_only,
     })

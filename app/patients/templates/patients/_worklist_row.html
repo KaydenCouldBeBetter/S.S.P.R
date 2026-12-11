@@ -1,0 +1,21 @@
+<tr{% if row.Status == "Signed" %} class="signed-visit"{% endif %}>
+    <td>{{ row.CheckInLocal|date:"g:i A" }}</td>
+    <td><span class="cell-stack"><strong>{{ row.LastName|upper }}, {{ row.FirstName }}{% if row.MiddleName %} {{ row.MiddleName }}{% endif %}</strong>
+        <small>{{ row.DateOfBirth|date:"M j, Y" }} ({{ row.Age }} y) · MRN {{ row.MRN }}</small></span></td>
+    <td class="secondary-cell">{{ row.ProviderName }}</td>
+    <td>
+        {% if row.Status == "Signed" %}<span class="badge tone-success"><svg aria-hidden="true"><use href="#i-check"/></svg>{{ row.StatusLabel }}</span>
+        {% elif row.Status == "CheckedIn" %}<span class="badge"><svg aria-hidden="true"><use href="#i-pending"/></svg>{{ row.StatusLabel }}</span>
+        {% else %}<span class="badge tone-info"><svg aria-hidden="true"><use href="#i-clock"/></svg>{{ row.StatusLabel }}</span>{% endif %}
+    </td>
+    <td>
+        {% if row.MinutesWaiting is None %}<span class="muted-cell">—</span>
+        {% elif row.MinutesWaiting > 30 %}<span class="badge tone-warning"><svg aria-hidden="true"><use href="#i-alert"/></svg>{{ row.MinutesWaiting }} min<span class="visually-hidden">, long wait</span></span>
+        {% else %}<span class="badge">{{ row.MinutesWaiting }} min</span>{% endif %}
+    </td>
+    <td><form action="{% url 'patients:open_chart' %}" method="post">
+        {% csrf_token %}
+        <input type="hidden" name="patient_id" value="{{ row.PatientId }}">
+        <button class="{% if row.Status == 'Signed' %}quiet{% endif %}" type="submit">Open chart<span class="visually-hidden"> for {{ row.LastName }}, {{ row.FirstName }}</span></button>
+    </form></td>
+</tr>

@@ -368,3 +368,12 @@ details > summary { color: var(--color-text-link); font-weight: 600; cursor: poi
 /* Inline form holding a single quiet action (e.g. a POST that opens a record). */
 form.action { margin: 0 0 0 auto; }
 .section-header form.action .link-button { min-height: 24px; padding: 0 var(--space-4); font-size: 12px; line-height: 16px; letter-spacing: .2px; }
+
+/* Segmented control: a small nav of mutually exclusive views (e.g. My visits / All providers). */
+.segmented { display: inline-flex; border: 1px solid var(--color-border-control); border-radius: var(--radius-md); overflow: hidden; }
+.segmented a { padding: 5px var(--space-12); color: var(--color-text-secondary); text-decoration: none; white-space: nowrap; }
+.segmented a + a { border-left: 1px solid var(--color-border-control); }
+.segmented a:hover { background: var(--color-bg-subtle); color: var(--color-text-primary); }
+.segmented a[aria-current] { background: var(--color-bg-selected); color: var(--color-text-selected); font-weight: 600; }
+.card-empty { color: var(--color-text-secondary); }
+tbody + tbody { border-top: 0; }
