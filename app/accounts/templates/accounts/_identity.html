@@ -1,0 +1,8 @@
+<section class="identity-card" aria-label="You">
+    <span class="monogram" aria-hidden="true">{% if request.user.first_name %}{{ request.user.first_name|slice:":1" }}{{ request.user.last_name|slice:":1" }}{% else %}{{ request.user.username|slice:":2"|upper }}{% endif %}</span>
+    <div>
+        <p class="identity-name">{{ request.user.get_full_name|default:request.user.username }}</p>
+        <p class="identity-detail"><span class="role-tag">{{ request.user.get_role_code_display }}</span> Signed in as {{ request.user.username }}</p>
+        <p class="identity-detail">Only a System Admin can change your name or role.</p>
+    </div>
+</section>
