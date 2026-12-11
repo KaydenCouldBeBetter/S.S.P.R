@@ -68,10 +68,12 @@ class StaffUser(AbstractUser):
     def save(self, *args, **kwargs):
         # A role is set when the account is created and never changed in place: web_app is denied UPDATE on
         # RoleCode (database/50_grants.sql), so a full save of an existing account, such as Django's
-        # changepassword command, writes every other column.
+        # changepassword command, writes every other loaded column (deferred ones stay unwritten, as in Django).
         if not self._state.adding and kwargs.get("update_fields") is None and not kwargs.get("force_insert"):
+            deferred = self.get_deferred_fields()
             kwargs["update_fields"] = [
-                f.name for f in self._meta.concrete_fields if not f.primary_key and f.name != "role_code"
+                f.attname for f in self._meta.concrete_fields
+                if not f.primary_key and f.name != "role_code" and f.attname not in deferred
             ]
         super().save(*args, **kwargs)
 

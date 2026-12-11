@@ -21,6 +21,16 @@ class StaffUserSaveTests(SimpleTestCase):
         self.assertIn("password", fields)
         self.assertIn("last_login", fields)
 
+    def test_full_save_leaves_deferred_fields_unwritten(self):
+        user = StaffUser(pk=9, username="deferred_check", role_code=Role.NURSE)
+        user._state.adding = False
+        with patch.object(StaffUser, "get_deferred_fields", return_value={"password", "is_active"}):
+            fields = self.saved_fields(user)
+        self.assertIn("username", fields)
+        self.assertNotIn("password", fields)
+        self.assertNotIn("is_active", fields)
+        self.assertNotIn("role_code", fields)
+
     def test_new_accounts_and_named_fields_are_saved_as_asked(self):
         new = StaffUser(username="new_check", role_code=Role.NURSE)
         self.assertIsNone(self.saved_fields(new))
