@@ -8,6 +8,7 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.db.models import Q
 
+from .credentials import temporary_password_expired
 from .fields import DateTimeSecondsField, VarCharField
 
 
@@ -57,6 +58,11 @@ class StaffUser(AbstractUser):
         default=False, db_default=False, db_column="MustChangePassword"
     )
 
+    # Set by an admin reset only. A reset password stops working 24 hours later; see accounts/credentials.py.
+    temporary_password_issued_at = DateTimeSecondsField(
+        null=True, blank=True, db_column="TemporaryPasswordIssuedAt"
+    )
+
     objects = StaffUserManager()
 
     EMAIL_FIELD = None
@@ -74,6 +80,15 @@ class StaffUser(AbstractUser):
             ),
         ]
 
+    def check_password(self, raw_password):
+        """An expired reset password fails exactly like a wrong one, so every sign-in path refuses it.
+
+        Hashing runs first so an expired password can't be told apart by timing. The change-password
+        forms check the hash directly, so a person already signed in can still replace it.
+        """
+        matches = super().check_password(raw_password)
+        return matches and not temporary_password_expired(self)
+
     def clean(self):
         # Skip AbstractUser.clean(), which normalizes the email address that doesn't exist.
         AbstractBaseUser.clean(self)
@@ -89,3 +104,23 @@ class StaffLockoutWindow(models.Model):
     failures = models.JSONField(default=list)
     expires_at = models.DateTimeField(db_index=True)
     locked_until = models.DateTimeField(null=True, blank=True)
+
+
+class StaffResetConfirmation(models.Model):
+    """The latest open "Reset password" confirmation of one administrator for one account (US-05).
+
+    Held in the database, not the session: the session backend saves the whole session on every request, so a
+    stale save could bring an older nonce back. Opening the page replaces the row for that pair; submitting
+    deletes it in the same transaction as the reset, and only if the nonce matches. Another account's row is
+    never touched. The fingerprint is a digest of the password hash seen when the page was opened.
+    """
+
+    admin_id = models.IntegerField(db_column="AdminStaffUserId")
+    target_id = models.IntegerField(db_column="TargetStaffUserId")
+    nonce = models.CharField(max_length=24, db_column="Nonce")
+    fingerprint = models.CharField(max_length=64, db_column="Fingerprint")
+    issued_at = models.DateTimeField(db_column="IssuedAt")
+
+    class Meta:
+        db_table = "StaffResetConfirmation"
+        constraints = [models.UniqueConstraint(fields=["admin_id", "target_id"], name="UQ_StaffResetConfirmation_Pair")]

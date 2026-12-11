@@ -10,8 +10,11 @@ on its next click.
 
 **Locked account.** Filter on **Locked**, open it and select **Unlock account**, after confirming who asked.
 
-**Forgotten password or lost temporary password.** There is no reset page yet (US-05). Disable the account
-and create a new one with a new username.
+**Forgotten password or lost temporary password.** Open the account and select **Reset password**. Read the
+confirmation, check who is asking, and confirm. The new temporary password (four words and a number) is shown
+**once**, with its deadline: give it to the person in person. It works for 24 hours. Their old password and open sessions stop working, and they choose a
+new password at their next sign-in. It doesn't unlock the account, so use **Unlock account** too if it is locked.
+You can't reset your own password here: use **Change password**.
 
 **Security events.** Sign-ins, lockouts and account changes, with patient details hidden.
 

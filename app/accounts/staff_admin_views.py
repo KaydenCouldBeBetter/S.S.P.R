@@ -152,3 +152,35 @@ def staff_admin_action(request, staff_id, action):
         messages.info(request, message)
         return redirect("staff_admin_detail", staff_id=staff_id)
     return render(request, "accounts/staff_confirm.html", {"account": account, "action": action})
+
+
+@_admin_view
+@require_http_methods(["GET", "HEAD", "POST"])
+def staff_admin_reset_password(request, staff_id):
+    """Confirm, then issue a temporary password that is shown once in this response only.
+
+    The confirmation page stores a fingerprint of the account's password hash and a nonce in the database, keyed
+    to this administrator and this account, and puts the nonce in its form. The reset runs only if the form's
+    nonce is that row's current one and the hash still matches, and spends the row in the same transaction. A
+    double click, a refresh, an older tab or a second admin can't issue a second password or spend another
+    confirmation, and nothing here depends on the session.
+    """
+    account = get_object_or_404(_accounts(), pk=staff_id)
+    try:
+        if request.method != "POST":
+            nonce = staff_admin.open_reset_confirmation(request, target_id=staff_id)
+            return render(request, "accounts/staff_reset_confirm.html", {"account": account, "confirmation": nonce})
+        handoff = staff_admin.reset_staff_password(
+            request, target_id=staff_id, confirmation=request.POST.get("confirmation", ""),
+        )
+    except staff_admin.StaffAdminInvalid as error:
+        messages.error(request, str(error))
+        return redirect("staff_admin_detail", staff_id=staff_id)
+    except staff_admin.StaffAdminConflict as error:
+        messages.error(request, f"{error} Open Reset password again.")
+        return redirect("staff_admin_detail", staff_id=staff_id)
+    # Return directly after the commit. Do not put the credential in messages, a session or a redirect.
+    return render(request, "accounts/staff_handoff.html", {
+        "staff_name": account.first_name or account.username, "account_id": account.pk, "account": account,
+        "temporary_password": handoff.take_temporary_password(), "expires_at": handoff.expires_at, "reset": True,
+    })

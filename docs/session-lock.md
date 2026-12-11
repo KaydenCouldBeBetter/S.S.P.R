@@ -15,8 +15,8 @@ Staff must finish the initial password change in the browser session
 that consumed their one-use temporary password. If it expires, including
 a pending session without timestamps when this feature rolls out, the
 temporary password cannot start a new session. Contact the System Admin.
-Until US-05 provides a reset flow, the documented recovery is to disable
-the account and provision a new username.
+The System Admin can issue a new temporary password with **Reset password**
+([password-reset.md](password-reset.md)).
 
 Successful reauthentication records `SignIn / Success` with the object
 type `SessionUnlock`, using the existing audit procedure and ledger.
