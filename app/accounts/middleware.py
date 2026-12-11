@@ -4,7 +4,7 @@ from math import isfinite
 from urllib.parse import urlencode
 
 from django.conf import settings
-from django.contrib.auth import SESSION_KEY, logout
+from django.contrib.auth import SESSION_KEY, get_user_model, logout
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.cache import add_never_cache_headers
@@ -36,24 +36,34 @@ def session_is_locked(request):
 
 
 
-def forced_sign_out(request, reason):
+def forced_sign_out(request, reason, user=None):
     """End the session for the server's own reasons, recorded like any sign-out (no patient data).
 
-    The sign-out never waits on the audit: if the row can't be written, the failure is logged and the
-    session still ends, because keeping it open would be the unsafe choice.
+    The session ends first and the audit row follows, so a slow or failing audit write can't keep the
+    session open. If the row can't be written, the failure is logged; the session has ended either way.
     """
+    user = request.user if user is None else user
+    logout(request)
+    _audit_sign_out(request, user, reason)
+
+
+def _audit_sign_out(request, user, reason):
     try:
-        audit.require_security_event(request, "SignOut", "Success", user=request.user, object_type=reason)
+        audit.require_security_event(request, "SignOut", "Success", user=user, object_type=reason)
     except audit.AuthAuditUnavailable:
         pass   # require_security_event already logged it
-    logout(request)
+
 
 class StaffMfaMiddleware(MiddlewareMixin):
     def process_view(self, request, view_func, view_args, view_kwargs):
         if not request.user.is_authenticated:
             if SESSION_KEY in request.session:
                 # Disabled accounts must not regain this session if reactivated later.
+                user_id = request.session.get(SESSION_KEY)
                 request.session.flush()
+                user = get_user_model()._default_manager.filter(pk=user_id).first()
+                if user is not None:
+                    _audit_sign_out(request, user, "AccountDisabled")
             return None
 
         view_name = request.resolver_match.view_name

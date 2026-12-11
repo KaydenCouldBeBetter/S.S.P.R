@@ -55,7 +55,7 @@ class AuthAuditTests(TransactionTestCase):
         with connection.cursor() as cursor:
             cursor.execute("DROP TABLE test_auth_audit")
 
-    def write_audit(self, request, event, outcome, *, user=None, username=None):
+    def write_audit(self, request, event, outcome, *, user=None, username=None, object_type=None, object_id=None):
         self.attempted_events.append(event)
         if event == "MfaEnrolled":
             self.assertTrue(connection.in_atomic_block)
@@ -156,11 +156,13 @@ class AuthAuditTests(TransactionTestCase):
         self.assertEqual(self.client.get(protected_url).status_code, 200)
 
         session_key = self.client.session.session_key
+        sign_outs = self.event_count("SignOut")
         StaffUser.objects.filter(pk=self.user.pk).update(is_active=False)
         denied = self.client.get(protected_url)
         self.assertEqual(denied.status_code, 302)
         self.assertTrue(denied.url.startswith(reverse("account_login")))
         self.assertFalse(Session.objects.filter(session_key=session_key).exists())
+        self.assertEqual(self.event_count("SignOut"), sign_outs + 1)
 
         StaffUser.objects.filter(pk=self.user.pk).update(is_active=True)
         replay = Client()
