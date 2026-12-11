@@ -1,9 +1,17 @@
 {% extends "accounts/staff_base.html" %}
 {% block main %}
-<div class="heading"><h1>Accounts</h1><a class="button" href="{% url 'staff_admin_create' %}">Create account</a></div>
+{% load sspr_ui %}
+<div class="page-header">
+    <div>
+        <h1>Staff accounts</h1>
+        <p class="page-subtitle">{{ page.paginator.count }} account{{ page.paginator.count|pluralize }} · sorted by last name</p>
+    </div>
+    <span class="spacer"></span>
+    <a class="btn" href="{% url 'staff_admin_create' %}"><svg aria-hidden="true"><use href="#i-plus"/></svg>Create account</a>
+</div>
 <form class="filters" method="post" action="{% url 'staff_admin_accounts' %}" autocomplete="off">
     {% csrf_token %}
-    <div><label for="staff-query">Name or username</label><input id="staff-query" type="text" name="q" value="{{ q }}" maxlength="150"></div>
+    <div><label for="staff-query">Name or username</label><input id="staff-query" type="search" name="q" value="{{ q }}" maxlength="150"></div>
     <div><label for="staff-role">Role</label><select id="staff-role" name="role">
         <option value="">All roles</option>
         {% for code, label in roles %}<option value="{{ code }}"{% if code == role %} selected{% endif %}>{{ label }}</option>{% endfor %}
@@ -12,22 +20,25 @@
         <option value="">All statuses</option>
         {% for key, label in statuses.items %}<option value="{{ key }}"{% if key == status %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select></div>
-    <button class="button secondary" type="submit">Filter</button>
+    <div class="filters-actions">
+        <button class="secondary" type="submit">Apply</button>
+        <a class="btn quiet" href="{% url 'staff_admin_accounts' %}">Clear</a>
+    </div>
 </form>
 {% if accounts %}
-<p class="muted">{{ page.paginator.count }} account{{ page.paginator.count|pluralize }}, sorted by last name.</p>
 <div class="table">
     <table class="stack">
-        <caption class="visually-hidden">Staff accounts</caption>
-        <thead><tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Authenticator</th><th scope="col">Last sign-in</th></tr></thead>
+        <caption class="visually-hidden">Staff accounts, sorted by last name</caption>
+        <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Authenticator</th><th scope="col">Last sign-in</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
         <tbody>
         {% for account in accounts %}
             <tr>
-                <td data-label="Name"><a href="{% url 'staff_admin_detail' account.pk %}">{{ account.get_full_name|default:account.username }}</a></td>
-                <td data-label="Username">{{ account.username }}</td><td data-label="Role">{{ account.get_role_code_display }}</td>
-                <td data-label="Status">{% include "accounts/staff_status.html" %}</td>
-                <td data-label="Authenticator">{% if account.has_totp %}Set up{% else %}Not set up{% endif %}</td>
-                <td data-label="Last sign-in">{{ account.last_login|date:"m/d/Y g:i A"|default:"Never" }}</td>
+                <th scope="row" data-label="Name"><span class="account-name"><span>{% if account.last_name %}{{ account.last_name }}, {{ account.first_name }}{% else %}{{ account.username }}{% endif %}</span><span class="account-username">{{ account.username }}</span></span></th>
+                <td data-label="Role">{{ account.get_role_code_display }}</td>
+                <td data-label="Status">{% include "accounts/_status_badge.html" %}</td>
+                <td data-label="Authenticator">{% if account.has_totp %}{% badge "success" "Set up" %}{% else %}{% badge "warning" "Not set up" %}{% endif %}</td>
+                <td data-label="Last sign-in">{% if account.last_login %}{% local_datetime account.last_login %}{% else %}Never{% endif %}</td>
+                <td class="cell-actions">{% if account.account_status == "locked" %}<a class="btn secondary" href="{% url 'staff_admin_detail' account.pk %}">Review lockout<span class="visually-hidden"> for {{ account.username }}</span></a>{% else %}<a class="btn quiet" href="{% url 'staff_admin_detail' account.pk %}">Manage<span class="visually-hidden"> {{ account.username }}</span></a>{% endif %}</td>
             </tr>
         {% endfor %}
         </tbody>

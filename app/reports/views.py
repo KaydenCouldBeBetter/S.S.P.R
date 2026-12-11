@@ -219,12 +219,11 @@ def blood_pressure(request):
         rows = service.blood_pressure_above_goal(request.user, **filters, client_ip=client_ip(request))
         systolic, diastolic = filters["goal_systolic"], filters["goal_diastolic"]
         for row in rows:
-            # Describe which value is above only when the goal on screen is known.
+            # The amount over goal ("sys +28 · dia +6"), only when the goal on screen is known (spec 08 §9.5).
             if systolic is not None and diastolic is not None:
-                parts = [name for name, value, goal in (
-                    ("systolic", row["SystolicMmHg"], systolic), ("diastolic", row["DiastolicMmHg"], diastolic),
-                ) if value is not None and value > goal]
-                row["Above"] = "both above" if len(parts) == 2 else f"{parts[0]} above" if parts else ""
+                row["OverGoal"] = " · ".join(f"{name} +{value - goal}" for name, value, goal in (
+                    ("sys", row["SystolicMmHg"], systolic), ("dia", row["DiastolicMmHg"], diastolic),
+                ) if value is not None and value > goal)
         return rows
 
     return _list_report(request, service.BLOOD_PRESSURE, BloodPressureForm, "reports/blood_pressure.html", above)

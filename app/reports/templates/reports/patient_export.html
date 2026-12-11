@@ -1,8 +1,7 @@
 {% extends "reports/base.html" %}
 {% block title %}{{ report.title }}{% endblock %}
 {% block main %}
-<p class="no-print"><a class="btn secondary" href="{% url 'reports:index' %}">Back to reports</a></p>
-<h1>{{ report.title }}</h1>
+{% include "reports/_header.html" %}
 <p class="intro">For a patient's request to access their record (45 CFR 164.524). The export is recorded with your name and the time.</p>
 {% include "reports/_selected_patient.html" %}
 <dl class="facts">

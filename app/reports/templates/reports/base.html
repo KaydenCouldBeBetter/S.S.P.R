@@ -1,6 +1,23 @@
-{% extends "staff/base.html" %}{% load static %}
+{% extends "staff/base.html" %}{% load static reports_nav %}
 {% block title %}Reports{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'reports/reports.css' %}">{% endblock %}
 {% block scripts %}<script src="{% static 'reports/print.js' %}" defer></script>{% endblock %}
 {% block messages %}{% endblock %}
-{% block content %}{% block main %}{% endblock %}{% endblock %}
+{% block content %}
+{# One layout for every report (spec 08 §9.5): the reports this role may run on the left, the report on the right. #}
+{# The System Admin reaches Security events from the app bar, so it has no report list. #}
+{% if report and nav != "security" %}
+<div class="report-layout">
+    <nav class="report-nav no-print" aria-labelledby="report-nav-title">
+        <p id="report-nav-title"><a href="{% url 'reports:index' %}">Reports for your role</a></p>
+        <ul>
+            {% for item in request.user|report_menu %}
+                <li><a href="{% url item.url_name %}"{% if item.code == report.code %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+            {% endfor %}
+        </ul>
+    </nav>
+    <div class="report-main">
+{% endif %}
+{% block main %}{% endblock %}
+{% if report and nav != "security" %}</div></div>{% endif %}
+{% endblock %}

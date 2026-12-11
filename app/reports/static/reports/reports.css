@@ -1,4 +1,17 @@
 /* Report pages. Shared look comes from shell.css. */
+/* One layout for all reports (spec 08 §9.5): the role's report list on the left from 64 rem, above below that. */
+.report-layout { display: grid; gap: var(--space-24); }
+@media (min-width: 64rem) { .report-layout { grid-template-columns: 15rem minmax(0, 1fr); align-items: start; } }
+.report-nav p { margin: 0 0 var(--space-8); color: var(--color-text-muted); font: var(--text-small-strong); letter-spacing: .2px; }
+.report-nav p a { color: inherit; text-decoration: none; }
+.report-nav p a:hover { text-decoration: underline; }
+.report-nav ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.report-nav li a { display: block; padding: var(--space-8) var(--space-12); border-radius: var(--radius-md); color: var(--color-text-primary); text-decoration: none; }
+.report-nav li a:hover { background: var(--color-bg-subtle); }
+.report-nav li a[aria-current="page"] { background: var(--color-bg-selected); color: var(--color-text-selected); font-weight: 600; }
+@media (max-width: 63.99rem) { .report-nav ul { display: flex; flex-wrap: wrap; gap: var(--space-4); } }
+.run-meta { margin: 0 0 var(--space-8); color: var(--color-text-secondary); font: var(--text-small); letter-spacing: .1px; }
+.handling-notice { margin-bottom: var(--space-16); }
 .empty { max-width: 40rem; }
 .print-meta { display: none; }
 .result-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
@@ -9,8 +22,13 @@
     .filters > div { flex: 1 0 100%; }
 }
 
+/* Printing (spec 08 §9.5): no app bar, list or filters; every page names the report, who ran it and the page. */
+@page { margin: 16mm 14mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 9pt; } }
 @media print {
-    .skip-link, .filters, .no-print, .result-heading form { display: none !important; }
+    .skip-link, .filters, .no-print, .result-heading form, .appbar, .run-meta, .handling-notice, .idle-warning { display: none !important; }
+    .report-layout { display: block; }
+    .report-main .link-button { padding: 0; color: inherit; font-weight: 600; }
+    .report-main td, .report-main tbody th { overflow-wrap: normal; }
     html { font-size: 11pt; }
     main { max-width: none; padding: 0; }
     a { color: inherit; text-decoration: none; }

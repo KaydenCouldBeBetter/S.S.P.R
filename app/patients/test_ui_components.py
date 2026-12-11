@@ -227,3 +227,13 @@ class SearchDisplayTests(SimpleTestCase):
         self.assertEqual(masked_id("XJ55512344821"), "•••• 4821")
         self.assertEqual(masked_id("4821"), "••••")
         self.assertEqual(masked_id(None), "••••")
+
+
+class LocalDateTimeTests(SimpleTestCase):
+    def test_renders_utc_fallback_and_epoch(self):
+        from datetime import datetime, timezone as tz
+        from patients.templatetags.sspr_ui import local_datetime
+        html = local_datetime(datetime(2026, 12, 10, 21, 40, tzinfo=tz.utc))
+        self.assertIn('data-local-format="relative"', html)
+        self.assertIn("Dec 10, 2026 21:40 UTC", html)
+        self.assertEqual(local_datetime(None), "")

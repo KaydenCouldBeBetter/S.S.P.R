@@ -67,6 +67,30 @@ def local_time(moment):
     )
 
 
+@register.simple_tag
+def utc_now():
+    """The current time, for "Run … by …" lines; shown through local_time or local_datetime."""
+    return timezone.now()
+
+
+@register.simple_tag
+def local_datetime(moment):
+    """A date and time on the workstation's clock: "Today 1:40 PM" or "Dec 10, 2026 4:40 PM" (shell.js).
+
+    Without JS it reads "Dec 10, 2026 21:40 UTC". Same rules as local_time: never for PHI-bearing values.
+    """
+    if moment is None or moment == "":
+        return ""
+    if timezone.is_naive(moment):
+        moment = timezone.make_aware(moment, dt_timezone.utc)
+    moment = moment.astimezone(dt_timezone.utc)
+    return format_html(
+        '<time datetime="{}" data-local-time="{}" data-local-format="relative">{} {}:{} UTC</time>',
+        moment.isoformat(timespec="seconds"), int(moment.timestamp()),
+        f"{moment:%b} {moment.day}, {moment.year}", f"{moment:%H}", f"{moment:%M}",
+    )
+
+
 @register.filter
 def hours_minutes(minutes):
     """120 -> "2 h 0 min"; 52 -> "52 min". Used for time left, never for clinical durations."""

@@ -288,7 +288,7 @@ check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-1 page under five seconds ({elapsed:
 before = events(nurse.actor)
 result, elapsed = nurse.timed_post(reverse("reports:blood_pressure"), action="run",
                                    goal_systolic=140, goal_diastolic=90, provider_id=provider.pk)
-check(result.status_code == 200 and last_name.encode() in result.content and b"182/110 \xc2\xb7 both above" in result.content
+check(result.status_code == 200 and last_name.encode() in result.content and b"sys +42 \xc2\xb7 dia +20" in result.content
       and [row[:3] for row in new_events(nurse.actor, before)] == [("ReportRun", "Success", "RPT-2")],
       "RPT-2 shows the reading above 140/90 and records one run")
 check(elapsed < REPORT_LIMIT_SECONDS, f"RPT-2 page under five seconds ({elapsed:.3f} s)")

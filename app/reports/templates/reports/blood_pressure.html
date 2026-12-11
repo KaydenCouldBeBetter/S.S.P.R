@@ -1,8 +1,7 @@
-{% extends "reports/base.html" %}
+{% extends "reports/base.html" %}{% load sspr_ui %}
 {% block title %}{{ report.title }}{% endblock %}
 {% block main %}
-<p class="no-print"><a class="btn secondary" href="{% url 'reports:index' %}">Back to reports</a></p>
-<h1>{{ report.title }}</h1>
+{% include "reports/_header.html" %}
 {% include "reports/_filters.html" %}
 {% if ran %}
     {% include "reports/_print_meta.html" %}
@@ -12,14 +11,14 @@
         <div class="table">
             <table class="stack">
                 <caption class="visually-hidden">Patients above the blood pressure goal</caption>
-                <thead><tr><th scope="col">Patient</th><th scope="col">DOB (age)</th><th scope="col">Latest BP</th><th scope="col">Taken (UTC date)</th><th scope="col">Provider</th></tr></thead>
+                <thead><tr><th scope="col">Patient</th><th scope="col">Date of birth</th><th scope="col">Latest BP</th><th scope="col">Taken (UTC date)</th><th scope="col">Provider</th></tr></thead>
                 <tbody>
                 {% for row in rows %}
                     <tr>
                         <td data-label="Patient">{% include "reports/_patient_name.html" %}</td>
-                        <td data-label="DOB (age)">{{ row.DateOfBirth|date:"m/d/Y" }} ({{ row.Age }})</td>
-                        <td data-label="Latest BP">{{ row.SystolicMmHg }}/{{ row.DiastolicMmHg }}{% if row.Above %} · {{ row.Above }}{% endif %}</td>
-                        <td data-label="Taken (UTC date)">{{ row.TakenAtUtc|date:"m/d/Y" }}</td>
+                        <td data-label="Date of birth">{{ row.DateOfBirth|date:"M j, Y" }} ({{ row.Age }} y)</td>
+                        <td data-label="Latest BP"><span><strong>{{ row.SystolicMmHg }}/{{ row.DiastolicMmHg }} mmHg</strong>{% if row.OverGoal %} {% badge "warning" row.OverGoal " over goal" %}{% endif %}</span></td>
+                        <td data-label="Taken (UTC date)">{{ row.TakenAtUtc|date:"M j, Y" }}</td>
                         <td data-label="Provider">{{ row.Provider }}</td>
                     </tr>
                 {% endfor %}
