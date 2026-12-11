@@ -111,8 +111,15 @@ def _workspace(request, handle, patient_id, section, action, form_type, fields, 
         context["entry_form"] = form_type(initial=initial, record=record)
 
     projection = chart.read_chart(actor, patient_id=patient_id)
+    shell = chart_context(request, handle, section, projection)
+    if section == "allergies":
+        # The banner and the page body must show the same allergy state, so both come from the list read:
+        # it has this tab's review stamp even when the role's chart read has none (the Medical Assistant's
+        # rooming view), and a change between the two reads can't make them disagree.
+        shell["review_stamps"] = {**shell["review_stamps"], "Allergy": stamp}
+        shell["allergies"] = [row for row in records if row["Status"] == "Active"]
     return render(request, "patients/chart/clinical_list.html", {
-        **chart_context(request, handle, section, projection),
+        **shell,
         **context,
         "record": record,
         "active": [row for row in records if row["Status"] == "Active"],

@@ -2,7 +2,7 @@
     <div class="section-header">
         <svg aria-hidden="true"><use href="#i-list"/></svg>
         <h2 id="problems">Active problems</h2>
-        <span class="count" aria-label="{{ problems|length }} active">{{ problems|length }}</span>
+        <span class="count">{{ problems|length }}<span class="visually-hidden"> active</span></span>
         {% if section == "summary" %}<a class="action" href="{% url 'patients:chart_section' handle 'problems' %}">Manage problems</a>{% endif %}
     </div>
     {% if problems %}

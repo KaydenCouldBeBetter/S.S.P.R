@@ -6,7 +6,7 @@
         <h1>Emergency access</h1>
         <p class="warning" role="note">
             Use this only when a patient needs care now and the chart you can open does not show enough.
-            You must give a reason. Every use is recorded under your name and reviewed by the Practice Manager.
+            You must give a reason. Every use is recorded under your name, and the Practice Manager can review it.
         </p>
         {% if active_handle %}
             <p><a class="btn secondary" href="{% url 'patients:break_glass_chart' active_handle %}">Return to your open emergency chart</a></p>

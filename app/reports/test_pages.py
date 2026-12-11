@@ -526,4 +526,5 @@ class ReportPhiNoticeTests(SimpleTestCase):
         from reports.templatetags.reports_nav import contains_phi
         self.assertTrue(contains_phi(service.BLOOD_PRESSURE))
         self.assertFalse(contains_phi(service.VISIT_VOLUME))
-        self.assertFalse(contains_phi(service.SECURITY_EVENTS))
+        self.assertTrue(contains_phi(service.SECURITY_EVENTS))
+        self.assertFalse(contains_phi(service.SECURITY_EVENTS, True))

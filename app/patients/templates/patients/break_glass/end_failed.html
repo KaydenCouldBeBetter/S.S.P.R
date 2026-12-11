@@ -5,6 +5,8 @@ End emergency access failed (spec 08 §9.2). The access is still open, so the ba
 is not re-read here: that would be another audited view the user didn't ask for.
 {% endcomment %}
 {% block title %}Emergency access still active{% endblock %}
+{# A POST response: shell.js mustn't reload it (the browser would offer to resubmit End). #}
+{% block body_attrs %} data-no-reload{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'patients/break_glass.css' %}">{% endblock %}
 {% block banner %}{% include "patients/break_glass/_emergency_bar.html" %}{% endblock %}
 {% block error_summary %}

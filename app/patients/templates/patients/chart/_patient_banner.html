@@ -3,7 +3,7 @@
     <div class="patient-identity">
         <h1 class="patient-name">{{ patient.LastName|upper }}, {{ patient.FirstName }}{% if patient.MiddleName %} {{ patient.MiddleName }}{% endif %}</h1>
         <span class="fact"><span>DOB</span> <strong>{{ patient.DateOfBirth|date:"M j, Y" }}{% if age is not None %} ({{ age }} y){% endif %}</strong></span>
-        {# Front Desk's read has no sex or MRN, so a fact is shown only when the page's read carries it. #}
+        {# A fact is shown only when the page's read carries it (the emergency read, for example). #}
         {% if patient.SexAtBirth %}<span class="fact"><span>Sex</span> <strong>{{ patient.SexAtBirth }}</strong></span>{% endif %}
         {% if patient.MRN %}<span class="fact"><span>MRN</span> <strong>{{ patient.MRN }}</strong></span>{% endif %}
     </div>

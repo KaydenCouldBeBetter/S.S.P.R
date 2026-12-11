@@ -4,10 +4,11 @@ Idle warning (spec 08 §4.11, §9.1, screen 10a). Opened by shell.js one minute 
 Without JS this never shows, and the server locks on the next request.
 {% endcomment %}
 <dialog class="idle-warning" id="idle-warning" aria-labelledby="idle-warning-title" aria-describedby="idle-warning-body"
-        data-idle-seconds="{{ idle_seconds }}" data-warning-seconds="{{ idle_warning_seconds }}"
+        data-idle-seconds="{{ idle_seconds }}" data-server-now="{{ server_now|stringformat:'.3f' }}"
+        {% if idle_last_active %}data-last-active="{{ idle_last_active|stringformat:'.3f' }}"{% endif %} data-warning-seconds="{{ idle_warning_seconds }}"{% if session_ends_at %} data-session-ends="{{ session_ends_at|stringformat:'.3f' }}"{% endif %}
         data-keepalive-url="{% url 'session_keepalive' %}" data-lock-url="{% url 'session_lock' %}?next={{ lock_next|default:request.path|urlencode }}">
     <h2 id="idle-warning-title"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Are you still there?</h2>
-    <p id="idle-warning-body">For privacy, S.S.P.R. will lock this screen in <span data-idle-countdown>1 minute</span> if there's no activity. Unsaved changes are lost when it locks.</p>
+    <p id="idle-warning-body">For privacy, S.S.P.R. will lock this screen in <span data-idle-countdown>1 minute</span> unless you choose Stay signed in. Typing doesn't count as activity. Unsaved changes are lost when it locks.</p>
     <p class="idle-deadline" hidden>Locks at <time data-idle-deadline></time></p>
     <div class="card-actions">
         <button type="button" data-idle-stay>Stay signed in</button>

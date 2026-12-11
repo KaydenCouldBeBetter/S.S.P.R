@@ -19,10 +19,16 @@ def report_menu(user):
 
 
 # Reports whose results carry no patient identifiers: visit counts only, and staff security events.
-_NO_PATIENT_DATA = {"RPT-5", "RPT-8"}
+# Visit volume has counts only. Security events names patients and emergency-access reasons for the
+# Practice Manager; the System Admin's projection hides them.
+_NO_PATIENT_DATA = {"RPT-5"}
+_PATIENT_DATA_UNLESS_ADMIN = {"RPT-8"}
 
 
 @register.filter
-def contains_phi(report):
-    """True when the report's results name patients, so the page shows the handling notice."""
-    return getattr(report, "code", None) not in _NO_PATIENT_DATA
+def contains_phi(report, is_admin=False):
+    """True when the report's results can name patients for this viewer, so the page shows the handling notice."""
+    code = getattr(report, "code", None)
+    if code in _NO_PATIENT_DATA:
+        return False
+    return not (code in _PATIENT_DATA_UNLESS_ADMIN and is_admin)

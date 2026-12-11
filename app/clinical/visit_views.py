@@ -63,8 +63,14 @@ def _visit_list(request, handle, patient_id):
         rows = visit_notes.list_visits(actor, patient_id)
         if not any(row["EncounterId"] == encounter_id for row in rows):
             return chart_actions.refuse(actor, _OBJECT, status=404, message="The selected visit was not found.")
-        visit = token_urlsafe(18)
         encounters = _selected_visits(request, handle)
+        # Reopening a visit reuses its token, so opening the signed note in a new tab again and again
+        # can't push out the token of the visit being written in the first tab.
+        visit = next((token for token, chosen in encounters.items() if chosen == encounter_id), None)
+        if visit is None:
+            visit = token_urlsafe(18)
+        else:
+            del encounters[visit]   # re-added last, as the most recent
         encounters[visit] = encounter_id
         request.session[_SESSION_VISIT] = {
             "patient": handle, "encounters": dict(list(encounters.items())[-_MAX_VISITS:]),

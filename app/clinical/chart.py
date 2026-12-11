@@ -27,7 +27,7 @@ _SUMMARY_RESULT = (
     ("problems", (*_PROBLEM, "Comment", "OnsetDate")),
     ("medications", (*_MEDICATION, "StartDate", "ChangeReason", "LastChangedAtUtc", "LastChangedBy")),
     ("allergies", _ALLERGY),
-    ("reviews", ("ListType", "ReviewedAtUtc", "ReviewedBy")),
+    ("reviews", ("ListType", "ReviewedAtUtc", "ReviewedBy", "ChangedSinceReview")),
     ("vitals", _VITALS),
     ("note", ("EncounterId", "CheckInAt", "SignedAt", "SignedBy", "NoteText", "Assessment", "PlanText")),
     ("addenda", ("AddendumId", "AddendumText", "CreatedAtUtc", "CreatedBy")),

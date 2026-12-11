@@ -14,15 +14,17 @@ can't be dismissed. No chart tabs and no edit actions: summary cards first, then
 <div class="emergency-summary">
     <section class="card" aria-labelledby="allergies">
         <div class="section-header"><svg aria-hidden="true"><use href="#i-allergy"/></svg><h2 id="allergies">Allergies</h2></div>
-        {% if allergies %}
+        {% allergy_state allergies as allergy %}
+        {% if allergy.state == "recorded" %}
+        {# Same order and tones as the banner: most severe first, critical for severe or anaphylaxis. #}
         <ul class="list-items">
-            {% for item in allergies %}
-                <li><span class="primary">{{ item.Allergen }}{% if item.Severity %} {% if item.Severity == "Severe" %}{% badge "critical" item.Severity %}{% else %}{% badge "warning" item.Severity %}{% endif %}{% endif %}</span>
-                    <span class="secondary">{{ item.AllergenType }}{% if item.Reaction %} · {{ item.Reaction }}{% endif %}</span></li>
+            {% for item in allergy.items %}
+                <li><span class="primary">{{ item.row.Allergen }} {% if item.critical %}{% badge "critical" item.row.Severity %}{% else %}{% badge "warning" item.row.Severity %}{% endif %}</span>
+                    <span class="secondary">{{ item.row.AllergenType }}{% if item.row.Reaction %} · {{ item.row.Reaction }}{% endif %}{% if item.conflict %} · severity conflict{% endif %}</span></li>
             {% endfor %}
         </ul>
         {% else %}
-        <p class="muted">No allergies recorded</p>
+        {% include "staff/_notice.html" with tone="warning" text="No active allergies recorded. The emergency view can't show whether this was confirmed with the patient: ask the patient." %}
         {% endif %}
     </section>
     <section class="card" aria-labelledby="medications">
@@ -57,7 +59,7 @@ can't be dismissed. No chart tabs and no edit actions: summary cards first, then
         {% if latest_vitals %}
             <ul class="vital-tiles">
                 <li class="vital-tile"><span class="label">Blood pressure</span><span class="reading"><span class="value">{% if latest_vitals.SystolicMmHg is not None %}{{ latest_vitals.SystolicMmHg }}/{{ latest_vitals.DiastolicMmHg }}{% else %}—{% endif %}</span><span class="unit">mmHg</span></span></li>
-                <li class="vital-tile"><span class="label">Pulse</span><span class="reading"><span class="value">{{ latest_vitals.PulseBpm|default_if_none:"—" }}</span><span class="unit">bpm</span></span></li>
+                <li class="vital-tile"><span class="label">Pulse</span><span class="reading"><span class="value">{{ latest_vitals.PulseBpm|default_if_none:"—" }}</span><span class="unit">beats/min</span></span></li>
                 <li class="vital-tile"><span class="label">Temperature</span><span class="reading"><span class="value">{{ latest_vitals.TempF|default_if_none:"—" }}</span><span class="unit">°F</span></span></li>
                 <li class="vital-tile"><span class="label">SpO₂</span><span class="reading"><span class="value">{{ latest_vitals.SpO2Pct|default_if_none:"—" }}</span><span class="unit">%</span></span></li>
                 <li class="vital-tile"><span class="label">Weight</span><span class="reading"><span class="value">{{ latest_vitals.WeightLb|default_if_none:"—" }}</span><span class="unit">lb</span></span></li>
@@ -85,7 +87,7 @@ can't be dismissed. No chart tabs and no edit actions: summary cards first, then
         <div class="table-scroll"><table class="stack"><caption class="visually-hidden">All vitals, newest first</caption>
             <thead>
                 <tr>
-                    <th scope="col">Taken (UTC)</th><th scope="col">BP mmHg</th><th scope="col">Pulse</th>
+                    <th scope="col">Taken (UTC)</th><th scope="col">BP mmHg</th><th scope="col">Pulse beats/min</th>
                     <th scope="col">Temp °F</th><th scope="col">Weight lb</th><th scope="col">Height in</th><th scope="col">SpO₂ %</th>
                 </tr>
             </thead>

@@ -102,6 +102,13 @@ h3 { margin: var(--space-16) 0 var(--space-4); font: var(--text-body-strong); }
 }
 .skip:focus, .skip-link:focus { transform: none; }
 
+/* [hidden] always hides, even where a rule below sets display (main, .patient-banner). */
+[hidden] { display: none !important; }
+/* Lock and emergency end (shell.js ssprConceal): patient data goes before the page navigates. */
+.sspr-concealed body > :not(.appbar):not(#idle-warning):not(.concealed-note) { display: none !important; }
+.concealed-note { margin: var(--space-24) var(--gutter); }
+.sspr-concealed .appbar-search { visibility: hidden; }
+
 /* Page frame */
 main {
     display: block; width: 100%; max-width: none; margin: 0;
@@ -184,7 +191,8 @@ button:disabled, button[aria-disabled="true"], .btn[aria-disabled="true"] { opac
 button svg, .btn svg { width: 16px; height: 16px; flex: none; }
 .btn-row, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: var(--space-16) 0; }
 
-/* Badges (spec 08 §4.2): a tone icon plus a word, never colour alone. Render with {% badge %}. */
+/* Badges (spec 08 §4.2): a tone icon plus a word, never colour alone. Render with {% badge %}.
+   Allergy badges hold free text (allergen up to 100, reaction up to 200), so they wrap at 320 px. */
 .badge {
     display: inline-flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-8);
     border: 1px solid var(--color-status-neutral-border); border-radius: var(--radius-full);
@@ -432,6 +440,7 @@ main.brand-page { display: grid; justify-items: center; align-content: start; pa
 .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .card-actions form { display: contents; }
 .card-secondary-action { justify-items: start; }
+.card-actions .card-action-end { margin-left: auto; }
 
 /* App bar Lock and Help (spec 08 §3.3, §3.6) */
 .appbar-lock { margin: 0; }
@@ -498,6 +507,7 @@ dialog.idle-warning .card-actions { margin-top: var(--space-16); }
 .results-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); margin: var(--space-16) 0 var(--space-12); }
 .results-heading h2 { margin: 0; }
 .patient-name { font: var(--text-body-strong); }
+.patient-allergies .badge { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 details > summary { color: var(--color-text-link); font-weight: 600; cursor: pointer; }
 
 @media (max-width: 75rem) {
@@ -507,7 +517,8 @@ details > summary { color: var(--color-text-link); font-weight: 600; cursor: poi
     body { --gutter: var(--space-16); }
     .appbar-inner { padding-inline: var(--space-16); }
     .appbar-account { margin-left: 0; }
-    .appbar-search { order: 5; width: 100%; }
+    /* Full width on its own row, in the same place as in the tab order (WCAG 2.4.3). */
+    .appbar-search { width: 100%; }
     .summary div, .facts div, dl.pairs div { grid-template-columns: 1fr; gap: var(--space-2); }
 }
 /* Under 640 px each row of a table.stack becomes a card of "Label: value" lines (spec 08 §4.4); no sideways scrolling. */

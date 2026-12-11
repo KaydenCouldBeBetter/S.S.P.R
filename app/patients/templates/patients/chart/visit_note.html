@@ -4,7 +4,7 @@
     <div class="page-header visit-header">
         <div>
             <h2 class="visit-title">Visit note · {{ visit_note.CheckInAt|date:"M j, Y" }}</h2>
-            <p class="page-subtitle">{% if can_edit_note %}Assigned to you{% elif encounter.ProviderName %}{{ encounter.ProviderName }}{% endif %} · checked in {% local_time visit_note.CheckInAt %}</p>
+            <p class="page-subtitle">{% if can_edit_note %}Assigned to you · {% elif encounter.ProviderName %}{{ encounter.ProviderName }} · {% endif %}checked in {% local_time visit_note.CheckInAt %}</p>
         </div>
         <span class="spacer"></span>
         {% if visit_note.Status == 'Signed' %}
@@ -52,6 +52,13 @@
         </div>
     {% endif %}
 
+    {% if note.0 %}
+        {# Submitted by "Open signed note" in the clinical context, which sits inside the note form above. #}
+        <form method="post" action="{% url 'patients:visits' handle %}" id="open-last-note" hidden>
+            {% csrf_token %}
+            <input type="hidden" name="encounter_id" value="{{ note.0.EncounterId }}">
+        </form>
+    {% endif %}
     {% include "patients/chart/amendment_entries.html" %}
     {% if can_record_amendment and visit_note.Status == 'Signed' %}
         <p><a class="btn secondary" href="{% url 'patients:visit_amendment' handle visit %}">Record amendment</a></p>

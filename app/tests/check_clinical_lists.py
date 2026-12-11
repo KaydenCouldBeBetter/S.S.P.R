@@ -1,6 +1,7 @@
 """Verify US-14/15/18 via MFA, CSRF, runtime aliases and committed ledger rows."""
 
 import re
+import time
 from datetime import timedelta
 
 from django.utils import timezone
@@ -143,8 +144,35 @@ if receipt is not None:
     check(post(nurse_client, allergies, action="edit", record_id=allergy_id).status_code == 409
           and events(nurse)[len(before):] == [("View", "Success", "Allergy", patient_id, None, None)],
           "editing an entered-in-error record is a conflict without an access denial")
+# The review stamp keeps whole seconds; a change within a second of it counts as after the review.
+time.sleep(1.2)
 check(post(nurse_client, allergies, action="review").status_code == 302
       and ("Create", "Success", "AllergyReview") in [event[:3] for event in events(nurse)]
       and b"Last reviewed with the patient" in nurse_client.get(allergies).content,
       "allergy reconciliation has its own stamp and audit")
+summary = allergies.rstrip("/").rsplit("/", 1)[0] + "/"
+check(b"No known allergies" in nurse_client.get(summary).content
+      and b"No known allergies" in nurse_client.get(allergies).content,
+      "a review after the last allergy change confirms no known allergies")
+
+# An allergy added and made inactive after that review: the review confirmed a different list.
+time.sleep(1.2)
+second = {**allergy, "allergen": "Synthetic second allergen"}
+check(post(nurse_client, allergies, action="save", **second).status_code == 302, "Nurse adds a second allergy")
+second_id, second_version = query(
+    "SELECT AllergyId, RowVer FROM clinical.Allergy WHERE PatientId = %s AND Status = 'Active'", patient_id,
+)[0]
+check(post(nurse_client, allergies, action="save", **{
+    **second, "record_id": second_id, "row_version": second_version.hex(),
+    "status": "Inactive", "change_reason": "Synthetic resolved allergy",
+}).status_code == 302, "Nurse makes the second allergy inactive")
+for url, where in ((summary, "summary"), (allergies, "Allergies tab")):
+    page = nurse_client.get(url).content
+    check(b"No active allergies, not confirmed" in page or b"the list changed after the last review" in page,
+          f"{where}: an allergy change after the review is not shown as confirmed")
+    check(b"No known allergies</span>" not in page, f"{where}: no 'No known allergies' badge after the change")
+ma_allergies = open_list(ma_client, patient_id, "allergies")
+ma_page = ma_client.get(ma_allergies).content
+check(b"Allergies not recorded" not in ma_page and b"No active allergies, not confirmed" in ma_page,
+      "MA Allergies tab: the banner and the page show the same allergy state")
 finish()

@@ -54,7 +54,7 @@
                     <small>{{ request.user.get_role_code_display }}<span class="visually-hidden">, your account</span></small>
                 </a>
                 <a class="appbar-help" href="{% url 'help' %}"{% if page == "help" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>Help</a>
-                <form method="post" action="{% url 'account_logout' %}">
+                <form method="post" action="{% url 'account_logout' %}" data-sign-out>
                     {% csrf_token %}
                     <button class="quiet" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-signout"/></svg>Sign out</button>
                 </form>

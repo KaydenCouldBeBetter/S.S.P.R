@@ -182,3 +182,11 @@ Use synthetic users and synthetic patients only.
 - One active emergency access per session. A second one replaces the first in that session.
 - The navigation link is on the shared staff pages; the chart and report layouts don't show it.
 - The 15-minute idle lock applies, and unlocking keeps the emergency access.
+- At the four-hour deadline, or when **End emergency access** is chosen in another tab, `shell.js` hides the
+  open chart at once and reloads it; the server then shows the "ended" page. The other tabs hear about an end
+  through `localStorage` when the "ended" page loads after the server has ended the access (a time only,
+  no patient data; one emergency access per session, so no handle is needed). The tab where End was
+  chosen hides the chart as soon as the form is submitted. The server's checks are still the rule; this
+  only stops an old page staying on screen.
+- The emergency chart's allergy card uses the banner's order and tones. With no active allergies it says the
+  emergency view can't show whether that was confirmed, and to ask the patient.

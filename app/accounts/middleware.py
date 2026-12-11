@@ -16,6 +16,7 @@ from .audit import SESSION_LAST_ACTIVE, SESSION_LOCKED_AT, SESSION_STARTED_AT, S
 ENROLLMENT_VIEWS = {"mfa_activate_totp", "account_reauthenticate"}
 PASSWORD_CHANGE_VIEW = "account_change_password"
 SESSION_LOCK_VIEW = "session_lock"
+KEEPALIVE_VIEW = "session_keepalive"
 # Pages with no patient or account data that must stay reachable while locked or mid-setup (spec 08 §3.6).
 ALWAYS_OPEN_VIEWS = {"help"}
 
@@ -77,6 +78,10 @@ class StaffMfaMiddleware(MiddlewareMixin):
             return redirect("staff_home")
         # Every other request counts as activity, including the keepalive that "Stay signed in" sends.
         request.session[SESSION_LAST_ACTIVE] = now
+        if view_name == KEEPALIVE_VIEW:
+            # "Stay signed in" on the password change or authenticator setup page: extend the session
+            # there rather than redirect, which the idle script would read as "locked".
+            return None
         if request.user.must_change_password:
             return None if view_name == PASSWORD_CHANGE_VIEW else redirect(PASSWORD_CHANGE_VIEW)
         if totp_id is not None or view_name in ENROLLMENT_VIEWS:

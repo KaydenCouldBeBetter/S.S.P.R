@@ -1,5 +1,7 @@
 """Medication and allergy reconciliation through audited procedures."""
 
+from datetime import timedelta
+
 from django.views.decorators.debug import sensitive_variables
 
 from accounts.models import Role
@@ -70,7 +72,19 @@ def read_list(actor, patient_id, section):
         raise VitalsUnavailable
     for row in records:
         row["RecordId"] = row[columns[0]]
-    return records, stamps[0] if stamps else None
+    stamp = stamps[0] if stamps else None
+    if stamp is not None and section == "allergies":
+        stamp["ChangedSinceReview"] = changed_since_review(records, stamp["ReviewedAtUtc"])
+    return records, stamp
+
+
+def changed_since_review(records, reviewed_at):
+    """True when any allergy row changed at or after the review (the same rule as the summary procedure:
+    the review keeps whole seconds, so a change within a second counts as after)."""
+    if reviewed_at is None:
+        return True
+    cutoff = reviewed_at - timedelta(seconds=1)
+    return any(row.get("LastChangedAtUtc") is not None and row["LastChangedAtUtc"] > cutoff for row in records)
 
 
 @sensitive_variables()

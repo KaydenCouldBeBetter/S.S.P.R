@@ -21,7 +21,7 @@ page, including sign-in, the lock screen and Access denied. Every sentence must 
     <section class="card" aria-labelledby="help-lock">
         <h2 id="help-lock">Screen lock</h2>
         <ul>
-            <li>S.S.P.R. locks your screen after {{ idle_minutes }} minutes without activity. A minute before, it asks if you're still there. Choose <strong>Stay signed in</strong> to keep working.</li>
+            <li>S.S.P.R. locks your screen after {{ idle_minutes }} minutes without activity. Opening or saving a page counts as activity; typing and moving the mouse don't. A minute before, it asks if you're still there. Choose <strong>Stay signed in</strong> to keep working.</li>
             <li>Unsaved changes are lost when the screen locks. Save visit notes as a draft if you need to step away.</li>
             <li>Choose <strong>Lock</strong> in the top bar whenever you leave your workstation. Unlock with your password.</li>
             <li>If your browser blocks scripts, the screen locks on your next click instead. Lock your workstation as well when you step away.</li>
@@ -34,7 +34,8 @@ page, including sign-in, the lock screen and Access denied. Every sentence must 
         <ul>
             <li>Nurses and Medical Assistants can open a read-only emergency view of a patient's chart when care can't wait and the chart you can open doesn't show enough.</li>
             <li>You must give a reason. Access ends after 4 hours, or as soon as you choose <strong>End emergency access</strong>.</li>
-            <li>Every use is recorded in the audit log under your name, with your reason, and appears in the Practice Manager's security events report.</li>
+            <li>Starting emergency access is recorded under your name with your reason, and appears in the Practice Manager's Security events report.</li>
+            <li>Each chart you open during it is recorded in the audit log too, and appears in the "Who opened a patient's record" report.</li>
         </ul>
     </section>
 

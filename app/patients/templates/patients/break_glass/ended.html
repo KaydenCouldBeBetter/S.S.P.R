@@ -5,6 +5,8 @@ Emergency access ended (spec 08 §9.2, screen 10d). No patient identifiers: this
 tab or an expired grant, where the patient must not be shown again.
 {% endcomment %}
 {% block title %}Emergency access ended{% endblock %}
+{# Just ended by the user: shell.js tells the other tabs to hide the chart. #}
+{% block body_attrs %}{% if ended_by_user %} data-broadcast-emergency-end{% endif %}{% endblock %}
 {% block main_attrs %} class="brand-page"{% endblock %}
 {% block content %}
 <div class="brand-card brand-card-wide">

@@ -38,13 +38,14 @@ class FieldTemplateTests(SimpleTestCase):
 
 
 class ErrorSummaryTests(SimpleTestCase):
-    def test_lists_each_field_error_with_a_link_and_skips_form_errors(self):
+    def test_lists_field_and_form_errors_with_links(self):
         form = _VitalsForm(data={"systolic": "979"})
         form.is_valid()
         html = render("{% error_summary %}", form=form)
-        self.assertIn("1 value needs fixing before you can continue:", html)
+        self.assertIn("2 values need fixing before you can continue:", html)
         self.assertIn('<a href="#id_systolic">Systolic: ', html)
-        self.assertNotIn("Whole-form problem", html)
+        # A whole-form error links to the form's first visible field, so a refused form always has a summary.
+        self.assertIn('<a href="#id_systolic">Whole-form problem</a>', html)
         self.assertIn('id="error-summary" tabindex="-1"', html)
 
     def test_counts_values_in_the_plural(self):
@@ -147,6 +148,8 @@ class AccessDeniedPageTests(SimpleTestCase):
         self.assertContains(self.respond(Role.NURSE), "Use emergency access", status_code=403)
         self.assertNotContains(self.respond(Role.NURSE, "patients:break_glass"), "Use emergency access", status_code=403)
         self.assertNotContains(self.respond(Role.NURSE, "reports:index", "reports"), "Use emergency access", status_code=403)
+        self.assertNotContains(self.respond(Role.NURSE, "patients:front_desk"), "Use emergency access", status_code=403)
+        self.assertNotContains(self.respond(Role.MEDICAL_ASSISTANT, "patients:register"), "Use emergency access", status_code=403)
 
 
 class AllergyStateTests(SimpleTestCase):
@@ -164,12 +167,33 @@ class AllergyStateTests(SimpleTestCase):
         self.assertIn("Allergies not recorded", missing)
         self.assertNotIn("No known allergies", missing)
         from datetime import datetime
-        known = self.line([], {"ReviewedAtUtc": datetime(2026, 8, 22), "ReviewedBy": "Synthetic Nurse"})
+        stamp = {"ReviewedAtUtc": datetime(2026, 8, 22), "ReviewedBy": "Synthetic Nurse"}
+        # Without the ChangedSinceReview flag the review doesn't count as a confirmation (fails safe).
+        self.assertNotIn("No known allergies", self.line([], stamp))
+        known = self.line([], {**stamp, "ChangedSinceReview": False})
         self.assertIn('class="badge tone-neutral"', known)
         self.assertIn('href="#i-check"', known)
         self.assertIn("No known allergies", known)
         self.assertIn("reviewed Aug 22, 2026", known)
         self.assertNotIn("not recorded", known)
+
+    def test_review_older_than_an_allergy_change_is_not_a_confirmation(self):
+        from datetime import datetime, timedelta
+        from clinical.clinical_lists import changed_since_review
+        reviewed = datetime(2026, 12, 1, 9, 0, 0)
+        stale = {"ReviewedAtUtc": reviewed, "ReviewedBy": "Synthetic Nurse", "ChangedSinceReview": True}
+        html = self.line([], stale)
+        self.assertIn('class="badge tone-warning"', html)
+        self.assertIn("No active allergies, not confirmed", html)
+        self.assertIn("list changed after the Dec 1, 2026 review", html)
+        self.assertNotIn("No known allergies", html)
+        self.assertNotIn("tone-neutral", html)
+        # The Allergies tab works it out from the rows' last change; within a second counts as after.
+        rows = [{"LastChangedAtUtc": reviewed + timedelta(days=4)}]
+        self.assertTrue(changed_since_review(rows, reviewed))
+        self.assertTrue(changed_since_review([{"LastChangedAtUtc": reviewed}], reviewed))
+        self.assertFalse(changed_since_review([{"LastChangedAtUtc": reviewed - timedelta(days=4)}], reviewed))
+        self.assertFalse(changed_since_review([], reviewed))
 
     def test_most_severe_first_critical_for_severe_or_anaphylaxis(self):
         from patients.templatetags.sspr_ui import allergy_view
@@ -191,9 +215,9 @@ class AllergyStateTests(SimpleTestCase):
 
     def test_severity_conflict_links_to_the_exact_entry(self):
         html = self.line([self.allergy("Pollen", "Anaphylaxis", "Mild", 42)], handle="abcdefghijklmnopqrstuvwx")
-        self.assertIn("Severity conflict: pollen recorded as anaphylaxis but marked mild.", html)
+        self.assertIn("Severity conflict: Pollen recorded as anaphylaxis but marked mild.", html)
         self.assertIn("#allergy-42", html)
-        self.assertIn("Review pollen allergy", html)
+        self.assertIn("Review Pollen allergy", html)
         self.assertNotIn("Severity conflict", self.line([self.allergy("Pollen", "Anaphylaxis", "Severe")]))
         self.assertEqual(render("{{ row|allergy_conflict }}", row=self.allergy("Pollen", "anaphylactic shock", "Moderate")), "True")
 

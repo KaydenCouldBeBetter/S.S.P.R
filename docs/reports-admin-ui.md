@@ -10,7 +10,9 @@ staff list still reads the same Django query. Nothing about auditing or who can 
   filters card, and after a run: the handling notice, "Run Today 9:30 AM by Daniel Okafor", the result
   heading and the table. Below 1024 px the report list sits above the report.
 - **Handling notice** ("Contains patient information. Print only what you need…") appears after a run of
-  any report whose results name patients. Visit volume (RPT-5) and Security events (RPT-8) do not show it.
+  any report whose results name patients. Visit volume (RPT-5) does not show it.
+  Security events (RPT-8) shows it to the Practice Manager, whose results name patients and emergency
+  reasons, and not to the System Admin, whose results hide them.
 - **Blood pressure rows** show the amount over goal as a Warning badge ("sys +28 · dia +6") beside the
   reading, instead of "both above".
 - **Printing** still uses the browser's print dialog. Printed pages hide the app bar, the report list, the

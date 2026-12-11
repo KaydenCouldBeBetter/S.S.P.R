@@ -100,7 +100,8 @@ class PasswordResetPageTests(SimpleTestCase):
                     self.audit.reset_mock()
                     response = self.post() if method == "post" else self.client.get(self.url)
                     self.assertEqual(response.status_code, 403)
-                    self.assertEqual(response.content, b"Only an active System Admin can administer staff accounts.")
+                    # Rendered as the shell's Access denied page, keeping the reason.
+                    self.assertIn(b"Only an active System Admin can administer staff accounts.", response.content)
                     self.audit.assert_called_once()
                     self.assertEqual(self.audit.call_args.args[1:3], ("AccessDenied", "Denied"))
                     self.assertEqual(self.audit.call_args.kwargs["object_type"], "StaffAdmin")

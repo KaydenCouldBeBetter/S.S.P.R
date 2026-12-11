@@ -35,6 +35,10 @@
                         </tr>
                     {% endfor %}
                     <tr><th scope="row">Pregnancy context</th><td data-label="Today">{{ context_label }}</td><td class="muted-cell" data-label="Last">—</td></tr>
+                    {% if form.cleaned_data.spo2_pct is not None %}
+                        {# The room-air choice decides whether SpO₂ is checked against the maternal limit, so it is read back too. #}
+                        <tr><th scope="row">SpO₂ measured on room air at sea level</th><td data-label="Today">{{ form.cleaned_data.room_air_at_sea_level|yesno:"Yes,No" }}</td><td class="muted-cell" data-label="Last">—</td></tr>
+                    {% endif %}
                 </tbody>
             </table></div>
             <form method="post" autocomplete="off" class="btn-row">

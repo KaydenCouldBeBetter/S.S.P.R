@@ -26,11 +26,11 @@ def badge(tone, text, hidden_note="", icon=""):
 
 @register.inclusion_tag("staff/_error_summary.html", takes_context=True)
 def error_summary(context):
-    """List each field error from the page's forms, with a link to the field (spec 08 §4.6).
+    """List each error from the page's forms, with a link to the field (spec 08 §4.6).
 
-    Only field errors are listed: they are the "values" the heading counts. Errors about the form as a
-    whole (a wrong password, dates in the wrong order) stay where the template shows them, beside the form.
-    Only forms the view has already validated are read (`_errors` is set), so rendering never runs
+    Errors about the form as a whole ("Enter at least one measurement") are listed too, linked to the
+    form's first visible field, so a refused form always gets a summary; they also stay beside the form.
+    Hidden-field errors are left out (the template shows them beside the form). Only forms the view has already validated are read (`_errors` is set), so rendering never runs
     validation itself. Messages are the forms' own error text, which never includes search terms.
     """
     items, seen = [], set()
@@ -38,6 +38,10 @@ def error_summary(context):
         if not isinstance(value, BaseForm) or id(value) in seen or getattr(value, "_errors", None) is None:
             continue
         seen.add(id(value))
+        visible = [field for field in value if not field.is_hidden]
+        first = f"#{visible[0].id_for_label}" if visible and value.auto_id else ""
+        for error in value.non_field_errors():
+            items.append({"label": "", "text": error, "href": first})
         for field in value:
             if field.is_hidden:
                 continue
@@ -114,7 +118,10 @@ def allergy_view(allergies, review=None):
     """The allergy states of spec 08 §6, from data the chart read already returns.
 
     - recorded: one entry per active allergy, most severe first. Critical when severe or anaphylaxis.
-    - no_known: none active, and the list was reviewed with the patient (the review is the confirmation).
+    - no_known: none active, and the latest review with the patient came after every allergy change
+      (the review is the confirmation).
+    - unconfirmed: none active, but an allergy was changed (made inactive, marked in error) after the
+      latest review, so that review confirmed a different list. Warning, like not_recorded.
     - not_recorded: none active and never reviewed. Never blank, and never styled like no_known.
     A conflict is an anaphylaxis reaction whose severity is recorded as anything other than Severe.
     """
@@ -134,7 +141,14 @@ def allergy_view(allergies, review=None):
         (item["row"].get("Allergen") or "").lower(),
     ))
     shown = items if len(items) <= BANNER_ALLERGY_LIMIT else items[:2]
-    state = "recorded" if items else ("no_known" if review else "not_recorded")
+    if items:
+        state = "recorded"
+    elif review and review.get("ChangedSinceReview") is False:   # fails safe: a missing flag isn't "confirmed"
+        state = "no_known"
+    elif review:
+        state = "unconfirmed"
+    else:
+        state = "not_recorded"
     return {
         "state": state, "items": items, "shown": shown, "more": len(items) - len(shown),
         "conflicts": [item for item in items if item["conflict"]], "review": review,

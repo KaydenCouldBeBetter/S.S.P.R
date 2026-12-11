@@ -2,14 +2,14 @@
     <div class="section-header">
         <svg aria-hidden="true"><use href="#i-pill"/></svg>
         <h2 id="medications">Current medications</h2>
-        <span class="count" aria-label="{{ medications|length }} current">{{ medications|length }}</span>
+        <span class="count">{{ medications|length }}<span class="visually-hidden"> current</span></span>
         {% if section == "summary" %}<a class="action" href="{% url 'patients:chart_section' handle 'medications' %}">Manage medications</a>{% endif %}
     </div>
     {% if medications %}
     <ul class="list-items">
         {% for item in medications %}
             <li>
-                <span class="primary">{{ item.DrugName }} {{ item.DoseAmount|floatformat:"-3" }} {{ item.DoseUnit }} · {{ item.Route|lower }} · {{ item.Frequency|lower }}</span>
+                <span class="primary">{{ item.DrugName }} {{ item.DoseAmount|floatformat:"-3" }} {{ item.DoseUnit }} · {{ item.Route|lower }} · {{ item.Frequency }}</span>
                 {% if item.LastChangedAtUtc %}<span class="secondary">Changed {{ item.LastChangedAtUtc|date:"M j, Y" }}{% if item.LastChangedBy %} by {{ item.LastChangedBy }}{% endif %}</span>{% endif %}
             </li>
         {% endfor %}
