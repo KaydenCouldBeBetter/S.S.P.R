@@ -1,58 +1,58 @@
 {% load reports_nav %}{% with role=request.user.role_code page=request.resolver_match.view_name app=request.resolver_match.namespace %}
-<div class="appbar" role="banner">
-    <svg class="appbar-sprite" aria-hidden="true" focusable="false">
-        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
-        <symbol id="i-today" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4m8-4v4"/></symbol>
-        <symbol id="i-register" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M3 21c0-4 3-6 6-6s6 2 6 6M18 8v6m-3-3h6"/></symbol>
-        <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 3 20h18L12 4Z"/><path d="M12 10v4m0 3v.01"/></symbol>
-        <symbol id="i-reports" viewBox="0 0 24 24"><path d="M5 20V10m7 10V4m7 16v-7"/></symbol>
-        <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
-        <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M3 21c0-4 3-6 6-6s6 2 6 6m1-16a4 4 0 0 1 0 8m2 3c2 1 3 3 3 5"/></symbol>
-        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6l-7-3Z"/></symbol>
-        <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></symbol>
-        <symbol id="i-signout" viewBox="0 0 24 24"><path d="M10 4H5v16h5m4-12 4 4-4 4m4-4H9"/></symbol>
-    </svg>
+{% include "staff/_icons.html" %}
+<header class="appbar">
     <div class="appbar-inner">
-        <a class="appbar-brand" href="{% url 'staff_home' %}">
-            <span>DB Lab 2</span>
+        <a class="appbar-brand" href="{% url 'staff_home' %}" aria-label="S.S.P.R home">
+            <strong>S.S.P.R</strong>
+            <small>Secure Patient Records</small>
         </a>
         {% if request.user.is_authenticated %}
             <nav class="appbar-nav" aria-label="Main">
                 {% if role == "SystemAdmin" %}
-                    <a href="{% url 'staff_admin_accounts' %}"{% if "staff_admin" in page %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-people"/></svg>Accounts</a>
-                    <a href="{% url 'reports:security_events' %}"{% if page == "reports:security_events" %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-shield"/></svg>Security events</a>
+                    <a href="{% url 'staff_admin_accounts' %}"{% if "staff_admin" in page %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Accounts</a>
+                    <a href="{% url 'reports:security_events' %}"{% if page == "reports:security_events" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Security events</a>
                 {% else %}
                     {% if role == "MedicalAssistant" or role == "Nurse" or role == "Provider" %}
-                        <a href="{% url 'patients:today' %}"{% if page == "patients:today" %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-today"/></svg>Today</a>
+                        <a href="{% url 'patients:today' %}"{% if page == "patients:today" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Today</a>
                     {% endif %}
                     {% if role != "PracticeManager" %}
-                        <a href="{% url 'patients:search' %}"{% if page == "patients:search" %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-search"/></svg>Patient search</a>
+                        <a href="{% url 'patients:search' %}"{% if page == "patients:search" %} aria-current="page"{% elif app == "patients" and page != "patients:today" and page != "patients:register" and "break_glass" not in page %} aria-current="true"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Patients</a>
                     {% endif %}
                     {% if role == "FrontDesk" %}
-                        <a href="{% url 'patients:register' %}"{% if page == "patients:register" %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-register"/></svg>Register a patient</a>
+                        <a href="{% url 'patients:register' %}"{% if page == "patients:register" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Register a patient</a>
                     {% endif %}
                     {% if role == "MedicalAssistant" or role == "Nurse" %}
-                        <a href="{% url 'patients:break_glass' %}"{% if "break_glass" in page %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-alert"/></svg>Emergency access</a>
+                        <a href="{% url 'patients:break_glass' %}"{% if "break_glass" in page %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>Emergency access</a>
                     {% endif %}
                     {% if request.user|has_reports %}
-                        <a href="{% url 'reports:index' %}"{% if app == "reports" %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-reports"/></svg>Reports</a>
+                        <a href="{% url 'reports:index' %}"{% if app == "reports" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg>Reports</a>
                     {% endif %}
                     {% if role == "PracticeManager" %}
-                        <a href="{% url 'practice_settings' %}"{% if page == "practice_settings" %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="#i-settings"/></svg>Practice settings</a>
+                        <a href="{% url 'practice_settings' %}"{% if page == "practice_settings" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Practice settings</a>
                     {% endif %}
                 {% endif %}
             </nav>
+            {% if role != "SystemAdmin" and role != "PracticeManager" and not request.user.must_change_password %}
+                {# Posts, so the name never reaches a URL or a log line. Searches the start of the last name. #}
+                <form class="appbar-search" method="post" action="{% url 'patients:search' %}" role="search" autocomplete="off">
+                    {% csrf_token %}
+                    <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+                    <label class="visually-hidden" for="appbar-find">Find a patient by last name</label>
+                    <input id="appbar-find" name="last_name_prefix" type="search" placeholder="Find a patient" maxlength="60" minlength="2" required>
+                    <kbd aria-hidden="true" hidden>/</kbd>
+                </form>
+            {% endif %}
             <div class="appbar-account">
-                <a href="{% url 'account_change_password' %}" title="Your account: password and two-factor"{% if page == "account_change_password" %} aria-current="page"{% endif %}>
-                    <svg aria-hidden="true"><use href="#i-user"/></svg>
-                    <span class="appbar-who">{{ request.user.username }}<small>{{ request.user.get_role_code_display }}</small></span>
+                <a class="appbar-who" href="{% url 'account_change_password' %}"{% if page == "account_change_password" or page == "mfa_index" %} aria-current="page"{% endif %}>
+                    <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+                    <small>{{ request.user.get_role_code_display }}<span class="visually-hidden">, your account</span></small>
                 </a>
                 <form method="post" action="{% url 'account_logout' %}">
                     {% csrf_token %}
-                    <button type="submit"><svg aria-hidden="true"><use href="#i-signout"/></svg>Sign out</button>
+                    <button class="quiet" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-signout"/></svg>Sign out</button>
                 </form>
             </div>
         {% endif %}
     </div>
-</div>
+</header>
 {% endwith %}

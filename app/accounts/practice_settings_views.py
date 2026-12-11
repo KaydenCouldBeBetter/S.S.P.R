@@ -27,7 +27,7 @@ _TIME_ZONES = {
 class PracticeSettingsForm(forms.Form):
     PracticeName = forms.CharField(
         label="Practice name", max_length=120,
-        help_text="The name of your practice. The app is called DB Lab 2.",
+        help_text="The name of your practice. The app is called S.S.P.R.",
     )
     TimeZone = forms.ChoiceField(label="Time zone")
     OfficeOpen = forms.TimeField(
