@@ -1,0 +1,8 @@
+{% extends "mfa/base_manage.html" %}
+{% block head_title %}Two-factor authentication{% endblock head_title %}
+{% block content %}
+    <h1>Your account</h1>
+    {% include "accounts/_identity.html" %}
+    {% include "accounts/_two_factor.html" with codes_left=authenticators.recovery_codes.get_unused_codes|length %}
+    <div class="btn-row"><a class="btn secondary" href="{% url 'account_change_password' %}">Change password</a></div>
+{% endblock content %}

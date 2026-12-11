@@ -1,16 +1,21 @@
 <section class="card" aria-labelledby="allergies">
-    <div class="card-title">
+    <div class="section-header">
+        <svg aria-hidden="true"><use href="#i-allergy"/></svg>
         <h2 id="allergies">Allergies</h2>
-        {% if section == "summary" %}<a href="{% url 'patients:chart_section' handle 'allergies' %}">All allergies</a>{% endif %}
+        <span class="count" aria-label="{{ allergies|length }} recorded">{{ allergies|length }}</span>
+        {% if section == "summary" %}<a class="action" href="{% url 'patients:chart_section' handle 'allergies' %}">Manage allergies</a>{% endif %}
     </div>
-    <ul class="entries">
+    <ul class="list-items">
         {% for item in allergies %}
-            <li{% if item.Severity == "Severe" %} class="severe"{% endif %}>{{ item.Allergen }} — {{ item.Reaction }} · {{ item.Severity }}</li>
+            <li>
+                <span class="primary">{{ item.Allergen }}</span>
+                <span class="secondary">{{ item.Reaction }} · {% if item.Severity == "Severe" %}<strong>{{ item.Severity|lower }}</strong>{% else %}{{ item.Severity|lower }}{% endif %}</span>
+            </li>
         {% empty %}
-            <li>No active allergies recorded.</li>
+            <li><span class="secondary">No active allergies recorded.</span></li>
         {% endfor %}
     </ul>
     {% with review=review_stamps.Allergy %}
-        {% if review %}<p class="stamp">Reviewed with patient {{ review.ReviewedAtUtc|date:"m/d/Y" }} by {{ review.ReviewedBy }}</p>{% endif %}
+        {% if review %}<p class="stamp">Reviewed with patient {{ review.ReviewedAtUtc|date:"M j, Y" }} by {{ review.ReviewedBy }}</p>{% endif %}
     {% endwith %}
 </section>

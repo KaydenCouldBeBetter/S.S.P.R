@@ -5,6 +5,7 @@ from allauth.account.adapter import get_adapter
 from allauth.account.internal.flows.password_change import finalize_password_change
 from allauth.account.views import PasswordChangeView
 from allauth.mfa.base.views import AuthenticateView
+from allauth.mfa.models import Authenticator
 from allauth.mfa.totp.views import ActivateTOTPView
 from django.conf import settings
 from django.contrib.auth import logout
@@ -74,6 +75,16 @@ class AuditedPasswordChangeView(PasswordChangeView):
     def get_default_success_url(self):
         # A new account goes on to MFA enrollment; an enrolled one goes to its home page.
         return get_adapter(self.request).get_login_redirect_url(self.request)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        # This page doubles as the profile page. A forced first-sign-in change shows the password form only.
+        if not user.must_change_password and enrolled_totp_id(user):
+            codes = Authenticator.objects.filter(user=user, type=Authenticator.Type.RECOVERY_CODES).first()
+            context["show_two_factor"] = True
+            context["codes_left"] = len(codes.wrap().get_unused_codes()) if codes else 0
+        return context
 
     @sensitive_variables()
     def form_valid(self, form):

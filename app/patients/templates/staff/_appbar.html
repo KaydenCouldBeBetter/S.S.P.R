@@ -1,0 +1,57 @@
+{% load reports_nav %}{% with role=request.user.role_code page=request.resolver_match.view_name app=request.resolver_match.namespace %}
+{% include "staff/_icons.html" %}
+<header class="appbar">
+    <div class="appbar-inner">
+        <a class="appbar-brand" href="{% url 'staff_home' %}" aria-label="S.S.P.R home">
+            <strong>S.S.P.R</strong>
+        </a>
+        {% if request.user.is_authenticated and not brand_only %}
+            <nav class="appbar-nav" aria-label="Main">
+                {% if role == "SystemAdmin" %}
+                    <a href="{% url 'staff_admin_accounts' %}"{% if "staff_admin" in page %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Accounts</a>
+                    <a href="{% url 'reports:security_events' %}"{% if page == "reports:security_events" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Security events</a>
+                {% else %}
+                    {% if role == "MedicalAssistant" or role == "Nurse" or role == "Provider" %}
+                        <a href="{% url 'patients:today' %}"{% if page == "patients:today" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Today</a>
+                    {% endif %}
+                    {% if role != "PracticeManager" %}
+                        <a href="{% url 'patients:search' %}"{% if page == "patients:search" %} aria-current="page"{% elif app == "patients" and page != "patients:today" and page != "patients:register" and "break_glass" not in page %} aria-current="true"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Patient search</a>
+                    {% endif %}
+                    {% if role == "FrontDesk" %}
+                        <a href="{% url 'patients:register' %}"{% if page == "patients:register" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Register a patient</a>
+                    {% endif %}
+                    {% if role == "MedicalAssistant" or role == "Nurse" %}
+                        <a href="{% url 'patients:break_glass' %}"{% if "break_glass" in page %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>Emergency access</a>
+                    {% endif %}
+                    {% if request.user|has_reports %}
+                        <a href="{% url 'reports:index' %}"{% if app == "reports" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg>Reports</a>
+                    {% endif %}
+                    {% if role == "PracticeManager" %}
+                        <a href="{% url 'practice_settings' %}"{% if page == "practice_settings" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Practice settings</a>
+                    {% endif %}
+                {% endif %}
+            </nav>
+            {% if role != "SystemAdmin" and role != "PracticeManager" and not request.user.must_change_password %}
+                {# Posts, so the name never reaches a URL or a log line. Searches the start of the last name. #}
+                <form class="appbar-search" method="post" action="{% url 'patients:search' %}" role="search" autocomplete="off">
+                    {% csrf_token %}
+                    <svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>
+                    <label class="visually-hidden" for="appbar-find">Find a patient</label>
+                    <input id="appbar-find" name="last_name_prefix" type="search" placeholder="Find a patient" maxlength="60" minlength="2" required>
+                    <kbd aria-hidden="true" hidden>/</kbd>
+                </form>
+            {% endif %}
+            <div class="appbar-account">
+                <a class="appbar-who" href="{% url 'account_change_password' %}"{% if page == "account_change_password" or page == "mfa_index" %} aria-current="page"{% endif %}>
+                    <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>
+                    <small>{{ request.user.get_role_code_display }}<span class="visually-hidden">, your account</span></small>
+                </a>
+                <form method="post" action="{% url 'account_logout' %}">
+                    {% csrf_token %}
+                    <button class="quiet" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-signout"/></svg>Sign out</button>
+                </form>
+            </div>
+        {% endif %}
+    </div>
+</header>
+{% endwith %}

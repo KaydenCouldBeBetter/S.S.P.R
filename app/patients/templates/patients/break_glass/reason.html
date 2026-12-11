@@ -2,7 +2,6 @@
 {% load static %}
 {% block title %}Emergency access reason{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'patients/break_glass.css' %}">{% endblock %}
-{% block navigation %}{% include "staff/_nav.html" %}{% endblock %}
 {% block content %}
         <h1>Confirm emergency access</h1>
         <p class="patient-line">{{ label }}</p>
@@ -16,7 +15,7 @@
             {{ form.as_div }}
             <div class="actions">
                 <button type="submit" class="danger">Start emergency access</button>
-                <a href="{% url 'patients:break_glass' %}">Cancel</a>
+                <a class="btn secondary" href="{% url 'patients:break_glass' %}">Cancel</a>
             </div>
         </form>
 {% endblock %}

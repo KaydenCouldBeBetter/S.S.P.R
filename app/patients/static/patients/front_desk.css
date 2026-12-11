@@ -1,13 +1,15 @@
 main { max-width: 68rem; }
-.patient-heading { border-bottom: 1px solid var(--border); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+.patient-heading { border-bottom: 1px solid var(--color-border-default); margin-bottom: 1.5rem; padding-bottom: 1rem; }
 .patient-heading p { margin: .35rem 0; }
 .workspace { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr)); gap: 1.25rem; align-items: start; }
-section { border: 1px solid var(--border); border-radius: .5rem; padding: 1.25rem; }
+section { border: 1px solid var(--color-border-default); border-radius: .5rem; padding: 1.25rem; }
 section h2 { margin-top: 0; }
 section + section { margin-top: 1.25rem; }
 .workspace > section { margin-top: 0; }
-details { padding: .65rem 0; margin-bottom: .5rem; border-bottom: 1px solid var(--border); }
+details { padding: .65rem 0; margin-bottom: .5rem; border-bottom: 1px solid var(--color-border-default); }
 summary { cursor: pointer; font-weight: 600; }
 details form { margin-top: 1rem; }
 input[type=checkbox] { display: inline-block; width: auto; min-height: 0; }
-button:disabled { background: #e6e6e6; color: var(--muted); cursor: default; }
+button:disabled { background: #e6e6e6; color: var(--color-text-muted); cursor: default; }
+.insurance-warning { display: flex; align-items: center; gap: .6rem; padding: .75rem 1rem; border: 1px solid #6b4100; border-left-width: .4rem; border-radius: .5rem; background: #fbebcb; color: #6b4100; }
+.insurance-warning svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

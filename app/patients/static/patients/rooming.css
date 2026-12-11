@@ -1,0 +1,25 @@
+/* Vitals entry (rooming). Page layout only: type, colours, buttons, fields and tables come from staff/shell.css. */
+.rooming .patient {
+    margin: 0 0 var(--space-16); padding: var(--space-12) var(--space-16);
+    background: var(--color-bg-selected); border-bottom: 2px solid var(--color-border-selected);
+}
+.rooming .patient h1, .rooming .patient p { margin: var(--space-4) 0; }
+.rooming fieldset { margin: var(--space-16) 0; padding: var(--space-12); border: 1px solid var(--color-border-control); border-radius: var(--radius-md); }
+.rooming legend { padding: 0 var(--space-4); font: var(--text-body-strong); }
+.rooming label { display: block; }
+.rooming .grid { display: grid; gap: var(--space-16); grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); margin: var(--space-16) 0; }
+.rooming .grid input, .rooming .grid select { width: 100%; }
+.rooming .intake-form { max-width: 56rem; margin-bottom: var(--space-20); }
+.rooming .intake-form > div { margin-block: var(--space-12); }
+.rooming .intake-form textarea { width: 100%; }
+.rooming .intake-status { padding: var(--space-12) var(--space-16); background: var(--color-bg-subtle); border-radius: var(--radius-md); }
+.rooming .intake-form .helptext { color: var(--color-text-muted); font: var(--text-small); }
+.rooming .intake-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: var(--space-16); overflow-wrap: anywhere; }
+.rooming .intake-encounters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-12); }
+/* Reading-check notices: info, warning and severe, each with a coloured left edge. */
+.rooming .alert { margin: var(--space-8) 0; padding: var(--space-8) var(--space-12); border: 1px solid; border-left-width: 4px; border-radius: var(--radius-md); }
+.rooming .alert.notice { color: var(--color-status-info-fg); background: var(--color-status-info-bg); border-color: var(--color-status-info-border); }
+.rooming .alert.warning { color: var(--color-status-warning-fg); background: var(--color-status-warning-bg); border-color: var(--color-status-warning-border); }
+.rooming .alert.severe { color: var(--color-status-critical-fg); background: var(--color-status-critical-bg); border-color: var(--color-status-critical-border); }
+.rooming .scroll { overflow-x: auto; }
+.rooming details form { display: grid; gap: var(--space-8); margin-top: var(--space-8); }

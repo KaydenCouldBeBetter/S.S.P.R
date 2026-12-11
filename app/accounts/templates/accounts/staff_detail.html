@@ -1,7 +1,7 @@
 {% extends "accounts/staff_base.html" %}
 {% block title %}Account details{% endblock %}
 {% block main %}
-<a href="{% url 'staff_admin_accounts' %}">Back to accounts</a>
+<a class="btn secondary" href="{% url 'staff_admin_accounts' %}">Back to accounts</a>
 <h1>{{ account.get_full_name|default:account.username }}</h1>
 {% if account.account_status == "locked" %}<p class="notice">{% include "accounts/staff_status.html" %}</p>{% endif %}
 <dl>
@@ -15,13 +15,13 @@
 </dl>
 <h2>Account actions</h2>
 {% if account.account_status == "locked" %}
-    <p><a class="button secondary" href="{% url 'staff_admin_unlock' account.pk %}">Unlock account</a></p>
+    <p><a class="btn secondary" href="{% url 'staff_admin_unlock' account.pk %}">Unlock account</a></p>
 {% endif %}
 {% if account.is_active and account.pk != request.user.pk %}
-    <p><a class="button secondary" href="{% url 'staff_admin_reset_password' account.pk %}">Reset password</a></p>
+    <p><a class="btn secondary" href="{% url 'staff_admin_reset_password' account.pk %}">Reset password</a></p>
 {% endif %}
 {% if account.is_active %}
-    <p><a class="button danger" href="{% url 'staff_admin_disable' account.pk %}">Disable account</a></p>
+    <p><a class="btn danger" href="{% url 'staff_admin_disable' account.pk %}">Disable account</a></p>
 {% else %}
     <p>This account is disabled.</p>
 {% endif %}

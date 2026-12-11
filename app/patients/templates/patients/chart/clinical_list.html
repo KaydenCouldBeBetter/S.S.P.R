@@ -2,7 +2,7 @@
 {% block chart_content %}
 {% url 'patients:chart_section' handle section as list_url %}
 {% if dose_history %}
-    <a href="{{ list_url }}">Back to medications</a>
+    <a class="btn secondary" href="{{ list_url }}">Back to medications</a>
     <h2>{{ record.DrugName }} dose history</h2>
     <p class="stamp">Every version, newest first.</p>
     <div class="clinical-table"><table>
@@ -14,7 +14,7 @@
         {% endfor %}</tbody>
     </table></div>
 {% elif entry_form %}
-    <a href="{{ list_url }}">Back to {{ section }}</a>
+    <a class="btn secondary" href="{{ list_url }}">Back to {{ section }}</a>
     {% if receipt %}
         <h2>Mark entry in error?</h2>
         <p>{% if section == "medications" %}{{ record.DrugName }}{% else %}{{ record.Allergen }}{% endif %}</p>
@@ -26,7 +26,7 @@
             <input type="hidden" name="receipt" value="{{ receipt }}">
             {% for field in entry_form %}{{ field.as_hidden }}{% endfor %}
             <button class="clinical-button">Confirm mark in error</button>
-            <a href="{{ list_url }}">Cancel</a>
+            <a class="btn secondary" href="{{ list_url }}">Cancel</a>
         </form>
     {% else %}
         {% if section == "medications" %}
@@ -44,9 +44,9 @@
     <div class="card-title">
         <h2>{{ title }}</h2>
         {% if section == "medications" %}
-            <a href="{% url 'patients:flag_medication' handle %}">Flag a difference</a>
+            <a class="btn secondary" href="{% url 'patients:flag_medication' handle %}">Flag a difference</a>
         {% else %}
-            <a href="{% url 'patients:flag_allergy' handle %}">Flag a difference</a>
+            <a class="btn secondary" href="{% url 'patients:flag_allergy' handle %}">Flag a difference</a>
         {% endif %}
         {% if can_write and section == "medications" %}
             <form method="post">

@@ -4,5 +4,15 @@
 .auth label { display: block; font-weight: 600; }
 .auth img { display: block; max-width: 14rem; margin: 1rem auto; }
 .auth button { margin: 0 .5rem .5rem 0; }
-.auth span[id$="_helptext"], .auth .helptext { color: var(--muted); font-size: .88rem; }
+.auth span[id$="_helptext"], .auth .helptext { color: var(--color-text-muted); font-size: .88rem; }
 .auth pre { overflow-x: auto; }
+
+/* Your account: modelled on the Streiff Seas profile (identity card, then titled sections). */
+.auth.account-page { max-width: 60rem; }
+.identity-card { display: flex; align-items: center; gap: .9rem; padding: 1rem 1.25rem; border-radius: .875rem; background: #eef3f6; }
+.identity-card p { margin: 0; }
+.monogram { flex: none; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; background: var(--color-action-primary); color: #fff; font-weight: 700; }
+.identity-name { font-size: 1.2rem; font-weight: 700; }
+.identity-detail { color: var(--color-text-muted); font-size: .88rem; }
+.role-tag { display: inline-block; padding: .05rem .4rem; margin-right: .35rem; border: 1px solid #5e6f7c; border-radius: .375rem; background: #fff; color: #3d4850; font-weight: 600; }
+.account-page .account-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.25rem; align-items: start; }

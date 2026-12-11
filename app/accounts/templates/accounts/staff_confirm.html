@@ -1,14 +1,14 @@
 {% extends "accounts/staff_base.html" %}
 {% block title %}{% if action == "disable" %}Disable account{% else %}Unlock account{% endif %}{% endblock %}
 {% block main %}
-<a href="{% url 'staff_admin_detail' account.pk %}">Back to {{ account.get_full_name|default:account.username }}</a>
+<a class="btn secondary" href="{% url 'staff_admin_detail' account.pk %}">Back to {{ account.get_full_name|default:account.username }}</a>
 {% if action == "disable" %}
     <h1>Disable {{ account.get_full_name|default:account.username }}’s account?</h1>
     <ul><li>This staff member won’t be able to sign in.</li><li>Any open session ends on their next request.</li></ul>
     <form class="actions" method="post" action="{% url 'staff_admin_disable' account.pk %}">
         {% csrf_token %}
         <button class="button danger" type="submit">Disable account</button>
-        <a href="{% url 'staff_admin_detail' account.pk %}">Cancel</a>
+        <a class="btn secondary" href="{% url 'staff_admin_detail' account.pk %}">Cancel</a>
     </form>
 {% else %}
     <h1>Unlock {{ account.get_full_name|default:account.username }}’s account?</h1>
@@ -16,7 +16,7 @@
     <form class="actions" method="post" action="{% url 'staff_admin_unlock' account.pk %}">
         {% csrf_token %}
         <button class="button" type="submit">Unlock account</button>
-        <a href="{% url 'staff_admin_detail' account.pk %}">Cancel</a>
+        <a class="btn secondary" href="{% url 'staff_admin_detail' account.pk %}">Cancel</a>
     </form>
 {% endif %}
 {% endblock %}

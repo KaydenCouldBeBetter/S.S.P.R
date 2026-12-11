@@ -1,14 +1,17 @@
 {% extends "staff/base.html" %}
 {% block title %}Patient search{% endblock %}
-{% block navigation %}{% include "staff/_nav.html" %}{% endblock %}
 {% block content %}
+        <div class="search-column">
         <h1>Patient search</h1>
         <p>Enter at least two characters of the last name, a date of birth, or a phone number.</p>
+        <div class="panel">
         <form method="post" action="{% url 'patients:search' %}" autocomplete="off">
             {% csrf_token %}
-            {{ form.as_div }}
-            <button type="submit">Search</button>
+            <div class="fields stacked">{{ form.as_div }}</div>
+            <div class="btn-row"><button class="btn" type="submit">Search</button></div>
         </form>
+        </div>
+        </div>
         {% if error %}
             <p role="alert">{{ error }}</p>
         {% endif %}
@@ -57,7 +60,7 @@
                     </tbody>
                 </table></div>
             {% else %}
-                <p>No patients match your search.</p>
+                <p>No patients match your search. Search matches the start of the <strong>last</strong> name, and every field you fill in must match.</p>
             {% endif %}
         {% endif %}
 {% endblock %}

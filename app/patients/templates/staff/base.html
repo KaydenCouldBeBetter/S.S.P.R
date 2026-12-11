@@ -5,25 +5,23 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
-    <title>{% block title %}{% endblock %} – DB Lab 2</title>
-    <link rel="stylesheet" href="{% static 'staff/workspace.css' %}">
+    <link rel="icon" href="{% static 'staff/favicon.svg' %}" type="image/svg+xml">
+    {# Spec 08 §3.2: "<Page name> · S.S.P.R.". Never a patient name, MRN, DOB or search term. #}
+    <title>{% block title %}{% endblock %} · S.S.P.R.</title>
     {% block styles %}{% endblock %}
+    {# The one token source loads last, so page stylesheets cannot redefine the design tokens. #}
+    <link rel="stylesheet" href="{% static 'staff/shell.css' %}">
+    <script src="{% static 'staff/shell.js' %}" defer></script>
+    {% block scripts %}{% endblock %}
 </head>
 <body>
-    <a class="skip" href="#main">Skip to main content</a>
-    <div class="app-bar">
-        <strong>DB Lab 2</strong>
-        <nav aria-label="Main">{% block navigation %}{% endblock %}</nav>
-        <div class="account">
-            <span>{{ request.user.username }} · {{ request.user.get_role_code_display }}</span>
-            <a href="{% url 'account_change_password' %}">Your account</a>
-            <a href="{% url 'account_logout' %}">Sign out</a>
-        </div>
-    </div>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    {% block appbar %}{% include "staff/_appbar.html" %}{% endblock %}
     {% block banner %}{% endblock %}
-    <main id="main" tabindex="-1">
-        {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+    <main id="main" tabindex="-1"{% block main_attrs %}{% endblock %}>
+        {% block messages %}{% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}{% endblock %}
         {% block content %}{% endblock %}
     </main>
+    {% block body_end %}{% endblock %}
 </body>
 </html>

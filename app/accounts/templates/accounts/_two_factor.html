@@ -1,0 +1,13 @@
+<section class="panel" aria-labelledby="two-factor-heading">
+    <h2 id="two-factor-heading">Two-factor authentication</h2>
+    <p>Your authenticator app is active. It is required for every staff account.</p>
+    <h3>Recovery codes</h3>
+    <p>Unused codes left: <strong>{{ codes_left }}</strong>. Use one if you can't reach your authenticator app.</p>
+    <div class="btn-row">
+        {% if codes_left %}
+            <a class="btn" href="{% url 'mfa_view_recovery_codes' %}">View codes</a>
+            <a class="btn secondary" href="{% url 'mfa_download_recovery_codes' %}">Download</a>
+        {% endif %}
+        <a class="btn secondary" href="{% url 'mfa_generate_recovery_codes' %}">Generate new codes</a>
+    </div>
+</section>

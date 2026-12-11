@@ -2,7 +2,6 @@
 {% load static %}
 {% block title %}Emergency access{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'patients/break_glass.css' %}">{% endblock %}
-{% block navigation %}{% include "staff/_nav.html" %}{% endblock %}
 {% block content %}
         <h1>Emergency access</h1>
         <p class="warning" role="note">
@@ -10,7 +9,7 @@
             You must give a reason. Every use is recorded under your name and reviewed by the Practice Manager.
         </p>
         {% if active_handle %}
-            <p><a href="{% url 'patients:break_glass_chart' active_handle %}">Return to your open emergency chart</a></p>
+            <p><a class="btn secondary" href="{% url 'patients:break_glass_chart' active_handle %}">Return to your open emergency chart</a></p>
         {% endif %}
         <h2>Find the patient</h2>
         <p>Enter at least two characters of the last name, a date of birth, or a phone number.</p>

@@ -1,33 +1,40 @@
+{% if open_flags %}
 <section class="flag-panel" aria-labelledby="reconciliation-flags">
-    <div class="card-title">
+    <div class="section-header">
+        <svg aria-hidden="true"><use href="#i-flag"/></svg>
         <h2 id="reconciliation-flags">Reconciliation flags</h2>
-        <a href="{% url raise_view handle %}">Flag a difference</a>
+        <span class="count" aria-label="{{ open_flags|length }} open">{{ open_flags|length }}</span>
+        <a class="action" href="{% url raise_view handle %}">Flag a difference</a>
     </div>
-    {% if open_flags %}
-        <ul class="entries">
-            {% for flag in open_flags %}
-                <li class="flag-entry">
-                    <strong>{{ flag.FlagType }}{% if flag.LinkedItemName %} · {{ flag.LinkedItemName }}{% endif %}</strong>
-                    <p>{{ flag.Note|linebreaksbr }}</p>
-                    <p class="stamp">Raised {{ flag.RaisedAtUtc|date:"m/d/Y H:i" }} UTC by {{ flag.RaisedByName }}</p>
-                    {% if can_resolve_flags %}
-                        <details>
-                            <summary>Resolve flag</summary>
-                            <form method="post" action="{% url resolve_view handle %}" class="clinical-form" autocomplete="off">
-                                {% csrf_token %}
-                                <input type="hidden" name="flag_id" value="{{ flag.FlagId }}">
-                                <div>
-                                    <label for="resolution-{{ flag.FlagId }}">Resolution note</label>
-                                    <textarea id="resolution-{{ flag.FlagId }}" name="resolution_note" rows="2" maxlength="500" required></textarea>
-                                </div>
-                                <button class="clinical-button secondary">Resolve flag</button>
-                            </form>
-                        </details>
-                    {% endif %}
-                </li>
-            {% endfor %}
-        </ul>
-    {% else %}
-        <p>No open flags.</p>
-    {% endif %}
+    <ul class="list-items">
+        {% for flag in open_flags %}
+            <li class="flag-entry">
+                <span class="primary">{{ flag.FlagType }}{% if flag.LinkedItemName %} · {{ flag.LinkedItemName }}{% endif %}</span>
+                <p>{{ flag.Note|linebreaksbr }}</p>
+                <span class="secondary">Raised {{ flag.RaisedAtUtc|date:"M j, Y g:i A" }} UTC by {{ flag.RaisedByName }}</span>
+                {% if can_resolve_flags %}
+                    <details>
+                        <summary>Resolve flag</summary>
+                        <form method="post" action="{% url resolve_view handle %}" class="clinical-form" autocomplete="off">
+                            {% csrf_token %}
+                            <input type="hidden" name="flag_id" value="{{ flag.FlagId }}">
+                            <div>
+                                <label for="resolution-{{ flag.FlagId }}">Resolution note</label>
+                                <textarea id="resolution-{{ flag.FlagId }}" name="resolution_note" rows="2" maxlength="500" required></textarea>
+                            </div>
+                            <button class="clinical-button secondary">Resolve flag</button>
+                        </form>
+                    </details>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ul>
 </section>
+{% else %}
+<section class="card card-dashed" aria-labelledby="reconciliation-flags">
+    <svg aria-hidden="true"><use href="#i-flag"/></svg>
+    <h2 id="reconciliation-flags" class="visually-hidden">Reconciliation flags</h2>
+    <p>No open reconciliation flags</p>
+    <a class="btn quiet" href="{% url raise_view handle %}"><svg aria-hidden="true"><use href="#i-flag"/></svg>Flag a difference</a>
+</section>
+{% endif %}

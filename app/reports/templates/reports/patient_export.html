@@ -1,7 +1,7 @@
 {% extends "reports/base.html" %}
 {% block title %}{{ report.title }}{% endblock %}
 {% block main %}
-<p class="no-print"><a href="{% url 'reports:index' %}">Back to reports</a></p>
+<p class="no-print"><a class="btn secondary" href="{% url 'reports:index' %}">Back to reports</a></p>
 <h1>{{ report.title }}</h1>
 <p class="intro">For a patient's request to access their record (45 CFR 164.524). The export is recorded with your name and the time.</p>
 {% include "reports/_selected_patient.html" %}
@@ -19,7 +19,7 @@
     </div>
     <div class="actions">
         <button class="button" type="submit" name="action" value="create">Create printable record</button>
-        <a href="{% url 'reports:index' %}">Cancel</a>
+        <a class="btn secondary" href="{% url 'reports:index' %}">Cancel</a>
     </div>
 </form>
 {% endblock %}

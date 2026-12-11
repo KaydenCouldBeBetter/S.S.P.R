@@ -25,7 +25,7 @@
     </ul>
     {% if expires_at %}<p class="notice"><strong>Expires {{ expires_at|date:"m/d/Y g:i A" }} UTC.</strong> After that it is refused like a wrong password, and you must reset again.</p>{% endif %}
     <p class="notice"><strong>This password won’t be shown again.</strong></p>
-    <a class="button" href="{% url 'staff_admin_detail' account_id %}">Done</a>
+    <a class="btn" href="{% url 'staff_admin_detail' account_id %}">Done</a>
 </div>
 <script src="{% static 'accounts/staff_handoff.js' %}" defer></script>
 {% endblock %}

@@ -103,6 +103,21 @@ class FirstSignInPasswordTests(TransactionTestCase):
         self.assertEqual(self.post_totp("mfa_activate_totp", seed).status_code, 302)
         return seed
 
+    def test_account_page_holds_password_and_two_factor(self):
+        self.sign_in_pending()
+        self.change(self.temporary, self.chosen)
+        self.enroll_mfa(self.chosen)
+
+        page = self.client.get(CHANGE_URL)
+        self.assertContains(page, 'name="oldpassword"')
+        self.assertContains(page, "Two-factor authentication</h2>")
+        self.assertContains(page, reverse("mfa_generate_recovery_codes"))
+        self.assertNotContains(page, reverse("mfa_deactivate_totp"))
+
+        codes = self.client.get(reverse("mfa_view_recovery_codes"))
+        self.assertContains(codes, f'<a class="btn" href="{reverse('staff_home')}">Next</a>', html=True)
+        self.assertNotContains(self.client.get(reverse("mfa_index")), reverse("mfa_deactivate_totp"))
+
     def assert_pending(self):
         self.user.refresh_from_db()
         self.assertTrue(self.user.must_change_password)
@@ -123,6 +138,7 @@ class FirstSignInPasswordTests(TransactionTestCase):
         self.assertContains(page, 'name="oldpassword"')
         self.assertContains(page, "csrfmiddlewaretoken")
         self.assertNotContains(page, reverse("account_reset_password"))
+        self.assertNotContains(page, "Two-factor authentication</h2>")
 
         response = self.change(self.temporary, self.chosen)
         self.assertRedirects(response, reverse("mfa_activate_totp"), fetch_redirect_response=False)

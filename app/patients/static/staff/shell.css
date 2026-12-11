@@ -1,0 +1,384 @@
+/* S.S.P.R design system: tokens, type, shell and shared components.
+   Loaded last by staff/base.html, so it wins over the older page stylesheets. Values follow spec 08 and Figma. */
+
+@font-face { font-family: "Public Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/PublicSans-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Public Sans"; font-style: italic; font-weight: 400; font-display: swap; src: url("fonts/PublicSans-Italic.woff2") format("woff2"); }
+@font-face { font-family: "Public Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/PublicSans-Medium.woff2") format("woff2"); }
+@font-face { font-family: "Public Sans"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/PublicSans-SemiBold.woff2") format("woff2"); }
+@font-face { font-family: "Public Sans"; font-style: normal; font-weight: 700; font-display: swap; src: url("fonts/PublicSans-Bold.woff2") format("woff2"); }
+
+/* The one token source (spec 08 §2). Every other stylesheet uses these names; none defines its own :root. */
+:root {
+    --color-bg-canvas: #f7f8fa;
+    --color-bg-surface: #ffffff;
+    --color-bg-subtle: #f1f3f6;
+    --color-bg-selected: #edf4fc;
+    --color-bg-brand: #005ea2;
+    --color-text-primary: #161b22;
+    --color-text-secondary: #384150;
+    --color-text-muted: #5b6470;
+    --color-text-on-brand: #ffffff;
+    --color-text-link: #005ea2;
+    --color-text-selected: #0c365f;
+    --color-border-default: #e4e7ec;
+    --color-border-strong: #d3d8df;
+    --color-border-input: #5b6470;
+    --color-border-control: #747f8c;
+    --color-border-selected: #005ea2;
+    --color-focus-ring: #124a80;
+    --color-icon-default: #384150;
+    --color-icon-muted: #5b6470;
+    --color-icon-brand: #005ea2;
+    --color-action-primary: #005ea2;
+    --color-action-primary-hover: #124a80;
+    --color-action-danger: #b3261e;
+    --color-status-critical-bg: #fdeded;
+    --color-status-critical-border: #f2b8b5;
+    --color-status-critical-fg: #8c1d18;
+    --color-status-warning-bg: #fff5db;
+    --color-status-warning-border: #e0a100;
+    --color-status-warning-fg: #6e4300;
+    --color-status-info-bg: #edf4fc;
+    --color-status-info-border: #d6e6f7;
+    --color-status-info-fg: #0c365f;
+    --color-status-success-bg: #eaf5ec;
+    --color-status-success-fg: #1b6b36;
+    --color-status-neutral-bg: #f1f3f6;
+    --color-status-neutral-border: #d3d8df;
+    --color-status-neutral-fg: #384150;
+
+    --space-2: 2px; --space-4: 4px; --space-8: 8px; --space-12: 12px; --space-16: 16px;
+    --space-20: 20px; --space-24: 24px; --space-32: 32px;
+    --radius-sm: 4px; --radius-md: 6px; --radius-lg: 10px; --radius-full: 999px;
+
+    /* Type scale in rem on a 16 px root, so browser zoom and text resize work (spec 08 §2.2). */
+    --font-family: "Public Sans", system-ui, sans-serif;
+    --text-page-title: 700 1.25rem/1.75rem var(--font-family);      /* 20/28, -0.2 px */
+    --text-patient-name: 700 1.125rem/1.5rem var(--font-family);    /* 18/24, -0.1 px */
+    --text-section-title: 600 .9375rem/1.25rem var(--font-family);  /* 15/20 */
+    --text-body: 400 .875rem/1.25rem var(--font-family);            /* 14/20 */
+    --text-body-strong: 600 .875rem/1.25rem var(--font-family);     /* 14/20 */
+    --text-small: 400 .75rem/1rem var(--font-family);               /* 12/16, 0.1 px */
+    --text-small-strong: 600 .75rem/1rem var(--font-family);        /* 12/16, 0.2 px */
+    --text-data-large: 600 1.25rem/1.5rem var(--font-family);       /* 20/24, -0.2 px */
+    --text-nav: 500 .875rem/1.25rem var(--font-family);             /* 14/20 */
+
+    /* Page frame: 24 px side padding and no max width on work pages (spec 08 §3.1). */
+    --gutter: var(--space-24);
+
+    color: var(--color-text-primary);
+    background: var(--color-bg-canvas);
+    font-variant-numeric: lining-nums;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--color-bg-canvas); font: var(--text-body); }
+html { scroll-padding-top: var(--space-16); }
+a { color: var(--color-text-link); text-underline-offset: .16em; }
+a:hover { color: var(--color-action-primary-hover); }
+/* Focus (spec 08 §4.1): 9.1:1 on white, with a white gap. Never removed without a replacement. */
+:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+p { margin: var(--space-8) 0; }
+small, .small { font: var(--text-small); letter-spacing: .1px; }
+.muted, .helptext, .stamp, .intro { color: var(--color-text-muted); }
+.muted, .helptext, .stamp { font: var(--text-small); letter-spacing: .1px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.icon-sprite { display: none; }
+svg.icon { width: 20px; height: 20px; flex: none; }
+svg.icon-sm { width: 16px; height: 16px; flex: none; }
+
+h1 { margin: 0 0 var(--space-16); font: var(--text-page-title); letter-spacing: -.2px; }
+h2 { margin: var(--space-24) 0 var(--space-8); font: var(--text-section-title); }
+h3 { margin: var(--space-16) 0 var(--space-4); font: var(--text-body-strong); }
+
+.skip, .skip-link {
+    position: absolute; top: var(--space-8); left: var(--space-8); z-index: 10; transform: translateY(-200%);
+    padding: var(--space-8) var(--space-12); border-radius: var(--radius-md); background: var(--color-bg-surface);
+}
+.skip:focus, .skip-link:focus { transform: none; }
+
+/* Page frame */
+main {
+    display: block; width: 100%; max-width: none; margin: 0;
+    padding: var(--space-24) var(--gutter) var(--space-32);
+}
+.page-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); margin-bottom: var(--space-16); }
+.page-header h1 { margin: 0; }
+.page-header .page-subtitle { margin: var(--space-2) 0 0; color: var(--color-text-muted); font: var(--text-small); letter-spacing: .1px; }
+.page-header .spacer { flex: 1 0 0; }
+
+/* App bar (spec 08 §3.3): brand, role-filtered nav, patient search, account. */
+.appbar { position: relative; z-index: 2; background: var(--color-bg-surface); border-bottom: 1px solid var(--color-border-default); }
+.appbar-inner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-20); padding: var(--space-12) var(--space-24); }
+.appbar-brand { display: grid; color: inherit; text-decoration: none; white-space: nowrap; }
+.appbar-brand strong { color: var(--color-text-link); font: var(--text-section-title); }
+.appbar-brand small { color: var(--color-text-muted); }
+.appbar-nav { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.appbar-nav a {
+    display: inline-flex; align-items: center; gap: var(--space-8); height: 36px; padding: var(--space-4) var(--space-12);
+    border-radius: var(--radius-md); color: var(--color-text-secondary); font: var(--text-nav); text-decoration: none; white-space: nowrap;
+}
+.appbar-nav a:hover { background: var(--color-bg-subtle); color: var(--color-text-primary); }
+.appbar-nav a[aria-current] {
+    /* Current item: tint plus a 2 px bottom bar, so it is not shown by colour alone. */
+    background: var(--color-bg-selected); color: var(--color-text-selected); font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--color-border-selected);
+}
+.appbar-search { display: flex; align-items: center; gap: var(--space-8); width: 260px; margin: 0; padding: 0 var(--space-12);
+    border: 1px solid var(--color-border-input); border-radius: var(--radius-md); background: var(--color-bg-surface); }
+.appbar-search:focus-within { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.appbar-search svg { color: var(--color-icon-muted); }
+.appbar .appbar-search input { flex: 1; min-width: 0; height: 34px; padding: 0; border: 0; background: none; color: inherit; font: inherit; outline: none; }
+.appbar-search input::placeholder { color: var(--color-text-muted); opacity: 1; }
+.appbar-search kbd { padding: var(--space-2) var(--space-4); border-radius: var(--radius-sm); background: var(--color-bg-subtle);
+    color: var(--color-text-secondary); font: var(--text-small-strong); letter-spacing: .2px; }
+.appbar-account { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); margin-left: auto; }
+.appbar-account form { margin: 0; }
+.appbar-who { display: grid; color: inherit; text-decoration: none; white-space: nowrap; }
+.appbar-who strong { font-weight: 600; }
+.appbar-who small { color: var(--color-text-muted); }
+a.appbar-who:hover strong { text-decoration: underline; }
+.appbar-who[aria-current="page"] strong { color: var(--color-text-selected); }
+
+/* Buttons (spec 08 §4.1): Primary, Secondary, Quiet, Danger. 32 px tall, padding 6/12, optional 16 px icon. */
+button, .btn, a.btn, .button, a.button, .clinical-button {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-8);
+    min-height: 32px; margin: 0; padding: 5px var(--space-12);
+    border: 1px solid var(--color-action-primary); border-radius: var(--radius-md);
+    background: var(--color-action-primary); color: var(--color-text-on-brand);
+    font: var(--text-body-strong); text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+button:hover, .btn:hover, .button:hover, .clinical-button:hover {
+    background: var(--color-action-primary-hover); border-color: var(--color-action-primary-hover); color: var(--color-text-on-brand);
+}
+button:active, .btn:active, .button:active, .clinical-button:active { background: var(--color-text-selected); border-color: var(--color-text-selected); }
+button.secondary, .btn.secondary, .button.secondary, .clinical-button.secondary, .worklist-filter button {
+    background: var(--color-bg-surface); border-color: var(--color-border-control); color: var(--color-text-primary);
+}
+button.secondary:hover, .btn.secondary:hover, .button.secondary:hover, .clinical-button.secondary:hover, .worklist-filter button:hover {
+    background: var(--color-bg-subtle); border-color: var(--color-border-control); color: var(--color-text-primary);
+}
+button.secondary:active, .btn.secondary:active, .button.secondary:active, .clinical-button.secondary:active { background: var(--color-bg-selected); }
+button.quiet, .btn.quiet, .link-button, .row-actions button, .open-worklist-chart {
+    background: transparent; border-color: transparent; color: var(--color-text-link);
+}
+button.quiet:hover, .btn.quiet:hover, .link-button:hover, .row-actions button:hover, .open-worklist-chart:hover,
+button.quiet:active, .btn.quiet:active, .link-button:active, .row-actions button:active, .open-worklist-chart:active {
+    background: transparent; border-color: transparent; color: var(--color-text-link); text-decoration: underline;
+}
+button.danger, .btn.danger, a.btn.danger, .button.danger {
+    background: var(--color-action-danger); border-color: var(--color-action-danger); color: var(--color-text-on-brand);
+}
+button.danger:hover, .btn.danger:hover, a.btn.danger:hover, .button.danger:hover {
+    background: var(--color-status-critical-fg); border-color: var(--color-status-critical-fg); color: var(--color-text-on-brand);
+}
+button:disabled, button[aria-disabled="true"], .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; pointer-events: none; }
+button svg, .btn svg { width: 16px; height: 16px; flex: none; }
+.btn-row, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: var(--space-16) 0; }
+
+/* Badges (Figma component "Badge"): icon + word, never colour alone. */
+.badge {
+    display: inline-flex; align-items: center; gap: var(--space-4); padding: 1px var(--space-8);
+    border: 1px solid var(--color-status-neutral-border); border-radius: var(--radius-full);
+    background: var(--color-status-neutral-bg); color: var(--color-status-neutral-fg);
+    font: var(--text-small-strong); letter-spacing: .2px; white-space: nowrap; vertical-align: middle;
+}
+.badge svg { width: 14px; height: 14px; flex: none; }
+.badge.tone-info { border-color: var(--color-status-info-border); background: var(--color-status-info-bg); color: var(--color-status-info-fg); }
+.badge.tone-success { border-color: var(--color-status-success-bg); background: var(--color-status-success-bg); color: var(--color-status-success-fg); }
+.badge.tone-warning { border-color: var(--color-status-warning-border); background: var(--color-status-warning-bg); color: var(--color-status-warning-fg); }
+.badge.tone-critical { border-color: var(--color-status-critical-border); background: var(--color-status-critical-bg); color: var(--color-status-critical-fg); }
+
+/* Cards and panels */
+.card, .panel {
+    margin: 0; padding: var(--space-16); border: 1px solid var(--color-border-default); border-radius: var(--radius-lg);
+    background: var(--color-bg-surface); box-shadow: none; overflow-wrap: anywhere;
+}
+.panel + .panel { margin-top: var(--space-16); }
+.card { display: flex; flex-direction: column; gap: var(--space-12); }
+.card > * { margin: 0; }
+.panel h2, .card h2 { margin-top: 0; }
+.card-dashed { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-8); padding: var(--space-12) var(--space-16);
+    border-style: dashed; border-color: var(--color-border-strong); background: transparent; color: var(--color-text-secondary); }
+.card-dashed > svg { width: 16px; height: 16px; flex: none; }
+.card-dashed > :last-child { margin-left: auto; }
+.labelled { display: grid; gap: var(--space-2); }
+.labelled > :first-child { color: var(--color-text-muted); font: var(--text-small-strong); letter-spacing: .2px; }
+.labelled > * { margin: 0; }
+
+/* Section header (Figma component): icon, title, count, optional quiet action. */
+.section-header, .card-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: 0 0 var(--space-8); }
+.section-header h2, .card-title h2, .card h2 { margin: 0; font: var(--text-section-title); }
+.section-header svg { width: 20px; height: 20px; color: var(--color-icon-default); flex: none; }
+.section-header .count { color: var(--color-text-muted); font: var(--text-small-strong); letter-spacing: .2px; }
+.section-header .action, .card-title > a { margin-left: auto; font: var(--text-small-strong); letter-spacing: .2px; text-decoration: none; }
+.section-header .action:hover, .card-title > a:hover { text-decoration: underline; }
+.section-header .meta { color: var(--color-text-secondary); font: var(--text-small); }
+
+/* List item (Figma component): primary line + muted secondary line. */
+.list-items, .entries { display: grid; gap: var(--space-12); list-style: none; margin: 0; padding: 0; }
+.list-items > li, .entries > li { display: grid; gap: var(--space-2); padding: var(--space-8) 0; border-bottom: 1px solid var(--color-border-default); }
+.entries li + li { margin-top: 0; }
+.list-items .primary, .entries .primary { font-weight: 600; }
+.list-items .secondary, .entries .secondary { color: var(--color-text-muted); font: var(--text-small); letter-spacing: .1px; }
+.card .stamp, .card-footnote { display: block; color: var(--color-text-muted); font: var(--text-small); }
+
+/* Vital tile (Figma component) */
+.vital-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.vital-tile { display: grid; gap: var(--space-2); padding: var(--space-8) var(--space-12); border-radius: var(--radius-md); background: var(--color-bg-subtle); }
+.vital-tile .label { color: var(--color-text-muted); font: var(--text-small); letter-spacing: .1px; }
+.vital-tile .reading { display: flex; align-items: baseline; gap: var(--space-4); white-space: nowrap; }
+.vital-tile .value { font: var(--text-data-large); letter-spacing: -.2px; font-variant-numeric: tabular-nums; }
+.vital-tile .unit { color: var(--color-text-muted); font: var(--text-small); }
+
+/* Notices */
+.notice, .warning, .insurance-warning, .error-summary, .errorlist.nonfield, [role="alert"].message {
+    display: block; margin: 0 0 var(--space-16); padding: var(--space-12) var(--space-16);
+    border: 1px solid var(--color-status-info-border); border-radius: var(--radius-lg);
+    background: var(--color-status-info-bg); color: var(--color-status-info-fg);
+}
+.notice { border-color: var(--color-status-success-bg); background: var(--color-status-success-bg); color: var(--color-status-success-fg); }
+.warning, .insurance-warning { border-color: var(--color-status-warning-border); background: var(--color-status-warning-bg); color: var(--color-status-warning-fg); }
+.insurance-warning { display: flex; align-items: center; gap: var(--space-8); }
+.error-summary, .errorlist.nonfield { border-color: var(--color-status-critical-border); background: var(--color-status-critical-bg); color: var(--color-status-critical-fg); }
+.error-summary h2 { margin: 0; color: inherit; }
+.warning h2 { margin-top: 0; color: inherit; }
+
+/* Forms */
+form label, legend, .fields label { display: block; margin-bottom: var(--space-4); color: var(--color-text-primary); font-weight: 600; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+fieldset label, label:has(input[type="radio"]), label:has(input[type="checkbox"]) { font-weight: 400; }
+input:not([type="radio"], [type="checkbox"], [type="hidden"], [type="submit"]), select, textarea {
+    display: block; width: min(100%, 21rem); min-height: 36px; margin: 0; padding: var(--space-8) var(--space-12);
+    border: 1px solid var(--color-border-control); border-radius: var(--radius-md); background: var(--color-bg-surface);
+    color: var(--color-text-primary); font: var(--text-body);
+}
+textarea { width: 100%; min-height: 96px; resize: vertical; }
+input[type="radio"], input[type="checkbox"] { width: 16px; height: 16px; margin: 0 var(--space-8) 0 0; accent-color: var(--color-action-primary); vertical-align: -3px; }
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--color-status-critical-fg); border-width: 2px; }
+.errorlist { margin: var(--space-4) 0 0; padding: 0; list-style: none; color: var(--color-status-critical-fg); font: var(--text-small-strong); }
+.errorlist.nonfield { font: var(--text-body); }
+form > div, form > fieldset { margin: 0 0 var(--space-16); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-16); align-items: start; }
+.fields > div { display: flex; flex-direction: column; min-width: 0; margin: 0; }
+.fields > div input, .fields > div select { width: 100%; }
+.fields > ul { grid-column: 1 / -1; margin: 0; }
+.fields .helptext { order: 1; margin-top: var(--space-4); }
+.fields.stacked { grid-template-columns: 1fr; }
+
+/* Tables (Figma "Visit queue" pattern): rounded surface, subtle header, 12 px uppercase-free header labels. */
+.table, .table-scroll, .clinical-table {
+    overflow-x: auto; margin: 0 0 var(--space-16); border: 1px solid var(--color-border-default); border-radius: var(--radius-lg);
+    background: var(--color-bg-surface);
+}
+table { width: 100%; border-collapse: collapse; text-align: left; }
+th, td { padding: var(--space-12) var(--space-16); vertical-align: middle; }
+thead th, .table-scroll th, .clinical-table thead th {
+    padding-block: var(--space-12); border-bottom: 1px solid var(--color-border-default); background: var(--color-bg-subtle);
+    color: var(--color-text-secondary); font: var(--text-small-strong); letter-spacing: .2px; white-space: nowrap;
+}
+.clinical-table thead { background: none; border: 0; }
+td, tbody th { border-bottom: 1px solid var(--color-border-default); overflow-wrap: anywhere; }
+tbody tr:last-child > * { border-bottom: 0; }
+tbody th { font-weight: 600; }
+th[scope="row"] { background: none; }
+td.number, th.number { text-align: right; font-variant-numeric: tabular-nums; }
+tr.group-row > * { padding-block: var(--space-8); background: var(--color-bg-canvas); color: var(--color-text-muted); font: var(--text-small-strong); letter-spacing: .2px; }
+.cell-stack { display: grid; }
+.cell-stack small { color: var(--color-text-muted); }
+
+/* Definition lists */
+.summary, .facts { margin: 0 0 var(--space-16); }
+.summary div, .facts div, dl.pairs div { display: grid; grid-template-columns: minmax(8rem, 13rem) 1fr; gap: var(--space-16); padding: var(--space-8) 0; border-bottom: 1px solid var(--color-border-default); }
+.summary dt, .facts dt { color: var(--color-text-muted); font-weight: 400; }
+.summary dd, .facts dd { margin: 0; }
+
+/* Patient banner (Figma component): FAMILY, Given · DOB (age) · Sex · MRN, then allergies by severity. */
+.patient-banner {
+    display: grid; gap: var(--space-8); padding: var(--space-12) var(--gutter);
+    border-bottom: 1px solid var(--color-border-strong); background: var(--color-bg-surface); font-size: .875rem;
+}
+.patient-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-24); margin: 0; }
+.patient-identity .patient-name, .patient-banner h1 { margin: 0; font: var(--text-patient-name); letter-spacing: -.1px; }
+.patient-identity .fact { display: inline-flex; align-items: baseline; gap: var(--space-4); white-space: nowrap; }
+.patient-identity .fact span { color: var(--color-text-muted); font: var(--text-small); letter-spacing: .1px; }
+.patient-identity .fact strong { font-weight: 600; }
+.patient-allergies { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.patient-allergies .allergy-label { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--color-text-secondary); font: var(--text-small-strong); letter-spacing: .2px; }
+.patient-allergies .allergy-label svg { width: 16px; height: 16px; }
+.patient-allergies .none { color: var(--color-text-secondary); font: var(--text-small); }
+
+/* Chart sections (Figma component "Tab"): nav list with aria-current, 3 px underline. */
+.chart-tabs { border-bottom: 1px solid var(--color-border-default); background: var(--color-bg-surface); }
+.chart-tabs ul { display: flex; flex-wrap: wrap; gap: 0; margin: 0; padding: 0 var(--gutter); list-style: none; }
+.chart-tabs a {
+    display: flex; align-items: center; height: 44px; padding: var(--space-8) var(--space-12) 5px;
+    border-bottom: 3px solid transparent; color: var(--color-text-secondary); font-weight: 500; text-decoration: none; white-space: nowrap;
+}
+.chart-tabs a:hover { color: var(--color-text-primary); border-bottom-color: var(--color-border-strong); }
+.chart-tabs a[aria-current] { border-bottom-color: var(--color-border-selected); color: var(--color-text-primary); font-weight: 600; }
+
+/* Encounter strip (Figma component) */
+.encounter-strip {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); margin: 0 0 var(--space-16);
+    padding: var(--space-12) var(--space-16); border: 1px solid var(--color-status-info-border); border-radius: var(--radius-lg); background: var(--color-bg-selected);
+}
+.encounter-strip .visit-text { display: grid; gap: var(--space-4); }
+.encounter-strip .visit-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); }
+.encounter-strip .visit-heading strong { font: var(--text-section-title); }
+.encounter-strip .visit-heading span { color: var(--color-text-secondary); font: var(--text-small); letter-spacing: .1px; }
+.encounter-strip .progress { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.encounter-strip .strip-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-left: auto; }
+.encounter-strip form { margin: 0; }
+
+/* Emergency access bar (safety screens) */
+.emergency-banner {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); padding: var(--space-12) var(--gutter);
+    border-bottom: 2px solid var(--color-status-critical-fg); background: var(--color-status-critical-bg); color: var(--color-status-critical-fg);
+}
+.emergency-banner strong { font-weight: 700; }
+.emergency-banner form { margin: 0 0 0 auto; }
+.emergency-banner button { background: var(--color-bg-surface); border-color: var(--color-status-critical-fg); color: var(--color-status-critical-fg); }
+.emergency-banner button:hover { background: var(--color-status-critical-bg); color: var(--color-status-critical-fg); }
+
+/* Shared layouts */
+.search-column { max-width: 40rem; }
+.report-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: var(--space-16); margin: 0; padding: 0; list-style: none; }
+.report-list li { display: grid; align-content: start; gap: var(--space-4); margin: 0; padding: var(--space-16); border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+.report-list a { display: inline; padding: 0; border: 0; font: var(--text-section-title); text-align: left; text-decoration: none; }
+.report-list a:hover { background: none; text-decoration: underline; }
+.report-list p { margin: 0; color: var(--color-text-muted); }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-12) var(--space-16); margin: 0 0 var(--space-16); padding: var(--space-16);
+    border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
+.filters > div { min-width: 10rem; margin: 0; }
+details > summary { color: var(--color-text-link); font-weight: 600; cursor: pointer; }
+
+@media (max-width: 75rem) {
+    .appbar-search { width: 220px; }
+}
+@media (max-width: 48rem) {
+    body { --gutter: var(--space-16); }
+    .appbar-inner { padding-inline: var(--space-16); }
+    .appbar-account { margin-left: 0; }
+    .appbar-search { order: 5; width: 100%; }
+    .summary div, .facts div, dl.pairs div { grid-template-columns: 1fr; gap: var(--space-2); }
+}
+@media print {
+    html, body { background: #fff; }
+    .appbar, .skip, .skip-link, .chart-tabs { display: none !important; }
+    main { padding: 0; }
+    .card, .panel, .table, .table-scroll { border-color: #999; }
+}
+
+/* Inline form holding a single quiet action (e.g. a POST that opens a record). */
+form.action { margin: 0 0 0 auto; }
+.section-header form.action .link-button { min-height: 24px; padding: 0 var(--space-4); font: var(--text-small); letter-spacing: .2px; }
+
+/* Segmented control: a small nav of mutually exclusive views (e.g. My visits / All providers). */
+.segmented { display: inline-flex; border: 1px solid var(--color-border-control); border-radius: var(--radius-md); overflow: hidden; }
+.segmented a { padding: 5px var(--space-12); color: var(--color-text-secondary); text-decoration: none; white-space: nowrap; }
+.segmented a + a { border-left: 1px solid var(--color-border-control); }
+.segmented a:hover { background: var(--color-bg-subtle); color: var(--color-text-primary); }
+.segmented a[aria-current] { background: var(--color-bg-selected); color: var(--color-text-selected); font-weight: 600; }
+.card-empty { color: var(--color-text-secondary); }
+tbody + tbody { border-top: 0; }

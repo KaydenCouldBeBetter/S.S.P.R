@@ -175,6 +175,7 @@ def front_desk_workspace(request, handle):
         "contact": contact,
         "policies": policy_forms.items(),
         "new_policy": new_policy,
+        "has_active_insurance": any(policy["IsActive"] for policy in policies),
         "check_in": check_in,
         "check_in_available": patient["IsActive"] and bool(providers),
     }, status=status)

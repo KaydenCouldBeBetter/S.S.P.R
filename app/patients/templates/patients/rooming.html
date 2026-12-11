@@ -1,48 +1,11 @@
-{% load static %}
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="same-origin">
-    <title>{% if receipt %}Confirm vitals{% else %}Vitals{% endif %}</title>
-    <link rel="stylesheet" href="{% static 'patients/flags.css' %}">
-    <style>
-        body { margin: 0; color: #1b1b1b; font: 1rem/1.5 "Public Sans", system-ui, sans-serif; }
-        header, main { padding: 1rem clamp(1rem, 3vw, 2rem); }
-        header { background: #162e51; color: #fff; }
-        header a { color: inherit; margin-left: 1rem; }
-        main { max-width: 64rem; }
-        .patient { padding: .75rem 1rem; background: #d9e8f6; border-bottom: 2px solid #005ea2; }
-        h1, h2 { line-height: 1.3; }
-        .patient h1, .patient p { margin: .25rem 0; }
-        fieldset { margin: 1rem 0; padding: .75rem; border: 1px solid #71767a; }
-        legend, label { font-weight: 600; }
-        label { display: block; }
-        input[type=number], input[type=text], select, .intake-form textarea { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: .5rem; font: inherit; }
-        .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); margin: 1rem 0; }
-        button { padding: .5rem 1rem; min-height: 2.75rem; background: #005ea2; color: white; border: 2px solid #005ea2;
-                 border-radius: .25rem; font: inherit; font-weight: 700; cursor: pointer; }
-        .intake-form { max-width: 56rem; margin-bottom: 1.25rem; }
-        .intake-form > div { margin-block: .75rem; }
-        .intake-status { padding: .75rem 1rem; background: #f0f0f0; }
-        .intake-form .helptext { color: #565c65; font-size: .875rem; }
-        .intake-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; overflow-wrap: anywhere; }
-        .intake-encounters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
-        button.secondary { background: white; color: #005ea2; }
-        :focus-visible { outline: 3px solid #2491ff; outline-offset: 3px; }
-        .alert { padding: .5rem .75rem; border-left: .35rem solid; margin: .5rem 0; }
-        .notice { color: #5c3d00; background: #fff4cf; border-color: #e5a000; }
-        .warning { color: #4f2900; background: #ffedc0; border-color: #ae7100; }
-        .severe, .errorlist { color: #8b1418; background: #fff0f0; border-color: #b50909; }
-        .scroll { overflow-x: auto; }
-        table { border-collapse: collapse; width: 100%; }
-        th, td { border-bottom: 1px solid #a9aeb1; text-align: left; padding: .5rem; vertical-align: top; }
-    </style>
-</head>
-<body>
-    <header><strong>DB Lab 2</strong><a href="{% url 'patients:search' %}">Patient search</a><a href="{% url 'patients:chart_summary' handle %}">Chart summary</a><a href="{% url 'account_logout' %}">Sign out</a></header>
-    <main>
+{% extends "staff/base.html" %}{% load static %}
+{# Vitals entry. Kept as its own page for now; spec 08 §3.5 moves it inside the chart in a later step. #}
+{% block title %}{% if receipt %}Confirm vitals{% else %}Vitals{% endif %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'patients/flags.css' %}">
+    <link rel="stylesheet" href="{% static 'patients/rooming.css' %}">{% endblock %}
+{% block main_attrs %} class="rooming"{% endblock %}
+{% block messages %}{% endblock %}
+{% block content %}
         <section class="patient" aria-label="Selected patient">
             <h1>{{ patient.LastName|upper }}, {{ patient.FirstName }} {{ patient.MiddleName|default_if_none:"" }}</h1>
             <p>DOB {{ patient.DateOfBirth|date:"m/d/Y" }} ({{ age }} years) · Sex {{ patient.SexAtBirth }} · MRN {{ patient.MRN }}</p>
@@ -142,6 +105,4 @@
                 </div>
             {% else %}<p>No vitals have been recorded.</p>{% endif %}
         {% endif %}
-    </main>
-</body>
-</html>
+{% endblock %}

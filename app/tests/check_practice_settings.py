@@ -24,7 +24,7 @@ url = reverse("practice_settings")
 manager, client = sign_in(Role.PRACTICE_MANAGER, url)
 response = client.get(url)
 check(response.status_code == 200 and "no-store" in response["Cache-Control"]
-      and b"DB Lab 2" in response.content and b"Providers" in response.content,
+      and b"S.S.P.R" in response.content and b"Providers" in response.content,
       "manager opens private practice settings with the provider list")
 version = re.search(rb'name="version" value="([0-9a-f]{64})"', response.content)
 check(version is not None, "renders the settings snapshot version")
@@ -40,7 +40,7 @@ check(saved.status_code == 302 and saved.url == url, "saves settings with a redi
 try:
     page = client.get(url)
     check(page.status_code == 200 and b"Practice settings saved." in page.content and name.encode() in page.content
-          and b"DB Lab 2" in page.content and b"Recent changes" in page.content,
+          and b"S.S.P.R" in page.content and b"Recent changes" in page.content,
           "reloads the saved practice name and history with the app name intact")
     check(browser_post(client, url, **data).status_code == 409, "rejects an older copy of the settings form")
     check([row for row in events(manager) if row[0] == "Update"]

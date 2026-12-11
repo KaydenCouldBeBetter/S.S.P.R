@@ -1,53 +1,46 @@
 {% extends "staff/base.html" %}
-{% load static tz reports_nav %}
+{% load static tz %}
 {% block title %}Today{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'patients/worklist.css' %}">{% endblock %}
-{% block navigation %}
-    <a href="{% url 'patients:today' %}" aria-current="page">Today</a>
-    <a href="{% url 'patients:search' %}">Patient search</a>
-    {% if request.user|has_reports %}<a href="{% url 'reports:index' %}">Reports</a>{% endif %}
-{% endblock %}
 {% block content %}
-<div class="worklist-title">
-    <h1>Today · {{ practice_date|date:"l, m/d/Y" }}</h1>
-    <a href="{% url 'patients:today' %}{% if mine_only %}?scope=mine{% endif %}">Refresh list</a>
+<div class="page-header">
+    <div>
+        <h1>Today · {{ practice_date|date:"l, M j, Y" }}</h1>
+        <p class="page-subtitle" id="queue-order">Waiting patients first, oldest check-in first.</p>
+    </div>
+    <span class="spacer"></span>
+    {% if provider %}
+        <nav class="segmented" aria-label="Whose visits">
+            <a href="{% url 'patients:today' %}?scope=mine"{% if mine_only %} aria-current="page"{% endif %}>My visits</a>
+            <a href="{% url 'patients:today' %}?scope=all"{% if not mine_only %} aria-current="page"{% endif %}>All providers</a>
+        </nav>
+    {% endif %}
+    <a class="btn secondary" href="{% url 'patients:today' %}{% if mine_only %}?scope=mine{% endif %}"><svg aria-hidden="true"><use href="#i-clock"/></svg>Refresh</a>
 </div>
-{% if provider %}
-    <form class="worklist-filter" method="get" action="{% url 'patients:today' %}">
-        <div>
-            <label for="worklist-scope">Provider</label>
-            <select name="scope" id="worklist-scope">
-                <option value="all"{% if not mine_only %} selected{% endif %}>All providers</option>
-                <option value="mine"{% if mine_only %} selected{% endif %}>My patients</option>
-            </select>
-        </div>
-        <button type="submit">Show</button>
-    </form>
-{% endif %}
 {% if rows %}
-    <p id="queue-order">{{ rows|length }} visit{{ rows|pluralize }} today. Waiting patients first, oldest check-in first.</p>
     <div class="table-scroll" role="region" aria-label="Today's visits" tabindex="0">
         <table aria-describedby="queue-order">
             <thead><tr>
-                <th scope="col">Checked in</th><th scope="col">Patient</th><th scope="col">DOB (age)</th>
-                <th scope="col">MRN</th><th scope="col">Provider</th><th scope="col">Status</th><th scope="col">Waiting</th>
+                <th scope="col">Checked in</th><th scope="col">Patient</th><th scope="col">Provider</th>
+                <th scope="col">Status</th><th scope="col">Waiting</th><th scope="col"><span class="visually-hidden">Action</span></th>
             </tr></thead>
-            <tbody>{% localtime off %}{% for row in rows %}
-                <tr{% if row.Status == "Signed" %} class="signed-visit"{% endif %}>
-                    <td>{{ row.CheckInLocal|date:"g:i A" }}</td>
-                    <td><form action="{% url 'patients:open_chart' %}" method="post">
-                        {% csrf_token %}
-                        <input type="hidden" name="patient_id" value="{{ row.PatientId }}">
-                        <button class="open-worklist-chart" type="submit">{{ row.LastName }}, {{ row.FirstName }}{% if row.MiddleName %} {{ row.MiddleName }}{% endif %}</button>
-                    </form></td>
-                    <td>{{ row.DateOfBirth|date:"m/d/Y" }} ({{ row.Age }})</td>
-                    <td>{{ row.MRN }}</td><td>{{ row.ProviderName }}</td><td>{{ row.StatusLabel }}</td>
-                    <td>{% if row.MinutesWaiting is not None %}{{ row.MinutesWaiting }} min{% else %}—{% endif %}</td>
-                </tr>
-            {% endfor %}{% endlocaltime %}</tbody>
+            {% localtime off %}
+            {% if waiting %}
+                <tbody>
+                    <tr class="group-row"><th scope="colgroup" colspan="6">Waiting · {{ waiting|length }}</th></tr>
+                    {% for row in waiting %}{% include "patients/_worklist_row.html" %}{% endfor %}
+                </tbody>
+            {% endif %}
+            {% if done %}
+                <tbody>
+                    <tr class="group-row"><th scope="colgroup" colspan="6">Done today · {{ done|length }}</th></tr>
+                    {% for row in done %}{% include "patients/_worklist_row.html" %}{% endfor %}
+                </tbody>
+            {% endif %}
+            {% endlocaltime %}
         </table>
     </div>
 {% else %}
-    <p>No check-ins for today{% if mine_only %} assigned to you{% endif %}.</p>
+    <div class="card card-empty"><p>No check-ins for today{% if mine_only %} assigned to you{% endif %}. Patients appear here after the Front Desk checks them in.</p></div>
 {% endif %}
 {% endblock %}

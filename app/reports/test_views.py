@@ -161,7 +161,7 @@ class ReportViewTests(SimpleTestCase):
         self.assertContains(response, "Patient details hidden for your role")
         self.assertContains(response, "Medical Assistant")
         self.assertContains(response, "1 event in the last 30 days")
-        self.assertContains(response, 'aria-current="page">Security events')
+        self.assertContains(response, 'aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Security events')
 
     def test_security_events_show_the_patient_and_reason_to_the_manager(self):
         self.actor.role_code = Role.PRACTICE_MANAGER
