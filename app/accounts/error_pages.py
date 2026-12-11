@@ -39,18 +39,19 @@ def _home(user):
     return url, "Back to home"
 
 
+_CHART_VIEWS = {"patients:open_chart", "patients:chart_summary", "patients:chart_section"}
+
+
 def access_denied(request, reason="", status=403):
     user = request.user
     reference = f"403-{secrets.token_hex(2).upper()}"
     match = getattr(request, "resolver_match", None)
-    namespace = match.namespace if match else ""
     view_name = match.view_name if match else ""
     # The reference lets support find the audit row by time and role; no URL, patient or record is logged.
     logger.info("Access denied page %s for role %s at view %s", reference, user.role_code, view_name)
     home, home_label = _home(user)
-    offer_emergency = (
-        user.role_code in _EMERGENCY_ROLES and namespace == "patients" and "break_glass" not in view_name
-    )
+    # Only a refused chart read can be helped by emergency access; check-in, registration and the rest can't.
+    offer_emergency = user.role_code in _EMERGENCY_ROLES and view_name in _CHART_VIEWS
     return render(request, "staff/403.html", {
         "reason": reason, "reference": reference, "home": home, "home_label": home_label,
         "offer_emergency": offer_emergency,

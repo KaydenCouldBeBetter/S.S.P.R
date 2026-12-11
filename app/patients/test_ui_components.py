@@ -148,6 +148,8 @@ class AccessDeniedPageTests(SimpleTestCase):
         self.assertContains(self.respond(Role.NURSE), "Use emergency access", status_code=403)
         self.assertNotContains(self.respond(Role.NURSE, "patients:break_glass"), "Use emergency access", status_code=403)
         self.assertNotContains(self.respond(Role.NURSE, "reports:index", "reports"), "Use emergency access", status_code=403)
+        self.assertNotContains(self.respond(Role.NURSE, "patients:front_desk"), "Use emergency access", status_code=403)
+        self.assertNotContains(self.respond(Role.MEDICAL_ASSISTANT, "patients:register"), "Use emergency access", status_code=403)
 
 
 class AllergyStateTests(SimpleTestCase):
