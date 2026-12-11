@@ -206,6 +206,7 @@ function ssprSkew(el) {
     var endsAt = sessionEnds > 0 ? sessionEnds * 1000 + skew : Infinity;
     var returnFocus = null;
     var locking = false;
+    var warningId = 0;   // a keepalive answer only updates the warning that sent it
     if (!(idleMs > 0) || !lockUrl || !keepaliveUrl) return;
     // A warning as long as the timeout would leave no idle time before it: shorten the warning, never drop
     // the lock, so short timeouts still conceal the page. Keep 20 seconds to respond where the timeout allows.
@@ -234,7 +235,9 @@ function ssprSkew(el) {
 
     function open(deadline) {
         returnFocus = document.activeElement;
+        warningId += 1;
         if (errorText) errorText.hidden = true;   // an error from an earlier warning no longer applies
+        stay.disabled = false;
         if (deadlineText) {
             deadlineText.textContent = new Date(deadline).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
             deadlineText.parentNode.hidden = false;
@@ -268,6 +271,7 @@ function ssprSkew(el) {
     dialog.addEventListener("cancel", function (event) { event.preventDefault(); });
 
     stay.addEventListener("click", function () {
+        var sentFor = warningId;
         stay.disabled = true;
         fetch(keepaliveUrl, {
             method: "POST", credentials: "same-origin", redirect: "manual", cache: "no-store",
@@ -282,11 +286,12 @@ function ssprSkew(el) {
                 lock();   // already locked or signed out on the server
             }
         }).catch(function () {
+            if (sentFor !== warningId) return;   // that warning has closed; don't disturb a newer one
             if (errorText) {
                 errorText.textContent = "Couldn't reach the server. Check the connection and choose Stay signed in again.";
                 errorText.hidden = false;
             }
-        }).then(function () { stay.disabled = false; });
+        }).then(function () { if (sentFor === warningId) stay.disabled = false; });
     });
 
     function lockedElsewhere() {
