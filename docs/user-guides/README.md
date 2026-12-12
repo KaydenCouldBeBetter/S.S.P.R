@@ -20,7 +20,7 @@ After 12 hours you sign in again fully.
 **Locked account.** Five wrong passwords in 15 minutes lock the account for 15 minutes. The System Admin
 can unlock it sooner.
 
-**Forgotten password.** There is no reset page yet. Ask the System Admin.
+**Forgotten password.** There is no self-service reset. Ask the System Admin, who resets it from your account page and gives you a one-time temporary password.
 
 **Rules.** Never share an account. Open only the records your work needs: every view is recorded with your
 name. Select **Lock** or **Sign out** when you leave the workstation.

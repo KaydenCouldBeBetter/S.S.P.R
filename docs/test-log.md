@@ -1,6 +1,6 @@
 # Test log
 
-Draft: requirements approval is pending. All data is synthetic.
+Requirements were approved by Prof. Enke (recorded Dec 6). Manual role acceptance is not yet recorded. All data is synthetic.
 
 ## Sprint 1 (database), Wed Dec 2, 2026
 
@@ -266,3 +266,26 @@ only a sign-out form and no seeded role reaches it.
 the 30 pinned packages at `9cb803d`: **no known vulnerabilities found**. It checks pinned versions against
 published advisories, so it covers known issues on the scan date only. It does not scan the SQL Server image,
 the Azure platform or the operating system. The earlier "Not run" row for this check is superseded.
+
+### Dec 12, 2026 · Azure request timing (live site, F1 and free SQL)
+
+Signed in on https://db-lab-2-demo-2b666b.azurewebsites.net and clicked through search, chart and report
+pages twice, with the timing log on (`DJANGO_REQUEST_TIMING`). Read from the App Service log; counts and
+milliseconds only. Not a controlled benchmark: one person, one session, different pages in each run.
+
+| Run | Settings | Pages that opened new connections | Slowest page | Typical page |
+| --- | --- | --- | --- | --- |
+| Before | `CONN_MAX_AGE` 60, 2 workers | 6 of 24 requests, 10 new connections | 2.6 s | warm median 0.59 s (0.42 to 1.1 s); pages that opened a connection 1.2 to 2.6 s |
+| After | `CONN_MAX_AGE` 600, 1 worker | 2 of 36 requests, 3 new connections | 2.05 s (the sign-in redirect), then 1.5 s | median 0.76 s, p90 1.04 s (29 pages) |
+
+The second run clicked through heavier pages (visits, medications, allergies, problems, rooming), so its median
+is higher than the first run's warm median even though no page was slow. The gain is the missing spikes.
+
+- CPU was 8 to 20 ms on a warm page, so the free CPU quota is not the limit (about 50 CPU seconds used that day
+  against 3,600).
+- SQL statements took 30 to 60 ms each. The database showed 0 to 1% CPU.
+- Opening a connection cost about 0.5 to 1.2 s. The app and database are in different regions (East US 2 and
+  Central US); moving the app was tried and refused by quota and region policy.
+- **Not run:** the SQL and web suites on this change (they need the Fedora/Podman database), a timing run with
+  several users at once (one worker serves one request at a time), and a check that the database still pauses
+  after an idle hour. The last two stay open.

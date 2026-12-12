@@ -1,6 +1,6 @@
 # Security and data recovery plan
 
-Draft, Dec 9, 2026, for Kayden to review. The system is designed to support HIPAA Security Rule
+Written Dec 9, 2026 and updated through Dec 11. The system is designed to support HIPAA Security Rule
 safeguards. All data is synthetic. The reference practice, Hollow Pine Family Medicine, is fictional.
 
 ## 1. What is protected

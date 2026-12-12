@@ -2,7 +2,7 @@
 
 Run Dec 2, 2026 on Fedora 44 (kernel 7.3.6, Ryzen 5 5600X), rootless Podman 5.8.9,
 SQL Server 2025 RTM-CU11 Enterprise Developer, ODBC Driver 18.7, Python 3.13.18.
-Raw output: [environment-spike-output.txt](environment-spike-output.txt). Draft pending requirements approval.
+Raw output: [environment-spike-output.txt](environment-spike-output.txt). Requirements were later approved (Dec 6).
 
 ## Results
 

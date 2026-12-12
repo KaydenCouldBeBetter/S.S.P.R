@@ -31,13 +31,13 @@ STORAGES = {
 }
 
 # The free serverless database pauses when idle; the first sign-in after a pause waits for it to resume.
-# Connections are reused for up to 60 seconds so a page doesn't pay a TLS handshake and login to Azure SQL
-# per request. The health check replaces a connection the database dropped while pausing. A held
-# connection can delay auto-pause, so watch the monthly free vCore quota.
+# Connections are reused for up to 10 minutes so a page doesn't pay a TLS handshake and login to Azure SQL
+# (about a second across regions) per request. The health check replaces a connection the database dropped
+# while pausing. A held connection can delay auto-pause, so watch the monthly free vCore quota.
 DATABASES = {
     alias: {
         **config,
-        "CONN_MAX_AGE": 60,
+        "CONN_MAX_AGE": 600,
         "CONN_HEALTH_CHECKS": True,
         "OPTIONS": {
             **config["OPTIONS"],
@@ -57,3 +57,8 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "WARNING"},
 }
+
+# Temporary measurement: statement counts and database milliseconds per request, no SQL or patient data.
+if os.environ.get("DJANGO_REQUEST_TIMING"):
+    MIDDLEWARE = ["accounts.request_timing.RequestTimingMiddleware", *MIDDLEWARE]
+    LOGGING["loggers"] = {"request_timing": {"handlers": ["console"], "level": "INFO", "propagate": False}}
