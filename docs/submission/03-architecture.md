@@ -164,6 +164,7 @@ flowchart LR
 | Database TLS | Forced TLS 1.2 or 1.3; the client trusts the container's self-signed certificate | Server certificate verified on every connection |
 | Encryption at rest | Backups AES-256; TDE built but not yet on | Transparent data encryption on by default (checked: enabled) |
 | Backups | Systemd timer, full and log backups, point-in-time restore script | Azure automatic backups; no restore run on Azure |
+| Connections | One per request, closed afterwards | One Gunicorn worker; each database connection is kept 10 minutes and tested before reuse, because opening one across regions took 1.2 to 2.6 s |
 | Secrets | `.env`, mode 600, not in Git | App Service application settings; `.env.azure` on my computer, not in Git |
 | Cost | $0 | $0 |
 
