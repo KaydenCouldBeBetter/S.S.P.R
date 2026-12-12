@@ -1,7 +1,7 @@
 # ADR 0001: application stack
 
 **Status:** accepted by Kayden, Dec 9, 2026. No answer from Prof. Enke on stack constraints is recorded.
-Azure deployment is not built yet.
+Azure deployment was built Dec 11, 2026 ([as built](../azure-deployment.md)).
 
 ## Decision
 
