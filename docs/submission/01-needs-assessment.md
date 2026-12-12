@@ -176,15 +176,12 @@ The checklist asks for evolutions of the needs assessment. Version 1 (December 2
 whole build. The root cause, the gap analysis and the success criteria did not change. Several decisions did
 change what I built, and I list them here.
 
-*Draft from the status log and Git history. Items marked **[confirm]** need Kayden's check before submission.*
-
 | Date | Change | Why | Effect on the build |
 |---|---|---|---|
 | Dec 2 | Reference practice moved from an Access file to a certified EHR | Matches the realistic majority of small practices (ONC 2024) | Rewrote current state, gap and root cause |
 | Dec 2 | Multi-factor sign-in made required | Stronger authentication for a system holding health data | Authenticator code for every account (US-06) |
 | Dec 2 | Four database decisions accepted (D1 to D4): temporal tables, one database user per role, Django-owned accounts table, minimum identifiers | Recommended options in the database design | Shape of the whole schema; see [document 4](04-database-design.md) |
 | Dec 2 | Sprint 1 decisions D5 to D10: no email column, entries in error instead of deletes, only Front Desk opens an encounter, provider take-over with a reason, rowversion for stale saves | Minimum necessary data and no hard deletes | Procedure contracts and tests |
-| Dec 3 to 6 | Requirements approval recorded **[confirm date: status log says Dec 6]** | Gate before building the web application | Sprint 2 started |
 | Dec 6 | Session lock decided: password-only re-authentication after 15 idle minutes inside a 12-hour session, no trust-this-browser cookie | NIST SP 800-63B-4 re-authentication; US-03 and US-06 in tension as written | New session-lock feature and settings |
 | Dec 6 | Interface designed in Figma by four waves (accounts, registration and check-in, chart, reports) | Review each area before building it | Shared S.S.P.R layout across all staff pages |
 | Dec 6 | Front Desk gets a date-of-birth or sex correction and a cancel-check-in action | Found while reviewing Wave B | Two new procedures, with history preserved |

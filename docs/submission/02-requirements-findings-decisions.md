@@ -117,7 +117,7 @@ reports.
 | Dec 2 | D3: accounts in a Django-managed table | A T-SQL table mapped to an unmanaged model | The sign-in libraries expect a Django user model | Kayden |
 | Dec 2 | D4: collect only name, birth date, sex, address, phone, insurance member ID | Also email and SSN | Minimum necessary; no story needs them | Kayden |
 | Dec 2 | D5 to D10: no email column; entries in error instead of deletes; only Front Desk opens an encounter; assigned provider signs; rowversion stops stale saves; Sprint 1 scope | | Least data, no deletes, no lost updates | Kayden |
-| Dec 6 | Requirements approval recorded (**confirm**: the status log records Prof. Enke's approval on this date) | | Gate before the web build | Prof. Enke, as relayed by Kayden |
+| Dec 6 | Prof. Enke approved the requirements as written (recorded in the status log on this date) | | Gate before the web build | Prof. Enke |
 | Dec 6 | Session lock: password only after 15 idle minutes inside a 12-hour session; no trust-browser cookie | NIST re-authentication against a trust cookie | Keeps re-sign-in fast without weakening MFA | Kayden |
 | Dec 6 | Lost phone: recovery code, else System Admin resets the authenticator, audited | | A way back in that leaves a record | Kayden |
 | Dec 6 | Temporary passwords: generated, shown once, expire in 24 hours, changed at first use | | The admin never learns a lasting password (US-05) | Kayden |
@@ -129,7 +129,7 @@ reports.
 | Dec 9 | ADR 0001 accepted | | | Kayden |
 | Dec 9 | Block Front Desk cancel after intake; build scheduled encrypted backups; leave US-05 and US-20 for later | | Protect clinical entries; close the recovery gap | Kayden |
 | Dec 11 | Off-computer backup copy accepted as a known limit for this lab | A second location | No budget or second host | Kayden |
-| Dec 11 | System Admin cannot read practice settings (the v1 matrix allowed read) **[confirm]** | | Recorded in the docs as a deliberate denial | Kayden |
+| Dec 11 | System Admin cannot read practice settings (the v1 matrix allowed read) | | Recorded in the docs as a deliberate denial | Kayden |
 
 ## 2.4 Review findings
 

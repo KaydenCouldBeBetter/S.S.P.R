@@ -60,5 +60,4 @@ I am stating this plainly. Details and owners are in document 2, section 2.5.
 
 - Diagrams are Mermaid, so they render on GitHub and are drawn into the PDFs. The entity-relationship diagram
   is also exported as an image: [docs/design/erd.png](../design/erd.png).
-- Items marked **[confirm]** are drafted from the status log and Git history and need my check.
 - Dates are 2026. Times are UTC unless stated.

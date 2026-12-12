@@ -210,15 +210,3 @@ rows behind App Service record the proxy's address, not the workstation's.
 | `scripts/` | Setup, backup and restore, encryption, synthetic data, Azure build |
 | `docs/` | Design, decisions, feature contracts, user guides, operations and course deliverables |
 | `compose.yaml` | The local SQL Server container |
-
-## 3.9 Questions Prof. Enke might ask
-
-- **Why one database user per role?** If a view has a bug, the database still refuses a procedure the role has
-  no grant for.
-- **Why Django and not a stored-procedure-only application?** The sign-in, authenticator and lockout libraries
-  are mature and well reviewed. I kept my own code to role checks, audit hooks and pages.
-- **Why not Key Vault on Azure?** Cost. App Service encrypts its settings at rest and shows them only to
-  people with access to the app.
-- **What happens if the web server is taken over?** The attacker holds every role's database password. The
-  database still limits each connection to `EXECUTE` on granted procedures, and the audit ledger still
-  cannot be edited. The risk register lists this ([document 5](05-security-and-test-evidence.md#52-risk-register)).

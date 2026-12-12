@@ -265,15 +265,3 @@ The numbered scripts are re-runnable. Running them twice on an empty server is t
 
 `./scripts/setup_local.sh` runs these in order and then the test suites. `scripts/azure_db.sh` runs the same
 scripts against Azure SQL Database. The full description is in [database/README.md](../../database/README.md).
-
-## 4.9 Questions Prof. Enke might ask
-
-- **Why temporal tables and not triggers?** The engine does the copying, so the application cannot skip it, and
-  the history query is one line.
-- **Why can the audit table hold rows with no foreign key?** An audit insert must never fail because of another
-  table. The procedures that write the rows validate the IDs first.
-- **Why seven database users instead of one?** The matrix lives in grants that the engine enforces and a
-  script can test. One user with a permission table would turn the matrix into data a bug could change.
-- **How do you stop two people overwriting each other?** `rowversion`: an update with a stale version is refused.
-- **Can anyone delete a clinical record?** No role has `DELETE` outside `web`. A mistake becomes
-  `EnteredInError` with a reason, and its past versions stay in history.
