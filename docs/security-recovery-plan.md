@@ -63,7 +63,7 @@ HTTPS-only with Django HSTS and secure cookies. Replace the local backup timer, 
 disk restore commands with Azure-managed backups and a point-in-time restore into a separate database.
 Verify retention and backup redundancy for the selected tier, and time a restore and browser sign-in
 against the one-hour RPO and four-hour RTO before relying on this procedure.
-See the [Azure deployment plan](azure-deployment-plan.md).
+See the [Azure deployment plan](azure-deployment-plan.md) and the [as-built record](azure-deployment.md).
 
 ### Restore after a mistake
 

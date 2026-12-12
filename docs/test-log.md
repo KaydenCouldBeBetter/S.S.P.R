@@ -259,3 +259,10 @@ only a sign-out form and no seeded role reaches it.
 | 7 | `lmercer` | | | |
 | 8 | `itcontract` | | | |
 | 9 | any (idle lock) | | | |
+
+### Dec 11, 2026 · Dependency vulnerability scan (NFR-20)
+
+`pip-audit -r app/requirements.txt --no-deps` (pip-audit, run from a scratch virtual environment on macOS) against
+the 30 pinned packages at `9cb803d`: **no known vulnerabilities found**. It checks pinned versions against
+published advisories, so it covers known issues on the scan date only. It does not scan the SQL Server image,
+the Azure platform or the operating system. The earlier "Not run" row for this check is superseded.

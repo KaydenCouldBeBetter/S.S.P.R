@@ -10,6 +10,7 @@ To set up and run the system, start with the [project README](../README.md).
 | [Cover page](cover-page.md) | Student, course, professor and project summary |
 | [Self-evaluation](self-evaluation.md) | Assessment against the lab checklist |
 | [Demo script](demo-script.md) | The 15-minute demonstration, in order |
+| [Submission package](submission/README.md) | Five compiled documents (needs assessment, requirements and findings, architecture, database design, security and test evidence), each with a PDF |
 | [Findings handbook, Dec 9](findings-2026-12-09.md) | Review findings and their fixes, as of Dec 9 (kept as a dated record) |
 
 ## Using the system
@@ -51,7 +52,8 @@ expected denials, audit behavior and the acceptance checks.
 | Document | What it is |
 |---|---|
 | [Security and data recovery plan](security-recovery-plan.md) | Risk register, access review, backups, encryption, emergency access, incident response |
-| [Azure deployment plan](azure-deployment-plan.md) | Planned hosting: options, costs and the operator runbook. Not built |
+| [Azure deployment (as built)](azure-deployment.md) | What runs where on Azure, security settings, free-tier limits and how to redeploy |
+| [Azure deployment plan](azure-deployment-plan.md) | The research and options behind it: costs and the operator runbook |
 | [Security policy](../SECURITY.md) | How to report a vulnerability |
 
 ## Evidence

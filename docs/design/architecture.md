@@ -43,8 +43,9 @@ flowchart LR
 | Backups | AES-256, certificate stored in a separate folder | Same computer |
 | Exports and printouts | Audited when produced | Not controlled afterwards |
 
-**Planned Azure deployment (not built):** the app on App Service with HTTPS only, the database on Azure SQL
+**Azure deployment (built Dec 11, 2026):** the app on App Service with HTTPS only, the database on Azure SQL
 (encrypted at rest and with automatic backups by default), and secrets in App Service settings.
+What runs where is in [azure-deployment.md](../azure-deployment.md).
 
 **Enke might ask why there is one database user per role.** If a view has a bug, the database still refuses
 a procedure the role has no grant for.
