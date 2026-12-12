@@ -1,6 +1,6 @@
 # Demo script (about 15 minutes)
 
-Runs locally on `db_lab2`. All data is synthetic. Rehearse once; the rows have not been run by hand yet.
+Runs locally on `db_lab2`; the live Azure site works too ([details](azure-deployment.md)). All data is synthetic. Rehearse once; the rows have not been run by hand yet.
 
 **Before:** `./scripts/start_sql.sh`, start the server ([drill](demo-drill.md), section 0), sign in once as
 each account so authenticator enrollment is done, and check
