@@ -31,9 +31,14 @@ STORAGES = {
 }
 
 # The free serverless database pauses when idle; the first sign-in after a pause waits for it to resume.
+# Connections are reused for up to 60 seconds so a page doesn't pay a TLS handshake and login to Azure SQL
+# per request. The health check replaces a connection the database dropped while pausing. A held
+# connection can delay auto-pause, so watch the monthly free vCore quota.
 DATABASES = {
     alias: {
         **config,
+        "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
         "OPTIONS": {
             **config["OPTIONS"],
             "extra_params": "Encrypt=yes;TrustServerCertificate=no",
